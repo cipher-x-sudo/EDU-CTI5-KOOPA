@@ -1,8 +1,10 @@
 # KOOPA — Architecture
 
-> **KOOPA** is an External Threat Exposure Platform: it finds what an attacker can see and abuse about an organisation's **brand, people and infrastructure**, links each finding to the actor behind it, and drives it to remediation or takedown.
+> **KOOPA** is an AI-powered unified threat intelligence platform. Five modules (Exposure, Fraud, AI Analyst, Intel → Detection, AI Threats) share one CTI core: it finds what attackers can see and abuse about an organisation, links each finding to the actor behind it, and drives it to action (takedown, alert, detection rule).
+>
+> Product definition and problem statement: [`PRODUCT.md`](PRODUCT.md)
 
-Status: draft v0.1 · License: AGPL-3.0 (planned)
+Status: draft v0.2 · License: AGPL-3.0 (planned)
 
 ---
 
@@ -66,6 +68,13 @@ class Collector(Protocol):
 | **Dark web** | Ransomware leak sites | ransomwatch feed |
 | | Onion crawler | from CyberNexus `dark_watch.py` + Tor |
 | | Telegram channels | Telethon |
+| **Fraud** | Scam numbers / spoofed helplines (complaint sites, social posts) | own scrapers |
+| | Scam campaigns on WhatsApp/Telegram/Facebook (Urdu, Roman Urdu) | Telethon + multilingual NLP |
+| | Fake banking/wallet apps | shared with Brand (androguard) |
+| | Mule-account indicators (bank-shared, opt-in) | tenant upload / API |
+| **AI Threats** | Malicious models on model hubs | modelscan, picklescan |
+| | Malicious AI-related packages (PyPI/npm) | package feed watcher |
+| | Prompt-injection and AI-agent attack tooling | GitHub / forum / Telegram watch |
 
 Go binaries (subfinder, httpx, nuclei) run as subprocesses inside worker containers through thin adapters, so they stay unmodified.
 
@@ -158,10 +167,22 @@ stateDiagram-v2
   Evidence pack: screenshot, HTML, HAR, WHOIS and timeline (PDF and JSON). Abuse contacts are resolved automatically from RDAP and the hosting ASN. Reports go to the registrar, the host, Google Safe Browsing and the app store.
 - **Reports.** Executive and technical PDFs; SLA metrics (time to detect, time to takedown).
 
-### 3.6 Integrations
+### 3.6 Detection Engine (Intel → Detection)
+- Generates **Sigma** rules from IOCs and TTPs, then converts them to KQL (Sentinel), SPL (Splunk) and Elastic queries through pySigma backends.
+- Generates **YARA** rules for phishing kits and malware samples.
+- Builds an **ATT&CK coverage map**: which techniques used by actors targeting the tenant are covered by its detections, and which are gaps.
+- Rules are versioned, testable and exportable (Git, SIEM API).
+
+### 3.7 AI Analyst
+- **LLM + RAG** over the graph (PostgreSQL) and the full-text index (OpenSearch). The model calls tools such as `query_graph`, `search_findings`, `get_actor` and `create_case`, and does not guess.
+- **Capabilities:** questions in plain language ("who targeted us this week?"); threat report (PDF or URL) → IOCs, TTPs and STIX bundle; daily and weekly briefings; investigation copilot that suggests next pivots.
+- **Every answer cites its evidence** (finding and entity IDs).
+- **Privacy.** Pluggable model: a hosted API (Claude) or a local model for customers who do not allow data to leave. Tenant isolation applies to retrieval.
+
+### 3.8 Integrations
 STIX 2.1 export/import · TAXII 2.1 server · MISP sync (PyMISP) · SIEM/SOAR webhooks (Splunk HEC, Microsoft Sentinel) · ticketing (Jira) · public REST API with API keys.
 
-### 3.7 Platform and security
+### 3.9 Platform and security
 - **Auth.** Keycloak (OIDC/SAML SSO, MFA). **RBAC** roles: owner, admin, analyst, viewer.
 - **Tenancy.** `tenant_id` on every table plus PostgreSQL RLS; separate object-storage prefixes.
 - **Audit log.** Every read of sensitive data (leaked credentials) and every action.
@@ -215,6 +236,8 @@ sequenceDiagram
 | Frontend | Next.js + TypeScript | reuse from CyberNexus |
 | Deploy | Docker Compose (dev) → Kubernetes/Helm (prod) | |
 | Observability | OpenTelemetry, Prometheus, Grafana | |
+| LLM | Claude API, or local model (Ollama) | AI analyst; pluggable for data privacy |
+| Detection | pySigma, yara-python | rule generation and conversion |
 
 ---
 
@@ -235,7 +258,11 @@ koopa/
 │   ├── brand/               # certstream, dnstwist, page capture, apps, social
 │   ├── identity/            # stealer logs, breaches
 │   ├── surface/             # subfinder, httpx, nuclei adapters
-│   └── darkweb/             # ransomware, onion, telegram
+│   ├── darkweb/             # ransomware, onion, telegram
+│   ├── fraud/               # scam numbers, scam campaigns, mule indicators
+│   └── ai_threats/          # model hubs, packages, AI attack tooling
+├── analyst/                 # LLM tools, RAG, report extraction, briefings
+├── detection/               # Sigma/YARA generation, ATT&CK coverage
 ├── response/
 │   ├── alerts/
 │   ├── cases/
@@ -264,13 +291,27 @@ Do not merge code from GPL-2.0-only projects (for example ThreatIngestor); use t
 
 ## 8. Roadmap
 
-| Phase | Scope | Outcome |
+The **Core** is built first; every module depends on it. Modules are then developed **in parallel tracks**. Each track ships a working basic version first, then extends it.
+
+```mermaid
+flowchart LR
+    C["0 · CTI Core<br/>data model · graph · pipeline<br/>API · auth · tenancy · Docker"]
+    C --> E["Exposure<br/>CT logs · typosquats<br/>visual match"]
+    C --> F["Fraud<br/>scam numbers · fake apps<br/>Urdu scam NLP"]
+    C --> A["AI Analyst<br/>Q&A · report → STIX"]
+    C --> D["Detection<br/>Sigma · ATT&CK coverage"]
+    C --> T["AI Threats<br/>models · packages"]
+    C --> R["Response<br/>alerts · cases · takedown"]
+    E & F & A & D & T & R --> X["Enterprise<br/>STIX/TAXII · MISP · SIEM<br/>Kubernetes · HA"]
+```
+
+| Track | First working version | Then |
 |---|---|---|
-| **0. Foundation** | Monorepo, Docker Compose, Postgres/Redis/OpenSearch/MinIO, auth, tenancy, data model, asset registry | Platform skeleton |
-| **1. Brand MVP** | CT stream, dnstwist, page capture, visual match, findings UI | Detect lookalikes in under 1 hour |
-| **2. Takedown** | Evidence pack, abuse resolver, state machine, SLA reports | Detect → takedown loop |
-| **3. Correlation** | Kit YARA, pivots, clustering, ATT&CK, graph UI | Actor and campaign view (USP) |
-| **4. Identity** | Stealer-log intel, breach lookups, VIP monitoring | Credential exposure |
-| **5. Surface** | subfinder, httpx, nuclei, KEV/EPSS prioritisation | Attack surface |
-| **6. Dark web** | Ransomware leaks, onion, Telegram, vendor risk | Full coverage |
-| **7. Enterprise** | STIX/TAXII, MISP, SIEM, Kubernetes, HA | Production ready |
+| **Core** | Monorepo, Docker Compose, Postgres/Redis/OpenSearch/MinIO, auth, tenancy, data model, asset registry, pipeline | Graph analytics, clustering |
+| **Exposure** | CT stream + dnstwist + page capture + visual match | Identity, attack surface, dark web |
+| **Fraud** | Scam number and fake helpline tracking, fake apps | Urdu/Roman-Urdu campaign NLP, mule indicators |
+| **AI Analyst** | Q&A over findings with citations | Report → STIX, briefings, copilot |
+| **Detection** | Sigma from IOCs/TTPs | KQL/SPL conversion, ATT&CK coverage map |
+| **AI Threats** | Malicious model and package monitoring | Prompt-injection and agent-tooling tracking |
+| **Response** | Alerts and cases | Takedown engine, SLA reports |
+| **Enterprise** | — | STIX/TAXII, MISP, SIEM, Kubernetes, HA |
