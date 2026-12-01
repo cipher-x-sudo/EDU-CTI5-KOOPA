@@ -19,45 +19,7 @@ Status: draft v0.1 · License: AGPL-3.0 (planned)
 
 ## 2. High-level view
 
-```
-                              ┌─────────────────────────────┐
-                              │        Web UI (Next.js)     │
-                              └──────────────┬──────────────┘
-                                             │ REST + WebSocket
-┌────────────────────────────────────────────▼─────────────────────────────────────────┐
-│                               API GATEWAY (FastAPI)                                  │
-│        AuthN (OIDC/SAML via Keycloak) · RBAC · Tenancy · Rate limit · Audit log      │
-└───────┬──────────────────────┬──────────────────────┬────────────────────────┬───────┘
-        │                      │                      │                        │
-┌───────▼───────┐   ┌──────────▼──────────┐  ┌────────▼────────┐   ┌───────────▼────────┐
-│ ASSET REGISTRY│   │  INTELLIGENCE CORE  │  │    RESPONSE     │   │   INTEGRATIONS     │
-│ brands, domains│  │ entity graph        │  │ alerts · cases  │   │ STIX/TAXII · MISP  │
-│ logos, apps,  │   │ correlation/cluster │  │ takedown engine │   │ SIEM webhooks      │
-│ VIPs, vendors │   │ risk engine         │  │ SLA tracking    │   │ Slack/Teams/email  │
-│ IP ranges     │   │ ATT&CK mapper       │  │ reports         │   │ abuse reporting    │
-└───────▲───────┘   └──────────▲──────────┘  └────────▲────────┘   └───────────▲────────┘
-        │                      │                      │                        │
-        │           ┌──────────┴──────────────────────┴────────────────────────┘
-        │           │                 EVENT BUS (Redis Streams → Kafka later)
-        │           │
-┌───────┴───────────┴──────────────────────────────────────────────────────────────────┐
-│                               PROCESSING PIPELINE                                    │
-│  normalise → dedupe (Bloom) → enrich → match assets (Trie/Aho-Corasick) → score      │
-└───────▲──────────────────────▲──────────────────────▲────────────────────────▲───────┘
-        │                      │                      │                        │
-┌───────┴───────┐   ┌──────────┴──────────┐  ┌────────┴────────┐   ┌───────────┴────────┐
-│ 1. BRAND      │   │ 2. IDENTITY         │  │ 3. ATTACK       │   │ 4. DARK WEB        │
-│ CT log stream │   │ stealer-log intel   │  │    SURFACE      │   │ ransomware leaks   │
-│ typosquats    │   │ breach lookups      │  │ subdomains      │   │ onion crawler (Tor)│
-│ phishing pages│   │ session cookies     │  │ live hosts/tech │   │ forums/markets     │
-│ fake apps     │   │ exposed employees   │  │ CVE/misconfig   │   │ Telegram channels  │
-│ social imperso│   │ customer creds      │  │ email security  │   │ vendor exposure    │
-└───────────────┘   └─────────────────────┘  └─────────────────┘   └────────────────────┘
-          COLLECTORS — isolated worker pools (Celery), sandboxed browser, Tor egress
-
-DATA:  PostgreSQL (entities, graph edges, cases)  ·  OpenSearch (full-text: pages, leaks, posts)
-       MinIO/S3 (screenshots, HTML, APKs, evidence)  ·  Redis (cache, queues, streams)
-```
+![KOOPA architecture](img/architecture.svg)
 
 ---
 
@@ -120,16 +82,37 @@ Every `RawEvent` passes through the same stages:
 ### 3.4 Intelligence Core
 
 #### 3.4.1 Data model (STIX-aligned)
+
+```mermaid
+erDiagram
+    TENANT ||--o{ ASSET : owns
+    TENANT ||--o{ FINDING : has
+    TENANT ||--o{ CASE : has
+    FINDING }o--|| ASSET : about
+    FINDING }o--o{ OBSERVABLE : evidence
+    CASE ||--o{ FINDING : groups
+    CASE ||--o{ TAKEDOWN : drives
+    OBSERVABLE ||--o{ RELATIONSHIP : src_or_dst
+    SDO ||--o{ RELATIONSHIP : src_or_dst
+
+    OBSERVABLE {
+        string type "domain | url | ip | email | file | cert | app"
+        string value
+    }
+    SDO {
+        string type "threat-actor | campaign | malware | attack-pattern | vulnerability | indicator"
+        string name
+    }
+    RELATIONSHIP {
+        string type
+        float weight
+        float confidence
+        datetime first_seen
+        datetime last_seen
+        string source
+    }
 ```
-Tenant ─┬─ Asset
-        ├─ Finding ──(about)──► Asset
-        │     └──(evidence)──► Observable[]
-        ├─ Case ──► Finding[] ──► Takedown[]
-        └─ Graph:
-             Observable  = domain-name | url | ipv4-addr | email-addr | file | x509-cert | app
-             SDO         = threat-actor | campaign | malware | attack-pattern | vulnerability | identity | indicator
-             Relationship(src, dst, type, weight, first_seen, last_seen, confidence, source)
-```
+
 Stored in PostgreSQL (`entities`, `relationships` tables), with the graph also loaded into memory for analytics (the CyberNexus graph DSA). Neo4j or Apache AGE can be added later if the graph outgrows memory.
 
 #### 3.4.2 Correlation and actor clustering (USP)
@@ -155,11 +138,23 @@ Weighted connected components and community detection (Louvain) group findings i
 - **Alerts.** Rule-based (severity ≥ X, VIP involved, new actor cluster) to email, Slack/Teams or webhook.
 - **Cases.** Group findings, assign an analyst, comments, audit trail.
 - **Takedown engine.** A state machine:
-  ```
-  detected → verified → evidence_collected → reported → acknowledged → taken_down
-                                               └──► rejected → escalated
-  taken_down → monitoring (re-alert if it reappears)
-  ```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Detected
+    Detected --> Verified: analyst / auto-confirm
+    Verified --> EvidenceCollected: screenshot · HTML · HAR · WHOIS
+    EvidenceCollected --> Reported: registrar · host · Safe Browsing · app store
+    Reported --> Acknowledged
+    Reported --> Rejected
+    Rejected --> Escalated: next provider / legal
+    Escalated --> Reported
+    Acknowledged --> TakenDown
+    TakenDown --> Monitoring
+    Monitoring --> Detected: reappears
+    Monitoring --> [*]
+```
+
   Evidence pack: screenshot, HTML, HAR, WHOIS and timeline (PDF and JSON). Abuse contacts are resolved automatically from RDAP and the hosting ASN. Reports go to the registrar, the host, Google Safe Browsing and the app store.
 - **Reports.** Executive and technical PDFs; SLA metrics (time to detect, time to takedown).
 
@@ -177,19 +172,30 @@ STIX 2.1 export/import · TAXII 2.1 server · MISP sync (PyMISP) · SIEM/SOAR we
 
 ## 4. Example flow: phishing site to takedown
 
-```
-CT log: new cert for "secure-bank-com-pk.xyz"
-  → Brand collector emits RawEvent
-  → normalise: domain + cert
-  → match: edit-distance to bank.com.pk = high  ✔
-  → enrich: DNS, RDAP, IP/ASN, Playwright screenshot + HTML + favicon
-  → visual match: logo pHash similar to tenant logo  ✔
-  → YARA: kit "XYZ-PK-v2" matched
-  → correlate: same kit + same Telegram exfil bot as 14 earlier sites → campaign C-031
-  → score: critical (live login form, credential harvesting)
-  → alert analyst → one-click "Start takedown"
-  → evidence pack + abuse emails to registrar and host + Safe Browsing report
-  → status tracked; domain monitored for reappearance
+```mermaid
+sequenceDiagram
+    autonumber
+    participant CT as CT Log
+    participant BC as Brand Collector
+    participant P as Pipeline
+    participant G as Intelligence Core
+    participant R as Response
+    actor AN as Analyst
+    participant AB as Registrar / Host
+
+    CT->>BC: new cert "secure-bank-com-pk.xyz"
+    BC->>P: RawEvent (domain + cert)
+    P->>P: match: edit distance to bank.com.pk ✔
+    P->>P: enrich: DNS · RDAP · IP/ASN · screenshot · HTML · favicon
+    P->>P: logo pHash match ✔ · YARA kit "XYZ-PK-v2" ✔
+    P->>G: Finding (score: critical)
+    G->>G: same kit + same Telegram exfil bot as 14 sites → campaign C-031
+    G->>R: alert
+    R->>AN: notify (Slack / email)
+    AN->>R: Start takedown
+    R->>AB: evidence pack + abuse report
+    AB-->>R: taken down
+    R->>R: monitor domain for reappearance
 ```
 
 ---

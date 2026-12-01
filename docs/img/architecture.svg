@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 940" width="1200" height="940" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#555"/></marker>
+<marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b9770e"/></marker></defs>
+<rect width="1200" height="940" fill="#ffffff"/>
+<text x="600" y="38" font-size="22" font-weight="bold" fill="#1a1a1a" text-anchor="middle">KOOPA — External Threat Exposure Platform</text>
+<rect x="500" y="62" width="200" height="48" rx="10" fill="#f1ecfb" stroke="#6c4bb6" stroke-width="1.5"/>
+<text x="600.0" y="79.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Web UI</text>
+<text x="600.0" y="99.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">Next.js</text>
+<line x1="600" y1="110" x2="600" y2="138" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="60" y="140" width="1080" height="76" rx="14" fill="#f1ecfb" stroke="#6c4bb6" stroke-width="1.5"/>
+<text x="80" y="160" font-size="13" font-weight="bold" fill="#6c4bb6" text-anchor="start">API GATEWAY · FastAPI</text>
+<rect x="110" y="170" width="180" height="32" rx="16" fill="#ffffff" stroke="#6c4bb6" stroke-width="1.5"/>
+<text x="200" y="191" font-size="13" font-weight="normal" fill="#1a1a1a" text-anchor="middle">SSO / MFA</text>
+<rect x="310" y="170" width="180" height="32" rx="16" fill="#ffffff" stroke="#6c4bb6" stroke-width="1.5"/>
+<text x="400" y="191" font-size="13" font-weight="normal" fill="#1a1a1a" text-anchor="middle">RBAC</text>
+<rect x="510" y="170" width="180" height="32" rx="16" fill="#ffffff" stroke="#6c4bb6" stroke-width="1.5"/>
+<text x="600" y="191" font-size="13" font-weight="normal" fill="#1a1a1a" text-anchor="middle">Multi-tenant (RLS)</text>
+<rect x="710" y="170" width="180" height="32" rx="16" fill="#ffffff" stroke="#6c4bb6" stroke-width="1.5"/>
+<text x="800" y="191" font-size="13" font-weight="normal" fill="#1a1a1a" text-anchor="middle">Audit log</text>
+<rect x="910" y="170" width="180" height="32" rx="16" fill="#ffffff" stroke="#6c4bb6" stroke-width="1.5"/>
+<text x="1000" y="191" font-size="13" font-weight="normal" fill="#1a1a1a" text-anchor="middle">Rate limit</text>
+<line x1="600" y1="216" x2="600" y2="242" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="60" y="244" width="1080" height="156" rx="14" fill="#e8f1fd" stroke="#2c6fbb" stroke-width="1.5"/>
+<text x="80" y="264" font-size="13" font-weight="bold" fill="#2c6fbb" text-anchor="start">CORE SERVICES</text>
+<rect x="80" y="276" width="240" height="108" rx="10" fill="#ffffff" stroke="#2c6fbb" stroke-width="1.5"/>
+<text x="200.0" y="305.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Asset Registry</text>
+<text x="200.0" y="325.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">brands · domains · logos</text>
+<text x="200.0" y="343.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">apps · VIPs · vendors</text>
+<text x="200.0" y="361.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">IP ranges</text>
+<rect x="345" y="276" width="240" height="108" rx="10" fill="#ffffff" stroke="#2c6fbb" stroke-width="1.5"/>
+<text x="465.0" y="305.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Intelligence Core</text>
+<text x="465.0" y="325.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">entity graph (STIX 2.1)</text>
+<text x="465.0" y="343.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">actor clustering</text>
+<text x="465.0" y="361.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">risk engine · ATT&amp;CK</text>
+<rect x="610" y="276" width="240" height="108" rx="10" fill="#ffffff" stroke="#2c6fbb" stroke-width="1.5"/>
+<text x="730.0" y="305.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Response</text>
+<text x="730.0" y="325.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">alerts · cases</text>
+<text x="730.0" y="343.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">takedown engine</text>
+<text x="730.0" y="361.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">SLA reports</text>
+<rect x="875" y="276" width="240" height="108" rx="10" fill="#ffffff" stroke="#2c6fbb" stroke-width="1.5"/>
+<text x="995.0" y="305.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Integrations</text>
+<text x="995.0" y="325.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">STIX/TAXII · MISP</text>
+<text x="995.0" y="343.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">SIEM · SOAR</text>
+<text x="995.0" y="361.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">Slack · Teams · Jira</text>
+<line x1="585" y1="330" x2="607" y2="330" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<line x1="850" y1="330" x2="872" y2="330" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="60" y="428" width="1080" height="40" rx="20" fill="#f4f4f4" stroke="#777" stroke-width="1.5"/>
+<text x="600" y="453" font-size="14" font-weight="bold" fill="#444" text-anchor="middle">EVENT BUS · Redis Streams  (Kafka at scale)</text>
+<line x1="465" y1="428" x2="465" y2="387" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<line x1="600" y1="498" x2="600" y2="471" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="60" y="498" width="1080" height="112" rx="14" fill="#e9f8ef" stroke="#1e8449" stroke-width="1.5"/>
+<text x="80" y="518" font-size="13" font-weight="bold" fill="#1e8449" text-anchor="start">PROCESSING PIPELINE</text>
+<rect x="80" y="530" width="170" height="64" rx="10" fill="#ffffff" stroke="#1e8449" stroke-width="1.5"/>
+<text x="165.0" y="555.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Normalise</text>
+<text x="165.0" y="575.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">to Observation</text>
+<line x1="250" y1="562" x2="294" y2="562" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="297" y="530" width="170" height="64" rx="10" fill="#ffffff" stroke="#1e8449" stroke-width="1.5"/>
+<text x="382.0" y="555.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Dedupe</text>
+<text x="382.0" y="575.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">Bloom filter</text>
+<line x1="467" y1="562" x2="511" y2="562" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="514" y="530" width="170" height="64" rx="10" fill="#ffffff" stroke="#1e8449" stroke-width="1.5"/>
+<text x="599.0" y="546.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Enrich</text>
+<text x="599.0" y="566.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">DNS · RDAP · ASN</text>
+<text x="599.0" y="584.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">screenshot · HTML</text>
+<line x1="684" y1="562" x2="728" y2="562" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="731" y="530" width="170" height="64" rx="10" fill="#ffffff" stroke="#1e8449" stroke-width="1.5"/>
+<text x="816.0" y="546.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Match</text>
+<text x="816.0" y="566.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">vs Asset Registry</text>
+<text x="816.0" y="584.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">Trie · pHash · FAISS</text>
+<line x1="901" y1="562" x2="945" y2="562" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="948" y="530" width="170" height="64" rx="10" fill="#ffffff" stroke="#1e8449" stroke-width="1.5"/>
+<text x="1033.0" y="555.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Score</text>
+<text x="1033.0" y="575.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">risk engine</text>
+<line x1="600" y1="640" x2="600" y2="613" stroke="#555" stroke-width="2" marker-end="url(#a)"/>
+<rect x="60" y="640" width="1080" height="156" rx="14" fill="#fdeaea" stroke="#c0392b" stroke-width="1.5"/>
+<text x="80" y="660" font-size="13" font-weight="bold" fill="#c0392b" text-anchor="start">COLLECTORS · sandboxed workers</text>
+<rect x="80" y="672" width="240" height="108" rx="10" fill="#ffffff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="200.0" y="701.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Brand</text>
+<text x="200.0" y="721.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">CT logs · typosquats</text>
+<text x="200.0" y="739.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">phishing pages · fake apps</text>
+<text x="200.0" y="757.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">social impersonation</text>
+<rect x="345" y="672" width="240" height="108" rx="10" fill="#ffffff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="465.0" y="701.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Identity</text>
+<text x="465.0" y="721.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">stealer logs · breaches</text>
+<text x="465.0" y="739.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">session cookies</text>
+<text x="465.0" y="757.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">VIP exposure</text>
+<rect x="610" y="672" width="240" height="108" rx="10" fill="#ffffff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="730.0" y="701.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Attack Surface</text>
+<text x="730.0" y="721.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">subdomains · live hosts</text>
+<text x="730.0" y="739.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">CVEs · misconfig</text>
+<text x="730.0" y="757.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">email security</text>
+<rect x="875" y="672" width="240" height="108" rx="10" fill="#ffffff" stroke="#c0392b" stroke-width="1.5"/>
+<text x="995.0" y="701.0" font-size="15" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Dark Web</text>
+<text x="995.0" y="721.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">ransomware leak sites</text>
+<text x="995.0" y="739.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">onion crawler (Tor)</text>
+<text x="995.0" y="757.0" font-size="12.5" font-weight="normal" fill="#333" text-anchor="middle">Telegram · vendor risk</text>
+<rect x="60" y="822" width="1080" height="96" rx="14" fill="#fef4e4" stroke="#b9770e" stroke-width="1.5"/>
+<text x="80" y="842" font-size="13" font-weight="bold" fill="#b9770e" text-anchor="start">DATA STORES</text>
+<rect x="80" y="852" width="240" height="52" rx="26" fill="#ffffff" stroke="#b9770e" stroke-width="1.5"/>
+<text x="200" y="873" font-size="14" font-weight="bold" fill="#1a1a1a" text-anchor="middle">PostgreSQL</text>
+<text x="200" y="892" font-size="12" font-weight="normal" fill="#333" text-anchor="middle">entities · graph · cases</text>
+<rect x="345" y="852" width="240" height="52" rx="26" fill="#ffffff" stroke="#b9770e" stroke-width="1.5"/>
+<text x="465" y="873" font-size="14" font-weight="bold" fill="#1a1a1a" text-anchor="middle">OpenSearch</text>
+<text x="465" y="892" font-size="12" font-weight="normal" fill="#333" text-anchor="middle">full-text search</text>
+<rect x="610" y="852" width="240" height="52" rx="26" fill="#ffffff" stroke="#b9770e" stroke-width="1.5"/>
+<text x="730" y="873" font-size="14" font-weight="bold" fill="#1a1a1a" text-anchor="middle">MinIO (S3)</text>
+<text x="730" y="892" font-size="12" font-weight="normal" fill="#333" text-anchor="middle">screenshots · evidence</text>
+<rect x="875" y="852" width="240" height="52" rx="26" fill="#ffffff" stroke="#b9770e" stroke-width="1.5"/>
+<text x="995" y="873" font-size="14" font-weight="bold" fill="#1a1a1a" text-anchor="middle">Redis</text>
+<text x="995" y="892" font-size="12" font-weight="normal" fill="#333" text-anchor="middle">cache · queues</text>
+<path d="M1140 330 H1170 V878 H1146" fill="none" stroke="#b9770e" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<text x="1182" y="600" font-size="12" fill="#b9770e" transform="rotate(90 1182 600)" text-anchor="middle">read / write</text>
+</svg>
