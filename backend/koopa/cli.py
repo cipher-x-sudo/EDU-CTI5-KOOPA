@@ -22,7 +22,7 @@ def migrate(url: str | None = None) -> None:
     cfg.set_main_option("script_location", str(root / "migrations"))
     if url:
         cfg.attributes["url"] = url
-    command.upgrade(cfg, "head")
+    command.upgrade(cfg, "heads")
 
 
 async def create_tenant(name: str, slug: str) -> Tenant:
@@ -56,6 +56,12 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--name", default="default")
     k.add_argument("--role", choices=[r.value for r in Role], default=Role.ADMIN.value)
     sub.add_parser("worker", help="run a pipeline worker")
+    sub.add_parser("collectors", help="list registered collectors")
+    rc = sub.add_parser("run-collector", help="run a collector once for a tenant")
+    rc.add_argument("name")
+    rc.add_argument("--tenant", required=True, help="tenant slug")
+    rc.add_argument("--limit", type=int, default=None)
+    rc.add_argument("--config", default="{}", help="JSON config for the collector")
     args = p.parse_args(argv)
 
     if args.cmd == "migrate":
@@ -71,6 +77,23 @@ def main(argv: list[str] | None = None) -> None:
         from koopa.worker import main as worker_main
 
         worker_main()
+    elif args.cmd == "collectors":
+        from koopa.collectors import registry
+        from koopa.modules import discover
+
+        discover()
+        for name, cls in sorted(registry().items()):
+            print(f"{name:32} {cls.module.value:12} {cls.schedule or 'streaming'}")
+    elif args.cmd == "run-collector":
+        import json
+
+        from koopa.collectors.runner import run_collector, tenant_id_for
+
+        async def _run() -> int:
+            tid = await tenant_id_for(args.tenant)
+            return await run_collector(args.name, tid, json.loads(args.config), args.limit)
+
+        print(f"published {asyncio.run(_run())} events")
 
 
 if __name__ == "__main__":

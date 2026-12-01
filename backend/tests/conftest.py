@@ -7,13 +7,16 @@ non-owner role, so row-level security is exercised exactly as in production.
 import os
 import uuid
 
+# KOOPA_TEST_DB / KOOPA_TEST_REDIS_DB let parallel checkouts use separate databases.
+_DB = os.environ.get("KOOPA_TEST_DB", "koopa_test")
+_REDIS_DB = os.environ.get("KOOPA_TEST_REDIS_DB", "15")
 os.environ.setdefault(
-    "KOOPA_DATABASE_URL", "postgresql+asyncpg://koopa_app:koopa_app@localhost:5432/koopa_test"
+    "KOOPA_DATABASE_URL", f"postgresql+asyncpg://koopa_app:koopa_app@localhost:5432/{_DB}"
 )
 os.environ.setdefault(
-    "KOOPA_DATABASE_ADMIN_URL", "postgresql+asyncpg://koopa:koopa@localhost:5432/koopa_test"
+    "KOOPA_DATABASE_ADMIN_URL", f"postgresql+asyncpg://koopa:koopa@localhost:5432/{_DB}"
 )
-os.environ.setdefault("KOOPA_REDIS_URL", "redis://localhost:6379/15")
+os.environ.setdefault("KOOPA_REDIS_URL", f"redis://localhost:6379/{_REDIS_DB}")
 
 import pytest  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402

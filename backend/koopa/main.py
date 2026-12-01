@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from koopa import __version__
 from koopa.api.routes import assets, cases, events, findings, graph, health
+from koopa.modules import routers as module_routers
 
 
 def create_app() -> FastAPI:
@@ -20,6 +21,8 @@ def create_app() -> FastAPI:
         cases.router,
         graph.router,
     ):
+        app.include_router(r)
+    for r in module_routers():
         app.include_router(r)
     return app
 
