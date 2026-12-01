@@ -1,0 +1,89 @@
+# KOOPA development stack.
+#   docker compose up -d
+#   docker compose exec api koopa create-tenant --name "Demo Bank" --slug demo
+#   docker compose exec api koopa create-api-key --tenant demo
+# API: http://localhost:8000/docs
+name: koopa
+
+x-backend-env: &backend-env
+  KOOPA_DATABASE_URL: postgresql+asyncpg://koopa_app:koopa_app@postgres:5432/koopa
+  KOOPA_DATABASE_ADMIN_URL: postgresql+asyncpg://koopa:koopa@postgres:5432/koopa
+  KOOPA_REDIS_URL: redis://redis:6379/0
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: koopa
+      POSTGRES_USER: koopa
+      POSTGRES_PASSWORD: koopa
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U koopa -d koopa"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    build: ./backend
+    environment: *backend-env
+    command: ["koopa", "migrate"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  api:
+    build: ./backend
+    environment: *backend-env
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  worker:
+    build: ./backend
+    environment: *backend-env
+    command: ["koopa", "worker"]
+    deploy:
+      replicas: 2
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  # Used by upcoming modules (full-text search, AI analyst retrieval, evidence storage).
+  opensearch:
+    image: opensearchproject/opensearch:2.17.1
+    profiles: ["full"]
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes: [osdata:/usr/share/opensearch/data]
+    ports: ["9200:9200"]
+
+  minio:
+    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
+    profiles: ["full"]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: koopa
+      MINIO_ROOT_PASSWORD: koopa-dev-secret
+    volumes: [miniodata:/data]
+    ports: ["9000:9000", "9001:9001"]
+
+volumes:
+  pgdata:
+  redisdata:
+  osdata:
+  miniodata:

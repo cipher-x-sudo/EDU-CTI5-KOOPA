@@ -82,7 +82,7 @@ Go binaries (subfinder, httpx, nuclei) run as subprocesses inside worker contain
 Every `RawEvent` passes through the same stages:
 
 1. **Normalise.** Convert to an `Observation`: typed observables (domain, url, ip, email, hash, cert, app) plus raw payload.
-2. **Dedupe.** Bloom filter (fast path), then a unique key in PostgreSQL.
+2. **Dedupe.** Idempotent upserts keyed on the normalised identity (entities: tenant + type + key; findings: tenant + dedupe key). Replays only update `last_seen` and counters. A Bloom-filter fast path can be added for very high-volume collectors.
 3. **Enrich.** WHOIS/RDAP, DNS, ASN/GeoIP, TLS certificate, page screenshot, HTML simhash, favicon mmh3 hash, YARA kit rules, reputation lookups.
 4. **Match.** Compare against the Asset Registry: keywords (Aho-Corasick/Trie), domain similarity (edit distance, homoglyph), visual similarity (pHash + FAISS vector search).
 5. **Score.** Risk engine (3.4.3).
@@ -245,35 +245,29 @@ sequenceDiagram
 
 ```
 koopa/
-├── apps/
-│   ├── api/                 # FastAPI gateway, routes, auth, tenancy
-│   └── web/                 # Next.js UI
-├── core/
-│   ├── models/              # STIX-aligned entities, ORM, migrations
-│   ├── pipeline/            # normalise, dedupe, enrich, match, score
-│   ├── graph/               # graph DSA, correlation, clustering
-│   ├── risk/                # risk engine
-│   └── attack/              # ATT&CK mapping
-├── collectors/
-│   ├── brand/               # certstream, dnstwist, page capture, apps, social
-│   ├── identity/            # stealer logs, breaches
-│   ├── surface/             # subfinder, httpx, nuclei adapters
-│   ├── darkweb/             # ransomware, onion, telegram
-│   ├── fraud/               # scam numbers, scam campaigns, mule indicators
-│   └── ai_threats/          # model hubs, packages, AI attack tooling
-├── analyst/                 # LLM tools, RAG, report extraction, briefings
-├── detection/               # Sigma/YARA generation, ATT&CK coverage
-├── response/
-│   ├── alerts/
-│   ├── cases/
-│   └── takedown/            # state machine, evidence, abuse resolver
-├── integrations/            # stix/taxii, misp, siem, slack, jira
-├── deploy/
-│   ├── docker-compose.yml
-│   └── helm/
-├── rules/                   # YARA kit rules, detection rules
+├── backend/                     # Python: API, pipeline, workers (package `koopa`)
+│   ├── koopa/
+│   │   ├── main.py              # FastAPI app
+│   │   ├── api/                 # routes, auth (API keys, RBAC), schemas
+│   │   ├── core/
+│   │   │   ├── models/          # STIX-aligned data model (SQLAlchemy)
+│   │   │   ├── pipeline/        # events, normalise, match, process
+│   │   │   ├── graph/           # in-memory graph: expand, path, clusters
+│   │   │   └── risk/            # risk engine
+│   │   ├── collectors/          # collector plugin interface; modules add theirs here
+│   │   ├── bus/                 # Redis Streams event bus
+│   │   ├── worker/              # pipeline worker
+│   │   ├── db.py                # tenant-scoped sessions (row-level security)
+│   │   └── cli.py               # koopa migrate / create-tenant / create-api-key / worker
+│   ├── migrations/              # Alembic (schema + RLS policies)
+│   └── tests/
+├── web/                         # Next.js UI (planned)
+├── deploy/                      # Postgres init, Helm (planned)
+├── docker-compose.yml
 └── docs/
 ```
+
+Planned module packages (`koopa/modules/{exposure,fraud,analyst,detection,ai_threats}`, `koopa/response/`) plug into the same core.
 
 ---
 

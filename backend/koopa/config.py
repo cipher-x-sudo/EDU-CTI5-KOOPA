@@ -1,0 +1,30 @@
+"""Runtime configuration, loaded from environment variables (prefix ``KOOPA_``)."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="KOOPA_", env_file=".env", extra="ignore")
+
+    env: str = "dev"
+
+    # Runtime connection: a non-owner role, so PostgreSQL row-level security applies.
+    database_url: str = "postgresql+asyncpg://koopa_app:koopa_app@localhost:5432/koopa"
+    # Owner connection: used only for migrations and admin CLI commands.
+    database_admin_url: str = "postgresql+asyncpg://koopa:koopa@localhost:5432/koopa"
+
+    redis_url: str = "redis://localhost:6379/0"
+    raw_stream: str = "koopa.raw"
+    findings_stream: str = "koopa.findings"
+    worker_group: str = "koopa-pipeline"
+
+    # Pipeline tuning
+    domain_similarity_threshold: float = 0.80
+    finding_min_risk: int = 20
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

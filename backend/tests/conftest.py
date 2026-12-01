@@ -1,0 +1,94 @@
+"""Test fixtures. Integration tests need PostgreSQL and Redis (see docs/DEVELOPMENT.md).
+
+The test database is rebuilt from migrations once per session. The API runs as the
+non-owner role, so row-level security is exercised exactly as in production.
+"""
+
+import os
+import uuid
+
+os.environ.setdefault(
+    "KOOPA_DATABASE_URL", "postgresql+asyncpg://koopa_app:koopa_app@localhost:5432/koopa_test"
+)
+os.environ.setdefault(
+    "KOOPA_DATABASE_ADMIN_URL", "postgresql+asyncpg://koopa:koopa@localhost:5432/koopa_test"
+)
+os.environ.setdefault("KOOPA_REDIS_URL", "redis://localhost:6379/15")
+
+import pytest  # noqa: E402
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
+
+from koopa.cli import create_api_key, create_tenant, migrate  # noqa: E402
+from koopa.config import get_settings  # noqa: E402
+from koopa.core.models.enums import Role  # noqa: E402
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def database():
+    settings = get_settings()
+    engine = create_async_engine(settings.database_admin_url)
+    async with engine.begin() as conn:
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    await engine.dispose()
+    # alembic's env.py calls asyncio.run(); run it outside the test loop
+    import asyncio
+
+    await asyncio.to_thread(migrate, settings.database_admin_url)
+    from koopa.bus import get_redis
+
+    await get_redis().flushdb()
+    yield
+
+
+@pytest.fixture
+async def app():
+    from koopa.main import create_app
+
+    return create_app()
+
+
+async def _tenant_client(app, role: Role = Role.ADMIN):
+    slug = f"t-{uuid.uuid4().hex[:10]}"
+    tenant = await create_tenant(slug.upper(), slug)
+    key = await create_api_key(slug, "test", role)
+    client = AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", headers={"X-API-Key": key}
+    )
+    client.tenant_id = tenant.id  # type: ignore[attr-defined]
+    client.slug = slug  # type: ignore[attr-defined]
+    return client
+
+
+@pytest.fixture
+async def client(app):
+    c = await _tenant_client(app)
+    yield c
+    await c.aclose()
+
+
+@pytest.fixture
+async def other_client(app):
+    c = await _tenant_client(app)
+    yield c
+    await c.aclose()
+
+
+@pytest.fixture
+def make_client(app):
+    clients = []
+
+    async def factory(role: Role = Role.ADMIN, slug: str | None = None):
+        if slug:
+            key = await create_api_key(slug, "extra", role)
+            c = AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test", headers={"X-API-Key": key}
+            )
+        else:
+            c = await _tenant_client(app, role)
+        clients.append(c)
+        return c
+
+    yield factory

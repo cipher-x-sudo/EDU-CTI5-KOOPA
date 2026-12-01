@@ -1,0 +1,77 @@
+"""``koopa`` command-line tool: migrations, tenant bootstrap, API keys, worker."""
+
+import argparse
+import asyncio
+import sys
+from pathlib import Path
+
+from sqlalchemy import select
+
+from koopa.core.models import ApiKey, Tenant
+from koopa.core.models.enums import Role
+from koopa.db import admin_session
+from koopa.security import generate_api_key
+
+
+def migrate(url: str | None = None) -> None:
+    from alembic import command
+    from alembic.config import Config
+
+    root = Path(__file__).resolve().parent.parent
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "migrations"))
+    if url:
+        cfg.attributes["url"] = url
+    command.upgrade(cfg, "head")
+
+
+async def create_tenant(name: str, slug: str) -> Tenant:
+    async with admin_session() as s:
+        tenant = Tenant(name=name, slug=slug)
+        s.add(tenant)
+    return tenant
+
+
+async def create_api_key(slug: str, name: str, role: Role) -> str:
+    async with admin_session() as s:
+        tenant = (await s.execute(select(Tenant).where(Tenant.slug == slug))).scalar_one_or_none()
+        if tenant is None:
+            raise SystemExit(f"tenant not found: {slug}")
+        key, prefix, digest = generate_api_key()
+        s.add(
+            ApiKey(tenant_id=tenant.id, name=name, prefix=prefix, key_hash=digest, role=role.value)
+        )
+    return key
+
+
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(prog="koopa")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("migrate", help="apply database migrations")
+    t = sub.add_parser("create-tenant", help="create a tenant")
+    t.add_argument("--name", required=True)
+    t.add_argument("--slug", required=True)
+    k = sub.add_parser("create-api-key", help="create an API key for a tenant")
+    k.add_argument("--tenant", required=True, help="tenant slug")
+    k.add_argument("--name", default="default")
+    k.add_argument("--role", choices=[r.value for r in Role], default=Role.ADMIN.value)
+    sub.add_parser("worker", help="run a pipeline worker")
+    args = p.parse_args(argv)
+
+    if args.cmd == "migrate":
+        migrate()
+    elif args.cmd == "create-tenant":
+        tenant = asyncio.run(create_tenant(args.name, args.slug))
+        print(f"tenant {tenant.slug} created: {tenant.id}")
+    elif args.cmd == "create-api-key":
+        key = asyncio.run(create_api_key(args.tenant, args.name, Role(args.role)))
+        print("API key (shown once, store it safely):", file=sys.stderr)
+        print(key)
+    elif args.cmd == "worker":
+        from koopa.worker import main as worker_main
+
+        worker_main()
+
+
+if __name__ == "__main__":
+    main()

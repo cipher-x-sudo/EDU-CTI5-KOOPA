@@ -20,9 +20,22 @@ Most attacks now begin outside an organisation's perimeter, where its own securi
 
 All modules share one CTI core: STIX-aligned graph, actor clustering, risk engine, takedown and response.
 
+## Quick start
+
+```bash
+docker compose up -d --build
+docker compose exec api koopa create-tenant --name "Demo Bank" --slug demo
+docker compose exec api koopa create-api-key --tenant demo
+```
+
+Open <http://localhost:8000/docs>. Details: [Development guide](docs/DEVELOPMENT.md).
+
 ## Documentation
 - [Product definition & problem statement](docs/PRODUCT.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [Development guide](docs/DEVELOPMENT.md)
 
 ## Status
-Early development. Private until release. Planned license: AGPL-3.0.
+CTI Core v0.1: data model, multi-tenant API with row-level security, processing pipeline (normalise → match → score → graph), event bus, worker, graph analytics. Modules are next.
+
+Private until release. License: [AGPL-3.0](LICENSE).
