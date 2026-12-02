@@ -1,0 +1,526 @@
+% KOOPA — Cyber Threat Intelligence course project report
+% Compile with: pdflatex report.tex (run twice for the contents page and header overlays)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage[a4paper,top=27mm,bottom=24mm,left=24mm,right=24mm,headheight=14pt,footskip=12mm]{geometry}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,calc}
+\usepackage[most]{tcolorbox}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{amsmath}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- colours ----------
+\definecolor{navy}{HTML}{0B2E59}
+\definecolor{secblue}{HTML}{0B4F8A}
+\definecolor{gold}{HTML}{C49A3C}
+\definecolor{goldbg}{HTML}{FBF1DC}
+\definecolor{secbg}{HTML}{E8EFF7}
+\definecolor{subbg}{HTML}{F2F3F5}
+\definecolor{boxblue}{HTML}{2C6DB5}
+\definecolor{lightblue}{HTML}{E8F0FA}
+\definecolor{greybox}{HTML}{F4F4F4}
+\definecolor{redline}{HTML}{B8202A}
+\definecolor{redbg}{HTML}{FBEEEE}
+\definecolor{greenline}{HTML}{2E7D32}
+\definecolor{greenbg}{HTML}{E9F5EA}
+\definecolor{hlrow}{HTML}{FBF5E6}
+\definecolor{codebg}{HTML}{23232E}
+
+% ---------- header and footer ----------
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{%
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[secblue] (current page.north west) rectangle ([xshift=0.67\paperwidth,yshift=-12mm]current page.north west);
+    \fill[gold] ([xshift=0.67\paperwidth]current page.north west) rectangle ([yshift=-12mm]current page.north east);
+    \node[anchor=north west,text=white,align=left,inner sep=0pt] at ([xshift=9mm,yshift=-2.2mm]current page.north west)
+      {\small\bfseries AIR UNIVERSITY, ISLAMABAD\\[-1pt]\footnotesize\itshape Department of Cyber Security};
+    \node[anchor=north east,text=navy,align=right,inner sep=0pt] at ([xshift=-9mm,yshift=-2.2mm]current page.north east)
+      {\small\bfseries CYBER THREAT INTELLIGENCE\\[-1pt]\footnotesize Course Project};
+  \end{tikzpicture}}
+\fancyfoot[L]{\scriptsize\color{gray}BS Cyber Security $\cdot$ Fall 2026\hspace{10mm}KOOPA Unified Threat Intelligence Project Report}
+\fancyfoot[R]{\scriptsize\color{gray}Page \thepage}
+\renewcommand{\footrule}{{\color{secblue}\hrule width\headwidth height 0.4pt}\vskip 1.5mm}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% ---------- headings ----------
+\newcommand{\secboxed}[1]{%
+  \colorbox{secbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\vspace{1.2mm}\thesection\hspace{4mm}#1\vspace{1.2mm}}}}
+\newcommand{\subboxed}[1]{%
+  \colorbox{subbg}{\parbox{\dimexpr\linewidth-2\fboxsep}{\vspace{0.6mm}#1\vspace{0.6mm}}}}
+\titleformat{\section}{\Large\bfseries\color{navy}}{}{0pt}{\secboxed}
+\titleformat{name=\section,numberless}{\Large\bfseries\color{navy}}{}{0pt}{\subboxed}
+\titleformat{\subsection}{\large\bfseries\color{navy}}{}{0pt}{\subboxed}
+\titlespacing*{\section}{0pt}{0pt}{6mm}
+\titlespacing*{\subsection}{0pt}{6mm}{4mm}
+\setcounter{secnumdepth}{1}
+\setcounter{tocdepth}{1}
+
+\titlecontents{section}[0pt]{\vspace{3.2mm}\bfseries\color{secblue}}
+  {\makebox[7mm][l]{\color{navy}\thecontentslabel}}{}{\hfill\color{black}\contentspage}
+
+% ---------- text ----------
+\setlength{\parindent}{6mm}
+\setlength{\parskip}{1mm}
+\setlist{nosep,leftmargin=5mm,itemsep=0.6mm,topsep=1mm}
+\renewcommand{\arraystretch}{1.25}
+\arrayrulecolor{black!80}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% ---------- boxes ----------
+\tcbset{
+  explbase/.style={enhanced,breakable=false,arc=2mm,boxrule=0.9pt,left=3mm,right=3mm,top=4mm,bottom=2mm,
+    fonttitle=\bfseries\small,fontupper=\small,
+    attach boxed title to top left={xshift=2mm,yshift=-2.5mm},
+    boxed title style={sharp corners,boxrule=0pt}},
+}
+\newtcolorbox{explbox}[1][Diagram Explanation]{explbase,colback=greybox,colframe=gold,
+  boxed title style={colback=gold},title=#1,drop shadow={gold!25}}
+\newtcolorbox{bluebox}[1]{explbase,colback=lightblue!60,colframe=secblue,
+  boxed title style={colback=secblue,arc=1mm},title=#1}
+\newtcolorbox{redbox}[1]{enhanced,arc=2mm,boxrule=0.9pt,colback=redbg,colframe=redline,
+  colbacktitle=redline,fonttitle=\bfseries\small,fontupper=\small,title=#1,left=3mm,right=3mm}
+\newtcolorbox{navybox}[1]{enhanced,arc=2mm,boxrule=0.9pt,colback=white,colframe=navy,
+  colbacktitle=navy,fonttitle=\bfseries\small,fontupper=\small,title=#1,left=3mm,right=3mm}
+\newtcolorbox{figframe}{enhanced,sharp corners,boxrule=1.2pt,colframe=navy,colback=white,
+  drop shadow={secbg},left=2mm,right=2mm,top=3mm,bottom=3mm,halign=center}
+
+\newcommand{\figcap}[2]{\par\vspace{1mm}\centerline{\small\textbf{\color{secblue}Figure #1:} #2}\vspace{3mm}}
+
+\lstset{basicstyle=\ttfamily\footnotesize\color{white},backgroundcolor=\color{codebg},
+  frame=leftline,rulecolor=\color{violet!70},framerule=2pt,xleftmargin=3mm,framexleftmargin=3mm,
+  aboveskip=3mm,belowskip=2mm,columns=fullflexible,keepspaces=true,showstringspaces=false}
+
+% ---------- tikz styles ----------
+\tikzset{
+  bx/.style={draw,rounded corners=3pt,align=center,font=\scriptsize,minimum width=27mm,minimum height=12mm,inner sep=2pt,text width=25mm,line width=0.6pt},
+  gb/.style={bx,fill=greybox,draw=black!55},
+  bb/.style={bx,fill=lightblue,draw=boxblue},
+  ob/.style={bx,fill=goldbg,draw=gold},
+  ar/.style={-{Stealth[length=2mm]},draw=navy,line width=0.6pt},
+  dar/.style={ar,dashed},
+  lbl/.style={font=\tiny\itshape,text=black!60},
+}
+
+\begin{document}
+
+% =====================================================================
+% COVER
+% =====================================================================
+\thispagestyle{fancy}
+\begin{center}
+  \vspace*{14mm}
+  {\fontsize{25}{30}\selectfont\bfseries\color{navy}AIR UNIVERSITY, ISLAMABAD}\\[3mm]
+  {\large\color{black!75}Department of Cyber Security}\\[1mm]
+  {\itshape\color{gray}Cyber Threat Intelligence}\\[7mm]
+  {\color{gold}\rule{\linewidth}{0.5pt}}\\[3mm]
+  {\LARGE\bfseries\color{navy}PROJECT REPORT}\\[1mm]
+  {\color{gold}\rule{\linewidth}{0.5pt}}\\[5mm]
+  {\color{gray}Cyber Threat Intelligence \quad$\cdot$\quad BS Cyber Security \quad$\cdot$\quad Fall 2026}\\[9mm]
+  \begin{tcolorbox}[enhanced,sharp corners,colback=navy,colframe=navy,halign=center,top=5mm,bottom=6mm]
+    {\color{gold}\small CYBER THREAT INTELLIGENCE PROJECT}\\[1.5mm]
+    {\color{white}\Large\bfseries KOOPA: An AI-Powered Unified\\External Threat Intelligence Platform}\\[2.5mm]
+    {\color{white}\bfseries One CTI graph for brand abuse, fraud, detection and AI threats}\\[3mm]
+    {\color{white}\small\itshape Practical implementation and extension of published research (Cheng et al., 2025)}
+  \end{tcolorbox}
+\end{center}
+\vspace{14mm}
+\noindent
+{\small\renewcommand{\arraystretch}{1.5}
+\begin{tabularx}{\linewidth}{@{}>{\columncolor{navy}\color{white}\bfseries}p{30mm}X@{}}
+  Topic & Unified external threat intelligence: brand abuse, fraud and threat-report intelligence on one CTI graph \\
+  Domain & Cyber Threat Intelligence --- Digital Risk Protection and Fraud Intelligence \\
+  Submitted By & EMAN SAJID (242353)\newline MUHAMMAD HUZAIFA (241110) \\
+  Instructor & --- \\
+  Main Tools & Python, FastAPI, PostgreSQL 16 (row-level security), Redis Streams, STIX 2.1, MITRE ATT\&CK, Sigma / YARA, Docker Compose, Claude API \\
+\end{tabularx}}
+\clearpage
+
+% =====================================================================
+% CONTENTS
+% =====================================================================
+\vspace*{18mm}
+\section*{Contents}
+\vspace{3mm}
+\makeatletter\@starttoc{toc}\makeatother
+\clearpage
+
+% =====================================================================
+% 1 INTRODUCTION
+% =====================================================================
+\section{Introduction and Objectives}
+
+\subsection{Problem Statement}
+Many attacks that hurt organisations begin \textbf{outside their perimeter}, where their own security tools cannot see: fake websites and apps impersonating the brand, scam calls from spoofed helplines, credentials stolen by infostealers, and company data sold on dark-web markets and Telegram. The intelligence needed to see these threats exists, but it is spread across separate tools for brand monitoring, leak checking, fraud and threat reports.
+
+As a result, analysts receive thousands of unconnected alerts, correlate them by hand, and write detection rules themselves. Cyber and fraud teams look at the same attackers through different tools. Commercial platforms are expensive and English-only, which leaves markets such as Pakistan underserved. This project builds \textbf{KOOPA}, a platform that collects this data into one CTI graph, correlates and ranks it, and turns it into action.
+
+\subsection{Research Gap}
+Cheng et al.\ use large language models to turn unstructured threat reports into a cyber threat intelligence knowledge graph~\cite{cheng}. Drichel et al.\ build a pipeline that classifies phishing domains from Certificate Transparency (CT) logs~\cite{drichel}. However, the first works only on threat reports, and the second produces isolated alerts with no link to the organisation's assets. Neither covers fraud indicators, and no existing open work combines exposure, fraud and report intelligence in one tenant-scoped graph. This project fills that gap.
+
+\subsection{Objectives}
+\begin{itemize}
+  \item Build a multi-tenant CTI core: a STIX-aligned data model, a correlation graph and a risk engine.
+  \item Detect brand abuse (lookalike domains and phishing pages) from CT logs and domain permutations.
+  \item Detect Pakistani fraud indicators in English, Urdu and Roman-Urdu scam messages.
+  \item Turn threat reports into IOCs, ATT\&CK techniques and STIX 2.1 with an AI analyst.
+  \item Generate Sigma, YARA, KQL and SPL detection rules and map ATT\&CK coverage gaps.
+\end{itemize}
+
+\subsection{Research Questions}
+\begin{enumerate}
+  \item Can exposure, fraud and threat-report data be represented in one STIX-aligned graph?
+  \item Does correlating findings into clusters reduce the number of alerts an analyst must review?
+  \item How quickly and accurately can lookalike domains be detected from CT logs?
+  \item Can Urdu and Roman-Urdu scam messages be detected with a low false-positive rate?
+  \item Does an LLM analyst extract IOCs from reports with high recall and answer only from tenant evidence?
+\end{enumerate}
+\clearpage
+
+% =====================================================================
+% 2 BASE PAPERS
+% =====================================================================
+\section{Base Research Papers}
+
+\subsection{Primary Paper (Implemented)}
+\noindent\textbf{Cheng, Y., Bajaber, O., Tsegai, S.\,A., Song, D., and Gao, P. (2025). CTINexus: Automatic cyber threat intelligence knowledge graph construction using large language models.} \textit{IEEE European Symposium on Security and Privacy (EuroS\&P)}. arXiv:2410.21060.
+
+The authors use in-context learning with large language models to extract cybersecurity entities and their relationships from threat reports, and build a cybersecurity knowledge graph from them. The points this project applies in its AI Analyst module are:
+\begin{itemize}
+  \item Threat reports can be turned into structured entities and relations without a large labelled dataset or hand-written rules.
+  \item The extracted entities and relations are stored as a knowledge graph so they can be queried and linked.
+  \item The authors report an F1 score of 90.13\% for entity recognition, compared with 71.13\% for the earlier LADDER system.
+\end{itemize}
+
+\subsection{Supporting Paper (Extension)}
+\noindent\textbf{Drichel, A., Drury, V., von Brandt, J., and Meyer, U. (2021). Finding phish in a haystack: A pipeline for phishing classification on Certificate Transparency logs.} \textit{International Conference on Availability, Reliability and Security (ARES)}. arXiv:2106.12343.
+
+The authors present a pipeline for dataset creation, training and classification of phishing domains using CT logs, and publish its source code and datasets. Because every TLS certificate is logged publicly, a phishing domain can be noticed soon after its certificate is issued. KOOPA's Exposure module uses the same source, matched against each tenant's own brand assets.
+
+\vspace{2mm}
+{\small
+\noindent\begin{tabularx}{\linewidth}{|p{25mm}|Y|Y|}
+  \hline
+  \rowcolor{secbg}\textbf{Aspect} & \textbf{Cheng et al. (CTINexus)} & \textbf{Drichel et al. (CT logs)} \\ \hline
+  Subject & Unstructured threat reports & Certificate Transparency log entries \\ \hline
+  Focus & Entity and relation extraction into a knowledge graph & Phishing classification of certificate domains \\ \hline
+  Limitation for us & Reports only; no organisation context, fraud data or response & Isolated alerts; no brand assets, correlation or fraud data \\ \hline
+  \rowcolor{hlrow}\textbf{This project} & Combines both sources with fraud intelligence in one tenant-scoped graph, then scores, correlates and turns findings into detection rules. & \\ \hline
+\end{tabularx}}
+
+\vspace{3mm}
+\begin{redbox}{Novel Contribution}
+A \textbf{Unified External Threat Intelligence Platform} in which brand abuse, fraud indicators and LLM-extracted report intelligence feed one STIX-aligned graph. Findings are correlated into campaigns, ranked by risk and turned into detection rules, with Urdu and Roman-Urdu fraud coverage for the Pakistani market.
+\end{redbox}
+\clearpage
+
+% =====================================================================
+% 3 FRAMEWORK
+% =====================================================================
+\section{Proposed Framework}
+KOOPA takes each organisation's (tenant's) assets, collects external data that may concern them, normalises it into events, matches the events against the assets, scores the risk and stores the result in one graph. The AI analyst and the detection module then work on that graph. Figure~1 shows the pipeline; the gold modules are the new contribution.
+
+\begin{figframe}
+\begin{tikzpicture}[node distance=7mm and 6mm]
+  \node[gb] (n1) {1. Tenant assets\\domains, brands,\\phones, apps};
+  \node[bb,right=of n1] (n2) {2. Collectors\\CT stream, typosquat,\\Telegram, complaints};
+  \node[bb,right=of n2] (n3) {3. Event bus\\(Redis Streams)};
+  \node[bb,right=of n3] (n4) {4. Normalise\\+ derive hosts};
+  \node[bb,below=of n4] (n5) {5. Asset matcher\\typosquat, homoglyph,\\keyword, phone};
+  \node[bb,left=of n5] (n6) {6. Risk engine\\score + severity};
+  \node[ob,left=of n6] (n7) {7. CTI graph\\entities, relations,\\campaign clusters};
+  \node[ob,left=of n7] (n8) {8. AI analyst\\Q\&A, report to\\IOCs / TTPs / STIX};
+  \node[ob,below=of n8] (n9) {9. Detection rules\\Sigma, YARA, KQL,\\SPL + ATT\&CK map};
+  \node[gb,right=of n9] (n10) {10. API, cases\\and reports};
+  \node[lbl,below=1mm of n10] {REST / STIX 2.1 / rule bundles};
+  \draw[ar] (n1)--(n2); \draw[ar] (n2)--(n3); \draw[ar] (n3)--(n4); \draw[ar] (n4)--(n5);
+  \draw[ar] (n5)--(n6); \draw[ar] (n6)--(n7); \draw[ar] (n7)--(n8); \draw[ar] (n8)--(n9); \draw[ar] (n9)--(n10);
+\end{tikzpicture}
+\end{figframe}
+\figcap{1}{Overall KOOPA unified threat intelligence pipeline.}
+
+\begin{explbox}
+Steps 1--6 collect external data and reproduce the supporting paper's idea of finding brand abuse in CT logs, but matched against each tenant's own assets and scored for risk. The Fraud module feeds the same pipeline through its Telegram and complaint collectors. The gold modules (graph and clustering, AI analyst, detection rules) are the new contribution: they link findings into campaigns, explain them, and turn them into defences.
+\end{explbox}
+\clearpage
+
+\subsection{Framework Components}
+{\small
+\noindent\begin{tabularx}{\linewidth}{|p{38mm}|Y|}
+  \hline
+  \rowcolor{secbg}\textbf{Component} & \textbf{Function} \\ \hline
+  CTI core and tenancy & STIX-aligned data model (assets, entities, relationships, findings, cases). Every tenant table uses PostgreSQL row-level security, so one organisation can never read another's data. \\ \hline
+  Collectors & Plug-in data sources registered by name and run on schedule or on demand. Each one turns raw data into normalised events on the Redis Streams bus. \\ \hline
+  Pipeline and asset matcher & Normalises observables (domains, URLs, IPs, phone numbers) and matches them to tenant assets using edit distance, homoglyph skeletons, combosquat and TLD-swap checks, keyword search, IP ranges and phone numbers. \\ \hline
+  Risk engine & Scores each finding from likelihood, impact and confidence, and maps the score to a severity level. \\ \hline
+  Graph engine & Links entities that share infrastructure, expands an entity's neighbourhood, finds paths between entities and groups connected findings into campaign clusters. \\ \hline
+  Exposure module & Generates lookalike-domain permutations, watches the live CT log stream and analyses suspect pages for phishing signs. \\ \hline
+  Fraud module & Extracts Pakistani phone numbers, wallets, IBANs and links from scam messages, classifies English, Urdu and Roman-Urdu text, and tracks repeat scam numbers. \\ \hline
+  AI analyst & Extracts IOCs and ATT\&CK techniques from threat reports, exports STIX 2.1 bundles, answers analyst questions with cited evidence and writes briefings. \\ \hline
+  Detection module & Generates Sigma, YARA, KQL and SPL rules from findings and builds an ATT\&CK coverage map with an ATT\&CK Navigator layer. \\ \hline
+  API and access control & REST API with hashed API keys and admin, analyst and viewer roles. \\ \hline
+\end{tabularx}}
+\clearpage
+
+% =====================================================================
+% 4 METHODOLOGY
+% =====================================================================
+\section{Methodology and Lab Setup}
+
+\subsection{Lab Setup}
+The whole platform runs with Docker Compose on a single workstation or virtual machine: PostgreSQL 16, Redis 7, the API server and two pipeline workers. Each module is tested against its own test database, and every test runs offline with synthetic data. Collectors only read public sources; KOOPA never scans or attacks third-party systems.
+
+\begin{figframe}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \tikzset{n/.style={bx,text width=27mm,minimum width=29mm}}
+  \draw[boxblue,dashed,rounded corners=6pt] (64,-4) rectangle (146,52);
+  \node[lbl] at (105,49) {Docker Compose host (clean test tenants)};
+  \node[n,ob,minimum height=9mm] (llm) at (16,48) {LLM provider\\{\tiny(optional, analyst only)}};
+  \node[n,gb,minimum height=17mm] (ws) at (16,28) {\textbf{Analyst workstation}\\Browser / curl\\koopa CLI\\API key};
+  \node[n,gb,minimum height=12mm] (src) at (16,0) {Public sources\\CT logs, DNS, Telegram,\\reports, complaints};
+  \node[n,bb] (api) at (85,36) {API server\\(FastAPI)};
+  \node[n,bb] (red) at (125,36) {Redis Streams\\event bus};
+  \node[n,ob] (pg)  at (85,12) {PostgreSQL 16\\findings + graph\\{\tiny row-level security}};
+  \node[n,bb] (wk)  at (125,12) {Workers x2\\pipeline + collectors};
+  \draw[ar] (ws.east|-api.west) -- node[lbl,above]{HTTPS + key} (api.west);
+  \draw[ar] (api.north west) to[bend right=15] node[lbl,above]{prompts} (llm.east);
+  \draw[ar] (api)--(red);
+  \draw[ar] (red)-- node[lbl,right]{events} (wk);
+  \draw[ar] (wk)--(pg);
+  \draw[ar] (api)--(pg);
+  \draw[ar] (src.east) -- node[lbl,above]{collect (read-only)} (125,0) -- (wk.south);
+\end{tikzpicture}
+\end{figframe}
+\figcap{2}{Experimental lab setup.}
+
+\begin{explbox}
+The analyst uses the API with a tenant API key. The API writes events to Redis Streams. The workers read those events, run collectors over public sources, and write findings and graph data to PostgreSQL, where row-level security keeps each tenant's data apart. The LLM provider is optional and used only by the AI analyst.
+\end{explbox}
+\clearpage
+
+\subsection{Phases}
+{\small
+\noindent\begin{tabularx}{\linewidth}{|>{\centering\arraybackslash}p{9mm}|p{36mm}|Y|}
+  \hline
+  \rowcolor{secbg}\textbf{No.} & \textbf{Phase} & \textbf{Activity} \\ \hline
+  1 & Research and design & Review CTI literature and open-source tools; study market demand; define modules, data model and architecture. \\ \hline
+  2 & CTI core & Build the data model with row-level security, event pipeline, asset matcher, risk engine, graph, REST API and Docker Compose deployment. \\ \hline
+  3 & Exposure module & Lookalike-domain permutations with DNS resolution, live CT log monitoring and phishing-page analysis. \\ \hline
+  4 & Fraud module & Pakistani number, wallet and IBAN extraction; English, Urdu and Roman-Urdu scam classification; complaint and Telegram collectors. \\ \hline
+  5 & AI analyst & IOC and TTP extraction, STIX 2.1 export, question answering over tenant data with citations, and briefings. \\ \hline
+  6 & Detection and AI threats & Sigma, YARA, KQL and SPL rule generation; ATT\&CK coverage map; monitoring of malicious AI models and packages. \\ \hline
+  7 & Evaluation & Measure detection time, recall, false-positive rate, alert reduction and extraction accuracy on labelled test sets. \\ \hline
+\end{tabularx}}
+
+\subsection{Key Commands}
+\begin{lstlisting}
+docker compose up -d --build
+docker compose exec api koopa create-tenant --name "Demo Bank" --slug demo
+docker compose exec api koopa create-api-key --tenant demo --role analyst
+docker compose exec api koopa run-collector exposure.typosquat --tenant demo
+curl -H "X-API-Key: $KEY" localhost:8000/v1/findings
+pytest -q && ruff check koopa migrations tests
+\end{lstlisting}
+
+\begin{bluebox}{Note}
+All testing uses synthetic data and the team's own test tenants. Collectors read only public sources, and sensitive values such as CNIC numbers, card numbers and OTP codes are masked before they are stored.
+\end{bluebox}
+\clearpage
+
+% =====================================================================
+% 5 CORRELATION
+% =====================================================================
+\section{Correlation and Risk Scoring}
+
+\subsection{How a Raw Event Becomes a Finding}
+A raw event from a collector is only an observation: a URL, a domain or a phone number. It becomes a finding only when it is linked to one of the tenant's own assets and its risk is high enough. Figure~3 gives an \textit{illustrative} example of a phishing URL that imitates a bank's domain.
+
+\begin{figframe}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \tikzset{card/.style={draw,rounded corners=3pt,align=left,anchor=north west,inner sep=2.5mm,line width=0.6pt}}
+  \node[card,fill=greybox,draw=black!55,text width=46mm] (raw) at (10,60) {\scriptsize\textbf{Raw event (collector)}\\[0.5mm]
+    \ttfamily\scriptsize category: phishing-site\\url: https://demobank-\\\ \ login.com/verify\\signals: live,\\\ \ credential\_harvesting};
+  \node[card,fill=greybox,draw=black!55,text width=46mm] (asset) at (88,60) {\scriptsize\textbf{Tenant asset (Demo Bank)}\\[0.5mm]
+    \ttfamily\scriptsize type: domain\\value: demobank.com.pk\\criticality: 5};
+  \node[card,fill=redbg,draw=redline,text width=56mm] (mat) at (2,24) {\scriptsize\textbf{Matcher and risk output}\\[0.5mm]
+    \color{redline}match: combosquat (brand + ``login'')\\host: demobank-login.com\\
+    \color{greenline}signals: live, credential harvesting\\impact from asset criticality 5};
+  \node[card,fill=greenbg,draw=greenline,text width=56mm] (fin) at (78,24) {\scriptsize\textbf{Finding}\\[0.5mm]
+    Phishing site impersonating\\demobank.com.pk\\\textbf{Severity: critical}\\graph: url $\rightarrow$ domain $\rightarrow$ asset};
+  \draw[ar] (raw.east|-asset.170) -- node[lbl,above]{match} (asset.170);
+  \draw[dar] ([xshift=-8mm]raw.south) -- ([xshift=-8mm]raw.south|-mat.north);
+  \draw[dar] (asset.south) |- (30,30) -- (30,24);
+  \draw[ar] (mat.east) -- (fin.west|-mat.east);
+\end{tikzpicture}
+\end{figframe}
+\figcap{3}{Illustrative path from a raw phishing event to a scored finding.}
+
+\begin{explbox}
+The pipeline extracts the host from the URL and the matcher recognises it as the tenant's brand with an extra word, a combosquat. The risk engine combines the match confidence, the live phishing signals and the asset's criticality. Because the score is high, a critical finding is created and its URL, domain and asset are linked in the graph. Names here are examples only.
+\end{explbox}
+
+\vspace{3mm}
+\begin{bluebox}{Risk Formula}
+\[ \textbf{Risk} = 100 \times \sqrt{\text{likelihood} \times \text{impact}} \times \sqrt{\text{confidence}} \]
+Likelihood comes from the event's signals, impact from the asset's criticality and the category, and confidence from the match. Findings below a minimum score (20) are kept as graph entities but do not raise an alert.
+\end{bluebox}
+\clearpage
+
+\subsection{Correlation Logic}
+\begin{figframe}
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \tikzset{dm/.style={diamond,draw=boxblue,fill=lightblue,aspect=1.7,align=center,font=\scriptsize,inner sep=1pt,line width=0.6pt}}
+  \node[gb,text width=18mm,minimum width=20mm] (ev) at (0,20) {New event\\(normalised)};
+  \node[dm] (d1) at (38,20) {Matches a\\tenant asset?};
+  \node[dm] (d2) at (80,20) {Risk above\\threshold?};
+  \node[bb,text width=22mm] (fi) at (118,20) {Create or update\\finding};
+  \node[gb,text width=28mm,minimum width=30mm] (keep) at (59,-2) {Keep as graph entity\\(no alert)};
+  \node[ob,text width=22mm] (link) at (118,0) {Link entities,\\re-cluster campaign,\\reopen if resolved};
+  \draw[ar] (ev)--(d1);
+  \draw[ar] (d1)-- node[lbl,above]{yes} (d2);
+  \draw[ar] (d2)-- node[lbl,above]{yes} (fi);
+  \draw[ar] (d1.south) -- node[lbl,right]{no} ++(0,-6) -| ([xshift=-5mm]keep.north);
+  \draw[ar] (d2.south) -- node[lbl,right]{no} ++(0,-6) -| ([xshift=5mm]keep.north);
+  \draw[ar] (fi)--(link);
+\end{tikzpicture}
+\end{figframe}
+\figcap{4}{Decision flow of the correlation engine.}
+
+\begin{explbox}
+Each event is first matched to the tenant's assets. An event that matches and scores above the threshold creates a finding, or updates the existing one, so repeated sightings do not create duplicate alerts. A resolved finding that appears again is reopened. Events that do not match, or score too low, are still kept in the graph, where they can later connect other findings into one campaign. A match to the tenant's own official asset in an abuse category (for example, its real helpline quoted in a message) is not flagged.
+\end{explbox}
+\clearpage
+
+% =====================================================================
+% 6 EVALUATION
+% =====================================================================
+\section{Evaluation Plan and Expected Results}
+Each module is evaluated on labelled test data. KOOPA is then compared with a baseline of separate, unconnected tools that raise one alert per raw observation.
+
+\vspace{1mm}
+{\small
+\noindent\begin{tabularx}{\linewidth}{|p{50mm}|Y|}
+  \hline
+  \rowcolor{secbg}\textbf{Metric} & \textbf{How it is measured} \\ \hline
+  Time to alert & Time from a lookalike domain's certificate appearing in CT logs to a finding (target $<$ 1 hour). \\ \hline
+  Lookalike detection recall & Detected lookalike domains divided by known lookalikes in the test set. \\ \hline
+  Brand-match false positive rate & Findings that are not real abuse, divided by all findings (target $<$ 5\%). \\ \hline
+  Alert reduction & Raw findings divided by correlated clusters or cases (target $\geq$ 10$\times$). \\ \hline
+  IOC extraction recall & IOCs extracted from reports divided by IOCs in the labelled reports (target $\geq$ 90\%). \\ \hline
+  Scam classifier precision / recall & Measured on labelled English, Urdu and Roman-Urdu messages. \\ \hline
+  Tenant isolation & Cross-tenant reads that succeed (must be zero). \\ \hline
+\end{tabularx}}
+
+\subsection{Comparison Table (to be filled after experiments)}
+{\small
+\noindent\begin{tabularx}{\linewidth}{|p{50mm}|Y|Y|Y|}
+  \hline
+  \rowcolor{secbg}\textbf{Metric} & \textbf{Separate tools} & \textbf{KOOPA} & \textbf{Difference} \\ \hline
+  Alerts for the same campaign & -- & -- & -- \\ \hline
+  Time to alert & -- & -- & -- \\ \hline
+  False positive rate & -- & -- & -- \\ \hline
+  Analyst time per campaign & -- & -- & -- \\ \hline
+\end{tabularx}}
+
+\vspace{3mm}
+\begin{bluebox}{Expected Results}
+The project is expected to show that exposure, fraud and report intelligence can share one graph, and that correlating them reduces the number of alerts an analyst must review while keeping the false-positive rate low. This is a hypothesis; the measured values will be reported once the experiments are complete.
+\end{bluebox}
+
+\begin{navybox}{Viva Q\&A}
+\textbf{Q: Why put cyber and fraud data in one graph?}\\
+\textbf{A:} The same attacker often runs the phishing site, the scam number and the fake app. In one graph these share entities, so they appear as one campaign instead of separate alerts.
+
+\smallskip
+\textbf{Q: What is new compared with the base paper?}\\
+\textbf{A:} The base paper builds a graph from threat reports. We add the organisation's own external exposure and fraud data, risk scoring, campaign clustering and detection rules.
+
+\smallskip
+\textbf{Q: How is each organisation's data kept separate?}\\
+\textbf{A:} PostgreSQL row-level security filters every query by tenant, and the API runs as a non-owner database role, so the rule cannot be bypassed. Tests check that one tenant cannot read another's data.
+\end{navybox}
+\clearpage
+
+% =====================================================================
+% 7 TIMELINE
+% =====================================================================
+\section{Timeline and Deliverables}
+
+\begin{figframe}
+\begin{tikzpicture}[x=9mm,y=-6.2mm]
+  \foreach \w in {1,...,10} {
+    \node[font=\scriptsize\bfseries,text=secblue] at (\w-0.5,-0.9) {W\w};
+    \draw[black!20] (\w-1,-0.4) -- (\w-1,10.2);
+  }
+  \draw[black!20] (10,-0.4) -- (10,10.2);
+  \foreach \lab/\wk/\col [count=\i from 0] in {
+      {Literature review, market research}/1/secblue,
+      {Architecture and data model design}/2/secblue,
+      {CTI core: pipeline, risk, graph, API}/3/secblue,
+      {Exposure module (CT logs, lookalikes)}/4/gold,
+      {Fraud module (Urdu / Roman-Urdu)}/5/gold,
+      {AI Analyst module}/6/gold,
+      {Detection module (Sigma, ATT\&CK)}/7/gold,
+      {AI Threats module}/8/gold,
+      {Evaluation and result analysis}/9/secblue,
+      {Final report, slides, demo}/10/secblue} {
+    \node[anchor=east,font=\scriptsize] at (-0.2,\i+0.3) {\lab};
+    \fill[\col,rounded corners=1.5pt] (\wk-0.88,\i+0.08) rectangle (\wk-0.12,\i+0.52);
+  }
+\end{tikzpicture}
+\end{figframe}
+\figcap{5}{Ten-week project timeline.}
+
+\begin{explbox}
+Weeks 1--3 cover research and the CTI core that every module depends on. Weeks 4--8 build the modules (gold bars), several of them in parallel. Weeks 9--10 cover evaluation and the final report, slides and demonstration.
+\end{explbox}
+
+\vspace{2mm}
+\begin{bluebox}{Current Status}
+The CTI core, the Exposure module and the Fraud module are implemented, with 231 automated tests passing. The AI Analyst and Detection modules are in progress, and the AI Threats module is planned.
+\end{bluebox}
+
+\subsection{Deliverables}
+\begin{itemize}
+  \item KOOPA source code (AGPL-3.0) with Docker Compose deployment.
+  \item CTI core plus Exposure, Fraud, AI Analyst, Detection and AI Threats modules.
+  \item API documentation, module documentation and automated test suite.
+  \item Evaluation dataset and comparison results.
+  \item Final project report, presentation slides and live demonstration.
+\end{itemize}
+\clearpage
+
+% =====================================================================
+% 8 CONCLUSION
+% =====================================================================
+\section{Conclusion}
+This project implements and extends the work of Cheng et al.\ on building cyber threat intelligence graphs from threat reports with large language models. It adds the idea from Drichel et al.\ that Certificate Transparency logs reveal phishing domains early, and connects both to each organisation's own assets and to fraud intelligence for the Pakistani market. The result is KOOPA, a self-hostable platform that detects external threats, correlates them into campaigns, ranks them by risk, explains them through an AI analyst and turns them into detection rules.
+
+\subsection{References}
+\begingroup
+\renewcommand{\section}[2]{}
+\small
+\begin{thebibliography}{9}
+\bibitem{cheng} Y. Cheng, O. Bajaber, S.\,A. Tsegai, D. Song, and P. Gao, ``CTINexus: Automatic cyber threat intelligence knowledge graph construction using large language models,'' in \textit{Proc. IEEE European Symposium on Security and Privacy (EuroS\&P)}, 2025. arXiv: {\color{secblue}2410.21060}.
+\bibitem{drichel} A. Drichel, V. Drury, J. von Brandt, and U. Meyer, ``Finding phish in a haystack: A pipeline for phishing classification on Certificate Transparency logs,'' in \textit{Proc. International Conference on Availability, Reliability and Security (ARES)}, 2021. arXiv: {\color{secblue}2106.12343}.
+\bibitem{stix} OASIS, ``STIX Version 2.1,'' OASIS Standard, 2021.
+\bibitem{attack} The MITRE Corporation, ``MITRE ATT\&CK,'' {\color{secblue}attack.mitre.org}.
+\end{thebibliography}
+\endgroup
+
+\end{document}
