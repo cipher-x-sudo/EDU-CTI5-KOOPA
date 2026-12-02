@@ -1,0 +1,694 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{times}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{colortbl}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage{hyperref}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{amssymb}
+\usepackage{amsmath}
+\usepackage{setspace}
+
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,fit,backgrounds,calc}
+\tcbuselibrary{skins,breakable}
+\onehalfspacing
+\setstretch{1.15}
+\setlength{\parskip}{5pt}
+
+% ============================================================
+% Colors (Navy-Gold-Teal Theme)
+% ============================================================
+\definecolor{KPDark}{RGB}{14,47,92}
+\definecolor{KPBlue}{RGB}{13,58,110}
+\definecolor{KPGold}{RGB}{193,158,84}
+\definecolor{KPGray}{RGB}{55,60,68}
+\definecolor{KPLight}{RGB}{235,242,250}
+\definecolor{KPRed}{RGB}{170,48,48}
+\definecolor{KPGreen}{RGB}{0,128,116}
+\definecolor{KPTeal}{RGB}{0,131,151}
+\definecolor{KPPurple}{RGB}{86,103,188}
+\definecolor{KPLightGold}{RGB}{250,245,232}
+\definecolor{KPLightGreen}{RGB}{227,244,239}
+\definecolor{KPLightRed}{RGB}{248,233,233}
+\definecolor{KPLightTeal}{RGB}{226,242,246}
+\definecolor{KPCritBg}{RGB}{246,223,223}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=KPBlue,
+    urlcolor=KPBlue,
+    citecolor=KPBlue,
+    pdftitle={KOOPA Phase 1 Report --- Cyber Threat Intelligence}
+}
+
+% ============================================================
+% Header / Footer
+% ============================================================
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\setlength{\headheight}{18pt}
+\fancyhead[L]{\colorbox{KPDark}{\color{white}\small\bfseries\enspace AU | Cyber Threat Intelligence\enspace}}
+\fancyhead[R]{\colorbox{KPBlue}{\color{white}\small\bfseries\enspace KOOPA --- Phase 1 Report\enspace}}
+\fancyfoot[C]{\textcolor{KPGold}{\rule{\textwidth}{0.8pt}}\\[-1pt]\small Dept. of Cyber Security | Air University Islamabad --- Page \thepage}
+
+% ============================================================
+% Section Styling
+% ============================================================
+\newcommand{\mysection}[1]{%
+  \refstepcounter{section}%
+  \addcontentsline{toc}{section}{\thesection.\ #1}%
+  \vspace{8pt}
+  \noindent\colorbox{KPDark}{%
+    \parbox[c]{\dimexpr\linewidth-2\fboxsep\relax}{%
+      \vspace{7pt}\hspace{8pt}\color{white}\bfseries\Large \thesection.\ #1\vspace{7pt}
+    }%
+  }\par
+  \noindent\textcolor{KPGold}{\rule{\linewidth}{2pt}}
+  \vspace{6pt}
+}
+
+\titleformat{\subsection}
+  {\Large\bfseries\color{KPBlue}}{}{0em}{}
+  [\vspace{-2pt}\textcolor{KPGold}{\rule{\linewidth}{1pt}}]
+
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{KPGray}}{}{0em}{}
+
+% ============================================================
+% tcolorbox styles
+% ============================================================
+\newtcolorbox{taskbox}[1][]{
+  enhanced,breakable,colback=KPLight,colframe=KPBlue,
+  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KPBlue},
+  arc=3pt,boxrule=1.2pt,title={#1}
+}
+\newtcolorbox{terminalbox}[1][]{
+  enhanced,breakable,colback=KPDark,colframe=KPPurple,
+  coltext=KPLightGreen,coltitle=white,fonttitle=\bfseries,
+  boxed title style={colback=KPPurple},arc=3pt,boxrule=1.2pt,title={#1}
+}
+\newtcolorbox{infobox}[1][]{
+  enhanced,breakable,colback=KPLightGold,colframe=KPGold,
+  coltitle=KPDark,fonttitle=\bfseries,arc=3pt,boxrule=1.2pt,title={#1}
+}
+\newtcolorbox{successbox}[1][]{
+  enhanced,breakable,colback=KPLightGreen,colframe=KPGreen,
+  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KPGreen},
+  arc=3pt,boxrule=1.2pt,title={#1}
+}
+\newtcolorbox{warningbox}[1][]{
+  enhanced,breakable,colback=KPLightRed,colframe=KPRed,
+  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KPRed},
+  arc=3pt,boxrule=1.2pt,title={#1}
+}
+\newtcolorbox{conceptbox}[1][]{
+  enhanced,breakable,colback=KPLightTeal,colframe=KPTeal,
+  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KPTeal},
+  arc=3pt,boxrule=1.2pt,title={#1}
+}
+\newtcolorbox{critbox}[1][]{
+  enhanced,breakable,colback=KPCritBg,colframe=KPRed,
+  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KPRed},
+  arc=3pt,boxrule=1.4pt,title={#1}
+}
+
+% ============================================================
+% Helpers
+% ============================================================
+\newcommand{\toolrow}{\rowcolor{KPLight}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% TikZ styles for the diagrams
+\tikzset{
+  blk/.style={draw=#1,fill=#1!12,rounded corners=3pt,align=center,font=\footnotesize,
+    minimum height=9mm,inner sep=3pt,line width=0.7pt},
+  blk/.default=KPBlue,
+  lay/.style={draw=#1,fill=#1!5,rounded corners=5pt,line width=0.9pt,inner sep=4pt},
+  laylbl/.style={font=\footnotesize\bfseries,text=#1,anchor=north west},
+  arr/.style={-{Stealth[length=2.2mm]},draw=KPDark,line width=0.7pt},
+  uc/.style={ellipse,draw=KPBlue,fill=KPLight,line width=0.7pt,font=\footnotesize,
+    align=center,minimum width=40mm,minimum height=9mm,inner sep=1pt},
+  actor/.pic={
+    \draw[KPDark,line width=0.8pt] (0,0.55) circle (0.16);
+    \draw[KPDark,line width=0.8pt] (0,0.39) -- (0,-0.05)
+      (-0.25,0.25) -- (0.25,0.25)
+      (0,-0.05) -- (-0.2,-0.4) (0,-0.05) -- (0.2,-0.4);
+  },
+}
+
+\begin{document}
+\sloppy
+
+% ============================================================
+% Title Page
+% ============================================================
+\begin{titlepage}
+\centering
+\noindent\colorbox{KPDark}{%
+  \parbox[c][1.8cm][c]{\textwidth}{\centering
+  {\Large\bfseries\color{white} AIR UNIVERSITY, ISLAMABAD}\\[3pt]
+  {\normalsize\color{white} Department of Cyber Security}}}
+
+\vspace{0.2cm}
+\textcolor{KPGold}{\rule{\textwidth}{2pt}}
+\vspace{0.7cm}
+
+{\fontsize{26}{32}\selectfont\bfseries\color{KPBlue} CYBER THREAT INTELLIGENCE}\\[6pt]
+{\fontsize{18}{24}\selectfont\bfseries\color{KPGray} PHASE-1 PROJECT DOCUMENTATION}\\[8pt]
+{\fontsize{34}{40}\selectfont\bfseries\color{KPGold} KOOPA}\\[4pt]
+{\Large\bfseries\color{KPGray} AI-Powered Unified External Threat Intelligence Platform}
+
+\vspace{0.8cm}
+\begin{tikzpicture}
+\node[
+draw=KPBlue,
+line width=1.2pt,
+fill=KPBlue!10,
+rounded corners=6pt,
+minimum width=0.92\textwidth,
+inner sep=10pt
+] (box) {
+\begin{minipage}{0.86\textwidth}
+\color{KPGray}\large\bfseries
+Group Member Name: Eman Sajid (242353)\\
+Group Member Name: Muhammad Huzaifa (241110)\\
+Course: Cyber Threat Intelligence\\
+Instructor: ---\\
+Semester: Fall 2026\\
+Submission Date: December 2026\\
+Phase: Phase 1 --- Project Documentation
+\end{minipage}
+};
+\end{tikzpicture}
+
+\vfill
+\begin{warningbox}
+\centering\small\bfseries
+This project is designed for defensive security purposes only. KOOPA reads public sources and data supplied by the organisation itself; it never scans, attacks or takes down third-party systems without authorisation.
+\end{warningbox}
+\end{titlepage}
+
+% ============================================================
+% Abstract
+% ============================================================
+\newpage
+\mysection{Abstract}
+Many of the attacks that hurt organisations today begin outside their perimeter, where their own security tools cannot see: phishing sites and fake apps impersonating the brand, scam calls from spoofed helplines, credentials stolen by infostealers, and company data sold on dark-web markets and Telegram. The intelligence needed to see these threats exists, but it is spread across separate tools for brand monitoring, leak checking, fraud and threat reports. Analysts receive thousands of unconnected alerts, correlate them by hand and write detection rules themselves, while cyber and fraud teams look at the same attackers through different tools.
+
+KOOPA addresses this problem with a unified, open-source, AI-powered external threat intelligence platform. A multi-tenant CTI core stores every observation in one STIX-aligned graph, matches it against each organisation's own assets (domains, brands, phone numbers and apps), scores its risk and correlates related findings into campaigns. Five modules feed and use this core: Exposure Intelligence (lookalike domains, Certificate Transparency monitoring and phishing-page analysis), Fraud Intelligence (scam numbers, wallets and Urdu/Roman-Urdu scam messages), an AI Analyst built on the Claude API (report-to-STIX extraction, question answering with cited evidence and briefings), Intel-to-Detection (Sigma, YARA, KQL and SPL rules with an ATT\&CK coverage map) and AI Threat Intelligence.
+
+The Phase-1 contribution is a complete architecture, a working CTI core with the Exposure and Fraud modules (231 automated tests passing), and an implementation plan for the remaining modules. Expected outcomes include alerting on lookalike domains within an hour of certificate issuance, at least a ten-fold reduction in alerts through correlation, and regional fraud coverage that commercial platforms do not provide.
+
+% ============================================================
+% TOC
+% ============================================================
+\newpage
+\mysection{Table of Contents}
+\begingroup\setstretch{1.0}\tableofcontents\endgroup
+
+% ============================================================
+% Introduction
+% ============================================================
+\newpage
+\mysection{Introduction}
+
+\subsection{Background}
+Cyber threat intelligence (CTI) began as the exchange of indicators of compromise (IOCs) such as malicious IP addresses, domains and file hashes. Over the last decade it has grown into several separate product categories: threat intelligence platforms for sharing indicators, digital risk protection (DRP) for brand abuse, external attack surface management (EASM), leaked-credential monitoring and fraud intelligence. Each category improved visibility in its own area, but each also brought its own console, data model and alert format.
+
+As a result, the same attacker is seen in pieces. A phishing domain appears in a brand-monitoring tool, the scam number advertised on that site appears in a fraud team's complaint log, and the infrastructure behind both appears in a threat report that an analyst reads days later. Nothing links these observations, so analysts must correlate them by hand, decide which ones matter and then turn them into defences themselves.
+
+\subsection{Importance of the Domain}
+External threats are now the starting point of most fraud and many intrusions. Lookalike domains can be registered and given a valid TLS certificate within minutes, phishing kits are sold as services, and scam campaigns move quickly between websites, phone numbers, WhatsApp and Telegram. In Pakistan, digital banking and mobile wallets have grown quickly, and the State Bank of Pakistan now expects banks to act on digital fraud. Yet commercial DRP and CTI platforms are priced for large Western enterprises and do not understand Urdu or Roman-Urdu scam messages.
+
+Large language models make it possible to read threat reports, extract structured intelligence and explain findings in plain language at scale. Combining this with automated collection and correlation lets a small team defend against external threats that previously needed a large, specialised CTI team.
+
+\subsection{Problem Statement}
+\begin{critbox}
+Organisations cannot see, understand or act on the threats forming outside their perimeter, because the intelligence is fragmented across separate tools, lacks context about which findings belong together and stops at the alert. Cyber and fraud teams work in silos, and no open-source platform unifies brand abuse, fraud and threat-report intelligence in one graph with AI-assisted analysis and automatic detection rules.
+\end{critbox}
+
+\subsection{Proposed Solution}
+KOOPA is designed as a layered, integrated architecture:
+\begin{enumerate}[leftmargin=1.8em]
+\item \textbf{Collection Layer:} Plug-in collectors read Certificate Transparency logs, DNS, suspect web pages, Telegram channels, complaint exports and threat reports.
+\item \textbf{CTI Core:} A multi-tenant, STIX-aligned data model with a Redis Streams event pipeline, an asset matcher, a risk engine and a correlation graph.
+\item \textbf{Exposure Intelligence:} Lookalike-domain permutations, live CT monitoring and phishing-page analysis.
+\item \textbf{Fraud Intelligence:} Pakistani phone number, wallet and IBAN extraction with English, Urdu and Roman-Urdu scam classification.
+\item \textbf{AI Analyst:} Claude API for report-to-STIX extraction, question answering with cited evidence and briefings.
+\item \textbf{Intel-to-Detection:} Sigma, YARA, KQL and SPL rule generation and an ATT\&CK coverage map.
+\item \textbf{Interface:} REST API with role-based access, a CLI and a web dashboard.
+\end{enumerate}
+
+% ============================================================
+% Literature Review
+% ============================================================
+\newpage
+\mysection{Literature Review}
+Research on domain abuse shows that attackers register lookalike domains at scale. Agten et al.\ followed typosquatting domains of popular websites over seven months and showed that the abuse is persistent \cite{ref1}. Kintis et al.\ studied combosquatting, where a brand name is combined with other words (for example \textit{brand-login.com}), and found it more common than typosquatting \cite{ref2}. Quinkert et al.\ measured homograph domains that use look-alike characters and found that defensive registrations by brand owners cover only a small part of the possible variants \cite{ref3}. Koide et al.\ showed that newer phishing domains often do not contain the brand name at all, and used a language model to detect such generated squatting domains \cite{ref4}.
+
+Certificate Transparency (CT) logs provide an early view of new domains because every publicly trusted certificate is logged. Fasllija et al.\ classified CT certificates into risk levels using features of the certificate alone \cite{ref5}, and Drichel et al.\ built a complete pipeline for collecting data, training and classifying phishing domains from CT logs, and published their code and datasets \cite{ref6}.
+
+For threat reports, early systems such as TTPDrill \cite{ref7} and Extractor \cite{ref8} extract attack behaviour from unstructured text with natural-language processing rules. Legoy et al.\ classify reports into ATT\&CK tactics and techniques \cite{ref9}, and LADDER extracts attack patterns and maps them to ATT\&CK \cite{ref10}. Cheng et al.\ use in-context learning with large language models to build a CTI knowledge graph from reports without large labelled datasets \cite{ref11}. For sharing, MISP provides a widely used open platform for exchanging indicators between organisations \cite{ref12}, and STIX 2.1 and MITRE ATT\&CK provide the common data model and technique vocabulary \cite{ref13,ref14}.
+
+\subsection{Comparative Analysis of Prior Work}
+\rowcolors{2}{KPLight}{white}
+\begin{longtable}{p{2.4cm}p{2.7cm}p{2.2cm}p{1.8cm}p{2.2cm}p{2.2cm}}
+\toprule
+\rowcolor{KPBlue!15}
+\textbf{Author/Year} & \textbf{Method/Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
+\midrule
+\endfirsthead
+\toprule
+\rowcolor{KPBlue!15}
+\textbf{Author/Year} & \textbf{Method/Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
+\midrule
+\endhead
+Agten et al. (2015) \cite{ref1} & Longitudinal measurement of typosquatting & Domain crawling, DNS & Typosquats of popular sites & Shows abuse is persistent & Typosquatting only \\
+Kintis et al. (2017) \cite{ref2} & Measurement of combosquatting & Passive DNS analysis & Passive DNS and zone data & Covers brand + keyword domains & No live alerting \\
+Quinkert et al. (2019) \cite{ref3} & Homograph domain measurement & Unicode confusables, DNS & Registered homograph domains & Covers IDN look-alikes & Homographs only \\
+Koide et al. (2023) \cite{ref4} & Language model for generated squatting domains & Fine-tuned language model & CT logs, passive DNS, zone files & Finds domains without the brand name & Needs a trained model \\
+Fasllija et al. (2019) \cite{ref5} & ML risk labels for CT certificates & Machine learning on CT data & CT log certificates & Near real time, low cost & Certificate features only \\
+Drichel et al. (2021) \cite{ref6} & Phishing classification pipeline on CT logs & ML pipeline & CT logs (published) & Reproducible, code released & No brand context or correlation \\
+Husari et al. (2017) \cite{ref7} & NLP extraction of threat actions & NLP, ontology & Public threat reports & Early automated TTP extraction & Rule-based, brittle \\
+Satvat et al. (2021) \cite{ref8} & Attack behaviour graphs from reports & NLP pipeline & Public CTI reports & Produces behaviour graphs & Reports only \\
+Legoy et al. (2020) \cite{ref9} & Report-to-ATT\&CK classification & Text classifiers & ATT\&CK-labelled reports & Simple and practical & Coarse, no IOCs \\
+Alam et al. (2023) \cite{ref10} & Attack-pattern extraction (LADDER) & Transformer models & Annotated malware reports & Maps patterns to ATT\&CK & Needs labelled data \\
+Cheng et al. (2025) \cite{ref11} & LLM in-context learning for CTI knowledge graphs (CTINexus) & Large language models & Threat reports & No large labelled set needed & No organisation or fraud context \\
+Wagner et al. (2016) \cite{ref12} & Collaborative indicator sharing (MISP) & MISP platform & Shared IOC feeds & Open, widely adopted & No brand or fraud detection \\
+\bottomrule
+\end{longtable}
+\rowcolors{2}{}{}
+
+\subsection{Critical Gap Analysis}
+The reviewed literature shows strong progress in isolated areas: measuring and detecting lookalike domains, mining CT logs for phishing, extracting TTPs from reports and sharing indicators. However, each work addresses one data source and produces its own isolated output. None links an organisation's own assets to these findings, none covers fraud indicators such as scam phone numbers and mobile wallets, and none supports Urdu or Roman-Urdu text. KOOPA fills this gap by combining brand abuse, fraud and report intelligence in one tenant-scoped graph, then scoring, correlating, explaining and turning the results into detection rules.
+
+% ============================================================
+% Methodology
+% ============================================================
+\newpage
+\mysection{Methodology}
+
+\subsection{KOOPA Component Design and Integration}
+\begin{conceptbox}
+\textbf{CTI Core and Tenancy:} STIX-aligned data model of assets, entities, relationships, findings and cases. Every tenant table uses PostgreSQL row-level security, and the API runs as a non-owner database role, so one organisation can never read another's data.
+
+\textbf{Collectors:} Plug-in data sources registered by name and run on a schedule or on demand. Each collector turns raw data into normalised events.
+
+\textbf{Event Bus (Redis Streams):} Durable queue between collection and processing, with consumer groups for parallel workers and a dead-letter stream for failed events.
+
+\textbf{Pipeline and Asset Matcher:} Normalises observables (domains, URLs, IPs, phone numbers) and matches them to tenant assets using edit distance, homoglyph skeletons, combosquat and TLD-swap checks, keyword search, IP ranges and phone numbers.
+
+\textbf{Risk Engine:} Scores each finding as $100 \times \sqrt{\text{likelihood} \times \text{impact}} \times \sqrt{\text{confidence}}$ and maps the score to a severity level.
+
+\textbf{Graph Engine:} Links entities that share infrastructure, expands neighbourhoods, finds paths between entities and groups connected findings into campaign clusters.
+
+\textbf{Exposure Module:} Generates lookalike-domain permutations and resolves them, watches the live CT log stream and analyses suspect pages for phishing signs.
+
+\textbf{Fraud Module:} Extracts Pakistani phone numbers, wallets, IBANs and links from scam messages, classifies English, Urdu and Roman-Urdu text and tracks repeat scam numbers. CNIC, card and OTP values are masked before storage.
+
+\textbf{AI Analyst (Claude API):} Extracts IOCs and ATT\&CK techniques from reports, exports STIX 2.1 bundles, answers questions using only the tenant's data with citations, and writes briefings.
+
+\textbf{Detection Module:} Generates Sigma, YARA, KQL and SPL rules from findings and builds an ATT\&CK coverage map with a Navigator layer.
+
+\textbf{REST API and Dashboard:} FastAPI service with hashed API keys and admin, analyst and viewer roles, plus a CLI and a web dashboard for analysts.
+\end{conceptbox}
+
+\subsection{End-to-End Workflow}
+\begin{taskbox}
+\textbf{Step 1:} The organisation registers its assets: domains, brand names, helpline numbers and apps.\\
+\textbf{Step 2:} Collectors read CT logs, DNS, suspect pages, Telegram channels, complaint exports and reports.\\
+\textbf{Step 3:} Each observation is published as an event on the Redis Streams bus.\\
+\textbf{Step 4:} A worker normalises the event and derives hosts from URLs.\\
+\textbf{Step 5:} The asset matcher links the event to the tenant's assets (typosquat, homoglyph, keyword, phone).\\
+\textbf{Step 6:} The risk engine scores the match; findings above the threshold are created or updated.\\
+\textbf{Step 7:} Entities and relationships are stored in the graph and findings are clustered into campaigns.\\
+\textbf{Step 8:} The AI analyst explains findings, answers questions and turns reports into STIX.\\
+\textbf{Step 9:} The detection module generates Sigma, YARA, KQL and SPL rules from the findings.\\
+\textbf{Step 10:} Analysts review cases, export rules and STIX, and start takedowns through the API and dashboard.
+\end{taskbox}
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1mm,y=1mm]
+  % sources
+  \node[lay=KPGray,minimum width=30mm,minimum height=86mm] (srcl) at (12,40) {};
+  \node[laylbl=KPGray] at (srcl.north west) {External sources};
+  \foreach \t [count=\i] in {CT logs,DNS,Suspect pages,Telegram,Complaint files,Threat reports} {
+    \node[blk=KPGray,minimum width=24mm] at (12,82-\i*12) {\t};
+  }
+  % interface
+  \node[lay=KPPurple,minimum width=118mm,minimum height=16mm] (ifl) at (104,88) {};
+  \node[laylbl=KPPurple] at (ifl.north west) {Interface};
+  \node[blk=KPPurple,minimum width=34mm] at (72,86) {REST API (roles)};
+  \node[blk=KPPurple,minimum width=34mm] at (108,86) {Web dashboard};
+  \node[blk=KPPurple,minimum width=28mm] at (144,86) {CLI};
+  % modules
+  \node[lay=KPGold,minimum width=118mm,minimum height=18mm] (mdl) at (104,64) {};
+  \node[laylbl=KPGold!80!black] at (mdl.north west) {Modules};
+  \foreach \t/\x in {Exposure/57,Fraud/80,AI Analyst/104,Detection/128,AI Threats/151} {
+    \node[blk=KPGold,minimum width=21mm] at (\x,62) {\t};
+  }
+  % core
+  \node[lay=KPBlue,minimum width=118mm,minimum height=18mm] (core) at (104,40) {};
+  \node[laylbl=KPBlue] at (core.north west) {CTI Core};
+  \foreach \t/\x in {{Pipeline +\\matcher}/60,{Risk\\engine}/89,{Graph +\\clusters}/118,{Findings +\\cases}/147} {
+    \node[blk=KPBlue,minimum width=24mm] at (\x,38) {\t};
+  }
+  % data
+  \node[lay=KPTeal,minimum width=118mm,minimum height=16mm] (data) at (104,16) {};
+  \node[laylbl=KPTeal] at (data.north west) {Data layer};
+  \node[blk=KPTeal,minimum width=36mm] at (68,14) {PostgreSQL 16 (RLS)};
+  \node[blk=KPTeal,minimum width=32mm] at (106,14) {Redis Streams};
+  \node[blk=KPTeal,minimum width=32mm] at (142,14) {Object store};
+  % LLM
+  \node[blk=KPRed,minimum width=24mm] (llm) at (186,62) {Claude API\\(LLM)};
+  % arrows
+  \draw[arr] (srcl.east) -- node[above,font=\scriptsize]{collect} (core.west|-srcl.east);
+  \draw[arr] (mdl.south) -- (core.north);
+  \draw[arr] (core.north) ++(12,0) -- ([xshift=12mm]mdl.south);
+  \draw[arr] (core.south) -- (data.north);
+  \draw[arr] (mdl.north) -- (ifl.south);
+  \draw[arr,<->] (mdl.east) -- (llm.west);
+\end{tikzpicture}}
+\caption{KOOPA --- Unified External Threat Intelligence Platform Architecture}
+\label{fig:architecture}
+\end{figure}
+
+% ============================================================
+% Use Case Diagram
+% ============================================================
+\newpage
+\mysection{Use Case Diagram + Description}
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1mm,y=1mm]
+  \draw[KPBlue,line width=1pt,rounded corners=6pt,fill=KPLight!40] (35,-4) rectangle (125,118);
+  \node[font=\small\bfseries,text=KPBlue] at (80,114) {KOOPA Platform};
+  \node[uc] (u1) at (80,104) {Register brand assets};
+  \node[uc] (u2) at (80,91)  {Monitor lookalike domains};
+  \node[uc] (u3) at (80,78)  {Import scam complaints};
+  \node[uc] (u4) at (80,65)  {Investigate findings\\and campaign graph};
+  \node[uc] (u5) at (80,52)  {Convert report to STIX};
+  \node[uc] (u6) at (80,39)  {Ask the AI analyst};
+  \node[uc] (u7) at (80,26)  {Generate detection rules};
+  \node[uc] (u8) at (80,13)  {Manage tenants\\and API keys};
+  \node[uc] (u9) at (80,1)   {Export STIX and reports};
+  % actors left
+  \pic[scale=12,transform shape=false] at (12,92) {actor}; \node[font=\footnotesize,align=center] (a1) at (12,81) {SOC / CTI\\Analyst};
+  \pic[scale=12,transform shape=false] at (12,58) {actor}; \node[font=\footnotesize,align=center] (a2) at (12,47) {Fraud\\Analyst};
+  \pic[scale=12,transform shape=false] at (12,24) {actor}; \node[font=\footnotesize,align=center] (a3) at (12,13) {Detection\\Engineer};
+  % actors right
+  \pic[scale=12,transform shape=false] at (148,100) {actor}; \node[font=\footnotesize,align=center] (b1) at (148,89) {Tenant\\Admin};
+  \pic[scale=12,transform shape=false] at (148,64) {actor}; \node[font=\footnotesize,align=center] (b2) at (148,53) {External\\Sources};
+  \pic[scale=12,transform shape=false] at (148,30) {actor}; \node[font=\footnotesize,align=center] (b3) at (148,19) {Claude AI\\(system)};
+  \foreach \u in {u2,u4,u5,u6,u9} \draw[KPDark] (18,90) -- (\u.west);
+  \foreach \u in {u3,u4,u6} \draw[KPDark] (18,56) -- (\u.west);
+  \foreach \u in {u7,u9} \draw[KPDark] (18,22) -- (\u.west);
+  \foreach \u in {u1,u8} \draw[KPDark] (142,98) -- (\u.east);
+  \foreach \u in {u2,u3} \draw[KPDark] (142,62) -- (\u.east);
+  \foreach \u in {u5,u6} \draw[KPDark] (142,28) -- (\u.east);
+\end{tikzpicture}}
+\caption{KOOPA --- Use Case Diagram}
+\label{fig:usecase}
+\end{figure}
+
+\begin{taskbox}[Use Case 1: Detect a Lookalike Phishing Domain]
+\textbf{Actor:} SOC/CTI Analyst, External Sources (CT logs), KOOPA (system)\\
+\textbf{Precondition:} The bank's domain \textit{demobank.com.pk} is registered as an asset; the CT stream collector is running\\
+\textbf{Main Flow:} Attacker obtains a certificate for \textit{demobank-login.com} $\rightarrow$ CT collector sees the new name $\rightarrow$ matcher flags a combosquat of the asset $\rightarrow$ page check finds a live login form $\rightarrow$ risk engine scores it critical $\rightarrow$ finding created and linked in the graph $\rightarrow$ analyst notified\\
+\textbf{Postcondition:} Critical finding open with evidence, ready for takedown and blocking
+\end{taskbox}
+
+\begin{taskbox}[Use Case 2: Track a Scam Number Campaign]
+\textbf{Actor:} Fraud Analyst, KOOPA (system)\\
+\textbf{Precondition:} The bank's official helpline numbers are registered as assets\\
+\textbf{Main Flow:} Analyst imports a CSV of customer complaints $\rightarrow$ KOOPA extracts phone numbers, wallets and links from Urdu and Roman-Urdu messages $\rightarrow$ classifier labels them as scams $\rightarrow$ repeat numbers are counted $\rightarrow$ numbers linked to the same phishing site join one campaign\\
+\textbf{Postcondition:} Ranked list of scam numbers with linked campaigns; the official helpline quoted in messages is not flagged
+\end{taskbox}
+
+\begin{taskbox}[Use Case 3: Convert a Threat Report into STIX]
+\textbf{Actor:} SOC/CTI Analyst, Claude AI\\
+\textbf{Precondition:} Analyst has a threat report (text or URL)\\
+\textbf{Main Flow:} Analyst submits the report $\rightarrow$ KOOPA extracts IOCs (including defanged ones) and ATT\&CK techniques $\rightarrow$ Claude summarises actors and malware $\rightarrow$ STIX 2.1 bundle returned $\rightarrow$ optional submission links the IOCs into the graph\\
+\textbf{Postcondition:} Valid STIX bundle and new graph entities, ready to share or hunt
+\end{taskbox}
+
+\begin{taskbox}[Use Case 4: Ask the AI Analyst]
+\textbf{Actor:} SOC/CTI Analyst, Claude AI\\
+\textbf{Precondition:} Tenant has findings in KOOPA; an LLM key is configured\\
+\textbf{Main Flow:} Analyst asks ``Who is targeting us this week and how?'' $\rightarrow$ Claude calls tools that search the tenant's findings, entities and clusters $\rightarrow$ answer is built only from that evidence\\
+\textbf{Postcondition:} Plain-language answer with citations to finding and entity IDs; no other tenant's data is visible
+\end{taskbox}
+
+\begin{taskbox}[Use Case 5: Generate Detection Rules]
+\textbf{Actor:} Detection Engineer, KOOPA (system)\\
+\textbf{Precondition:} High or critical findings exist\\
+\textbf{Main Flow:} Engineer selects findings or a case $\rightarrow$ KOOPA generates Sigma, YARA, KQL and SPL rules $\rightarrow$ rules are validated and stored $\rightarrow$ coverage map shows ATT\&CK techniques observed but not yet covered\\
+\textbf{Postcondition:} Ready-to-deploy rule bundle and an ATT\&CK Navigator layer of coverage gaps
+\end{taskbox}
+
+% ============================================================
+% Test Cases
+% ============================================================
+\newpage
+\mysection{Test Cases}
+\noindent\textit{Passed: covered by the automated test suite (231 tests passing). Planned: module under development.}
+
+{\small
+\rowcolors{2}{KPLight}{white}
+\begin{longtable}{p{1.3cm}p{3.0cm}p{3.3cm}p{5.0cm}p{1.5cm}}
+\toprule
+\rowcolor{KPBlue!15}
+\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\
+\midrule
+\endfirsthead
+\toprule
+\rowcolor{KPBlue!15}
+\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\
+\midrule
+\endhead
+TC-01 & Phishing URL becomes a finding & Event with URL \textit{https://demobank-login.com/verify} and live, credential-harvesting signals & Combosquat matched to \textit{demobank.com.pk}; critical finding created; URL, domain and asset linked in graph & Passed \\
+TC-02 & Lookalike permutation scan & Asset \textit{demobank.com.pk} & Typo, homoglyph, TLD-swap and combosquat variants generated; registered ones resolved and reported & Passed \\
+TC-03 & Roman-Urdu scam detection & ``Aap ka account band ho jaye ga, OTP share karein'' with a phone number & Labelled as scam; phone number extracted and normalised to +92 format; OTP masked & Passed \\
+TC-04 & Official helpline not flagged & Scam message that quotes the bank's real UAN & Official number not reported as a scam number; finding titled ``Spoofed official number'' if it is the caller ID & Passed \\
+TC-05 & Tenant isolation & Tenant B requests tenant A's findings & Empty result; row-level security blocks the read & Passed \\
+TC-06 & Duplicate event handling & Same event submitted twice & One finding, updated rather than duplicated; resolved finding reopened & Passed \\
+TC-07 & Report to STIX & Threat report with defanged IOCs (\textit{hxxp}, \textit{[.]}) & IOCs extracted and re-fanged; valid STIX 2.1 bundle that parses back & Planned \\
+TC-08 & AI analyst with citations & ``Which campaigns target us this week?'' & Answer cites only the tenant's finding and entity IDs; 503 if no LLM key is set & Planned \\
+TC-09 & Sigma rule generation & Critical finding with domain and URL IOCs & Valid Sigma YAML with ATT\&CK tags and a stable rule ID & Planned \\
+\bottomrule
+\end{longtable}}
+\rowcolors{2}{}{}
+
+% ============================================================
+% Market Value
+% ============================================================
+\newpage
+\mysection{Market Value}
+
+\subsection{Target Users}
+KOOPA targets security operations and CTI teams that need fewer, richer alerts and one investigation view across brand, fraud and threat intelligence. Fraud teams at banks, fintechs and telecom operators gain scam infrastructure and campaigns linked to cyber indicators. Detection engineers receive rules generated from fresh intelligence, CISOs get a risk view with trends and takedown status, and managed security service providers (MSSPs) can serve many clients from one multi-tenant deployment.
+
+\subsection{Market Relevance}
+Brand impersonation, phishing and social-engineering fraud continue to grow alongside digital banking and mobile wallets. In Pakistan, regulators now expect banks to act against digital fraud, but most commercial threat intelligence and digital risk protection platforms are expensive, closed and English-only. Existing open-source tools such as MISP and OpenCTI are strong for indicator sharing but do not monitor an organisation's brand or fraud exposure. KOOPA addresses this gap with one open platform that covers both.
+
+\subsection{Economic Positioning}
+Commercial CTI and DRP platforms are sold as annual subscriptions priced for large enterprises, which puts them out of reach for many regional banks, fintechs and SMEs. KOOPA is open source under AGPL-3.0 and self-hostable, so data stays inside the customer's environment and the entry cost is limited to hosting and an optional LLM key. Its AI analyst and automatic detection rules add capabilities that free toolchains usually lack.
+
+\subsection{Competitor Comparison}
+\rowcolors{2}{KPLight}{white}
+\begin{tabularx}{\textwidth}{Y Y Y Y Y}
+\toprule
+\rowcolor{KPBlue!15}
+\textbf{Product} & \textbf{Type} & \textbf{AI Integration} & \textbf{Urdu Fraud Coverage} & \textbf{Unified Platform} \\
+\midrule
+Recorded Future & Commercial & Yes & No & Partial \\
+ZeroFox & Commercial (DRP) & Partial & No & Partial \\
+OpenCTI & Open Source & Limited & No & No (CTI only) \\
+MISP & Open Source & No & No & No (sharing only) \\
+KOOPA & Open Source & Full Claude AI & Yes & Yes \\
+\bottomrule
+\end{tabularx}
+\rowcolors{2}{}{}
+
+% ============================================================
+% Gantt Chart
+% ============================================================
+\newpage
+\mysection{Gantt Chart}
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=11mm,y=-7mm]
+  \foreach \w in {1,...,10} {
+    \node[font=\footnotesize\bfseries,text=KPBlue] at (\w-0.5,-0.9) {W\w};
+    \draw[black!20] (\w-1,-0.4) -- (\w-1,10.2);
+  }
+  \draw[black!20] (10,-0.4) -- (10,10.2);
+  \foreach \lab/\s/\e/\col [count=\i from 0] in {
+      {Requirements, literature and market research}/1/1/KPBlue,
+      {Architecture and data model design}/1/2/KPBlue,
+      {CTI core: pipeline, risk, graph, API}/2/3/KPBlue,
+      {Exposure module (CT logs, lookalikes)}/3/4/KPGold,
+      {Fraud module (Urdu / Roman-Urdu)}/4/5/KPGold,
+      {AI Analyst module}/5/6/KPGold,
+      {Detection module (Sigma, ATT\&CK)}/6/7/KPGold,
+      {AI Threats module and dashboard}/7/8/KPGold,
+      {Testing, evaluation and tuning}/8/9/KPTeal,
+      {Documentation, report and demo}/9/10/KPTeal} {
+    \node[anchor=east,font=\footnotesize] at (-0.2,\i+0.3) {\lab};
+    \fill[\col,rounded corners=2pt] (\s-0.9,\i+0.06) rectangle (\e-0.1,\i+0.54);
+  }
+\end{tikzpicture}}
+\caption{KOOPA --- Project Timeline Gantt Chart (ten weeks)}
+\label{fig:gantt}
+\end{figure}
+
+The KOOPA implementation plan is structured into seven phases: (1) requirements, literature and market research, (2) architecture and CTI core development, (3) the Exposure module, (4) the Fraud module, (5) the AI Analyst and Detection modules, (6) the AI Threats module and the analyst dashboard, and (7) testing, evaluation and documentation. Because every module depends on the CTI core, the core is built first; the modules are then developed in parallel, each shipping a working first version before it is extended.
+
+% ============================================================
+% Results and Conclusion
+% ============================================================
+\newpage
+\mysection{Results \& Conclusion}
+
+\subsection{Expected Outcomes}
+\begin{successbox}
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item Alert on a lookalike domain within one hour of its certificate appearing in CT logs
+\item At least a ten-fold reduction in alerts by correlating raw findings into campaigns
+\item False-positive rate on brand matches below 5\%
+\item At least 90\% IOC recall when converting threat reports to STIX
+\item Scam numbers and campaigns detected in English, Urdu and Roman-Urdu messages
+\item Ready-to-deploy Sigma, YARA, KQL and SPL rules from every critical finding
+\end{itemize}
+\end{successbox}
+
+\subsection{Summary of Planning Phase}
+Phase 1 defined the problem KOOPA solves: external threat intelligence that is fragmented across tools, lacks context and stops at the alert, with cyber and fraud teams working in silos. The documentation reviewed prior work on lookalike domains, Certificate Transparency monitoring and threat-report extraction, identified the gap that no open platform unifies them, and mapped the required capabilities into a layered architecture around one CTI core.
+
+Implementation has already started. The CTI core (data model with row-level security, event pipeline, asset matcher, risk engine, graph and REST API), the Exposure module and the Fraud module are working, with 231 automated tests passing. The AI Analyst and Detection modules are in progress, and the AI Threats module and dashboard are planned. KOOPA therefore moves into the next phase with defined interfaces, test cases and measurable targets.
+
+% ============================================================
+% References
+% ============================================================
+\newpage
+\mysection{References}
+\begin{thebibliography}{14}
+\bibitem{ref1} P. Agten, W. Joosen, F. Piessens, and N. Nikiforakis, ``Seven Months' Worth of Mistakes: A Longitudinal Study of Typosquatting Abuse,'' in \emph{Proc. Network and Distributed System Security Symposium (NDSS)}, 2015.
+\bibitem{ref2} P. Kintis \emph{et al.}, ``Hiding in Plain Sight: A Longitudinal Study of Combosquatting Abuse,'' in \emph{Proc. ACM Conference on Computer and Communications Security (CCS)}, 2017.
+\bibitem{ref3} F. Quinkert, T. Lauinger, W. Robertson, E. Kirda, and T. Holz, ``It's Not What It Looks Like: Measuring Attacks and Defensive Registrations of Homograph Domains,'' in \emph{Proc. IEEE Conference on Communications and Network Security (CNS)}, 2019, pp. 259--267.
+\bibitem{ref4} T. Koide, N. Fukushi, H. Nakano, and D. Chiba, ``PhishReplicant: A Language Model-based Approach to Detect Generated Squatting Domain Names,'' in \emph{Proc. Annual Computer Security Applications Conference (ACSAC)}, 2023.
+\bibitem{ref5} E. Fasllija, H. F. Eni\c{s}er, and B. Pr\"{u}nster, ``Phish-Hook: Detecting Phishing Certificates Using Certificate Transparency Logs,'' in \emph{Proc. SecureComm}, 2019, pp. 320--334.
+\bibitem{ref6} A. Drichel, V. Drury, J. von Brandt, and U. Meyer, ``Finding Phish in a Haystack: A Pipeline for Phishing Classification on Certificate Transparency Logs,'' in \emph{Proc. International Conference on Availability, Reliability and Security (ARES)}, 2021.
+\bibitem{ref7} G. Husari, E. Al-Shaer, M. Ahmed, B. Chu, and X. Niu, ``TTPDrill: Automatic and Accurate Extraction of Threat Actions from Unstructured Text of CTI Sources,'' in \emph{Proc. Annual Computer Security Applications Conference (ACSAC)}, 2017.
+\bibitem{ref8} K. Satvat, R. Gjomemo, and V. N. Venkatakrishnan, ``Extractor: Extracting Attack Behavior from Threat Reports,'' in \emph{Proc. IEEE European Symposium on Security and Privacy (EuroS\&P)}, 2021.
+\bibitem{ref9} V. Legoy, M. Caselli, C. Seifert, and A. Peter, ``Automated Retrieval of ATT\&CK Tactics and Techniques for Cyber Threat Reports,'' arXiv:2004.14322, 2020.
+\bibitem{ref10} M. T. Alam, D. Bhusal, Y. Park, and N. Rastogi, ``Looking Beyond IoCs: Automatically Extracting Attack Patterns from External CTI,'' in \emph{Proc. International Symposium on Research in Attacks, Intrusions and Defenses (RAID)}, 2023.
+\bibitem{ref11} Y. Cheng, O. Bajaber, S. A. Tsegai, D. Song, and P. Gao, ``CTINexus: Automatic Cyber Threat Intelligence Knowledge Graph Construction Using Large Language Models,'' in \emph{Proc. IEEE European Symposium on Security and Privacy (EuroS\&P)}, 2025.
+\bibitem{ref12} C. Wagner, A. Dulaunoy, G. Wagener, and A. Iklody, ``MISP: The Design and Implementation of a Collaborative Threat Intelligence Sharing Platform,'' in \emph{Proc. ACM Workshop on Information Sharing and Collaborative Security (WISCS)}, 2016.
+\bibitem{ref13} OASIS, ``STIX Version 2.1,'' OASIS Standard, 2021.
+\bibitem{ref14} B. E. Strom \emph{et al.}, ``MITRE ATT\&CK: Design and Philosophy,'' The MITRE Corporation, Technical Report, 2018.
+\end{thebibliography}
+
+% ============================================================
+% Appendix
+% ============================================================
+\newpage
+\mysection{Appendix}
+
+\subsection{Appendix A: API Endpoint Summary Table}
+\rowcolors{2}{KPLight}{white}
+{\small
+\begin{longtable}{p{2.0cm}p{2.1cm}p{5.0cm}p{2.5cm}p{2.2cm}}
+\toprule
+\rowcolor{KPBlue!15}
+\textbf{Area} & \textbf{Method} & \textbf{Endpoint} & \textbf{Min. Role} & \textbf{Status} \\
+\midrule
+\endfirsthead
+\toprule
+\rowcolor{KPBlue!15}
+\textbf{Area} & \textbf{Method} & \textbf{Endpoint} & \textbf{Min. Role} & \textbf{Status} \\
+\midrule
+\endhead
+Health & GET & /health, /ready & None & Implemented \\
+Assets & GET/POST/DEL & /v1/assets & Viewer / Admin & Implemented \\
+Events & POST & /v1/events?mode=async\textbar sync & Analyst & Implemented \\
+Findings & GET/PATCH & /v1/findings & Viewer / Analyst & Implemented \\
+Cases & GET/POST & /v1/cases & Viewer / Analyst & Implemented \\
+Graph & GET & /v1/entities, /v1/graph/expand, /path, /clusters & Viewer & Implemented \\
+Exposure & POST & /v1/exposure/permutations, /scan, /analyze-url & Viewer / Analyst & Implemented \\
+Fraud & GET/POST & /v1/fraud/reports, /numbers, /analyze & Viewer / Analyst & Implemented \\
+AI Analyst & POST & /v1/analyst/reports, /ask, /briefing & Viewer / Analyst & In progress \\
+Detection & POST/GET & /v1/detection/rules, /coverage & Viewer / Analyst & In progress \\
+\bottomrule
+\end{longtable}}
+\rowcolors{2}{}{}
+
+\subsection{Appendix B: CLI Command Reference}
+\rowcolors{2}{KPLight}{white}
+\begin{tabularx}{\textwidth}{p{4.4cm}Y Y}
+\toprule
+\rowcolor{KPBlue!15}
+\textbf{Command} & \textbf{Description} & \textbf{Expected Output} \\
+\midrule
+koopa migrate & Applies all database migrations & Schema up to date, row-level security enabled \\
+koopa create-tenant & Creates a tenant (organisation) & Tenant ID and slug \\
+koopa create-api-key & Creates an API key with a role & Key printed once; only its hash is stored \\
+koopa worker & Starts a pipeline worker & Events consumed from Redis Streams and processed \\
+koopa collectors & Lists registered collectors & Names such as exposure.ct-stream and fraud.telegram \\
+koopa run-collector <name> & Runs one collector for a tenant & Number of events published \\
+\bottomrule
+\end{tabularx}
+\rowcolors{2}{}{}
+
+\begin{terminalbox}[Example Session]
+\ttfamily\footnotesize
+docker compose up -d --build\\
+docker compose exec api koopa create-tenant --name "Demo Bank" --slug demo\\
+docker compose exec api koopa create-api-key --tenant demo --role analyst\\
+docker compose exec api koopa run-collector exposure.typosquat --tenant demo
+\end{terminalbox}
+
+\clearpage
+\subsection{Appendix C: System Requirements}
+\begin{infobox}
+\textbf{Minimum Hardware (single-node deployment):}
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item CPU: 4-core x86\_64 processor (8 cores recommended with OpenSearch enabled)
+\item RAM: 8 GB (16 GB recommended)
+\item Storage: 50 GB SSD (more for long evidence and screenshot retention)
+\item Network: outbound HTTPS to CT log servers, DNS and configured data sources
+\end{itemize}
+
+\textbf{Software Requirements:}
+\begin{itemize}[leftmargin=1.4em,itemsep=2pt]
+\item OS: Ubuntu Server 22.04 LTS or any Linux host with Docker
+\item Container Runtime: Docker + Docker Compose
+\item Core Stack: Python 3.12+, FastAPI, PostgreSQL 16, Redis 7 (OpenSearch and MinIO optional)
+\item Integrations: Claude API key (optional, for the AI analyst), Telegram API credentials (optional, for the Telegram collector)
+\item License: AGPL-3.0; all third-party components credited in THIRD\_PARTY.md
+\end{itemize}
+\end{infobox}
+
+\end{document}
