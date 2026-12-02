@@ -73,6 +73,11 @@ def analyze(
     numbers: list[str] | None = None,
 ) -> Analysis:
     ex = extract(text, extra_numbers=numbers)
+    if matcher is not None:
+        for p in ex.phones:
+            m = matcher.match(EntityType.PHONE, p.value, p.attributes)
+            if m is not None and m.kind == "official-number":
+                p.attributes["official_number"] = True
     counts = {
         "phones": len(ex.phones),
         "urls": len(ex.urls) + sum(1 for t in ex.telegram if t.attributes.get("invite")),
@@ -125,8 +130,18 @@ _REL = {
 }
 
 
+def is_mentioned_official(ind: Indicator) -> bool:
+    """An official helpline quoted in a message (not the caller): never a scam number."""
+    return bool(ind.attributes.get("official_number") and not ind.attributes.get("caller_id"))
+
+
+def suspect_numbers(ex: Extraction) -> list[str]:
+    return [p.value for p in ex.phones if not is_mentioned_official(p)]
+
+
 def _indicators(ex: Extraction) -> list[Indicator]:
-    return [*ex.phones, *ex.urls, *ex.telegram, *ex.ibans, *ex.wallets, *ex.accounts, *ex.emails]
+    phones = [p for p in ex.phones if not is_mentioned_official(p)]
+    return [*phones, *ex.urls, *ex.telegram, *ex.ibans, *ex.wallets, *ex.accounts, *ex.emails]
 
 
 def confidence(score: float, report_count: int | None, brand: Match | None) -> float:
@@ -183,6 +198,8 @@ def build_events(
         base_evidence["last_report_id"] = report_id
     if brand is not None:
         base_evidence["impersonated_asset"] = brand.as_dict()
+    if quoted := [p.value for p in ex.phones if is_mentioned_official(p)]:
+        base_evidence["official_numbers_quoted"] = quoted
     if ex.amounts:
         base_evidence["amounts_pkr"] = [a.value for a in ex.amounts]
 
@@ -237,8 +254,15 @@ def build_events(
     suffix = f" ({label})" if label else ""
     target = f" impersonating {brand.asset.value}" if brand is not None else ""
     for i, (ind, _) in enumerate(pairs):
-        if ind.kind == "phone":
-            events.append(make(i, "scam-number", f"Scam number {ind.value}{target}{suffix}"))
+        if ind.kind != "phone":
+            continue
+        ev = make(i, "scam-number", f"Scam number {ind.value}{target}{suffix}")
+        if ind.attributes.get("official_number"):
+            # the victim saw the official helpline as caller ID: number spoofing
+            ev.title = f"Spoofed official number {ind.value}{target}{suffix}"[:500]
+            ev.signals["spoofed_official_number"] = True
+            ev.evidence["spoofed_official_number"] = True
+        events.append(ev)
     campaign = primary_campaign_indicator(ex)
     if campaign is not None:
         idx = next((i for i, (ind, _) in enumerate(pairs) if ind is campaign), None)

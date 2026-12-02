@@ -530,7 +530,9 @@ def extract(text: str, extra_numbers: list[str] | None = None) -> Extraction:
     phones: list[Indicator] = []
     for n in extra_numbers or []:
         if n and (c := classify_phone(clean(n))):
-            phones.append(Indicator("phone", c[0], n, {"phone_kind": c[1], **c[2]}))
+            phones.append(
+                Indicator("phone", c[0], n, {"phone_kind": c[1], **c[2], "caller_id": True})
+            )
 
     # Blank masked CNICs so their digits are never read as phone numbers.
     work = _blank(work, [m.span() for m in re.finditer(r"\d{5}-\*{7}-\*", work)])

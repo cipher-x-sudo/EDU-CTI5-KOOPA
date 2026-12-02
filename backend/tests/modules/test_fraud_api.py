@@ -162,6 +162,30 @@ async def test_spoofed_official_number(client):
     assert res["matched_asset_id"] == ids["phone_number"]
     report = (await client.get("/v1/fraud/reports")).json()["items"][0]
     assert report["numbers"] == ["111331331"]
+    [f] = res["findings"]
+    finding = (await client.get(f"/v1/findings/{f['finding_id']}")).json()
+    assert finding["title"].startswith("Spoofed official number 111331331")
+    assert finding["evidence"]["spoofed_official_number"] is True
+
+
+async def test_quoted_official_helpline_is_not_a_scam_number(client):
+    await setup_assets(client)
+    body = await submit(
+        client,
+        [
+            {
+                "text": "Meezan Bank ke naam pe call aya 0300-5554443 se, OTP manga. Asal helpline "
+                "111-331-331 pe confirm kiya to pata chala fraud hai.",
+                "channel": "call",
+            }
+        ],
+    )
+    [res] = body["results"]
+    assert res["numbers"] == ["+923005554443"]
+    primaries = {f["primary"] for f in res["findings"]}
+    assert primaries == {"+923005554443"}
+    ents = (await client.get("/v1/entities?type=x-koopa-phone-number")).json()["items"]
+    assert {e["value"] for e in ents} == {"+923005554443"}
 
 
 async def test_list_reports_filters(client):

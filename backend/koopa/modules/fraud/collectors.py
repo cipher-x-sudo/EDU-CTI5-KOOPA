@@ -38,7 +38,7 @@ from koopa.core.pipeline.events import RawEvent
 from koopa.core.pipeline.matcher import AssetMatcher, AssetRef
 from koopa.core.pipeline.processor import load_matcher
 from koopa.db import tenant_session
-from koopa.modules.fraud.analysis import analyze, build_events
+from koopa.modules.fraud.analysis import analyze, build_events, suspect_numbers
 from koopa.modules.fraud.models import Channel
 from koopa.modules.fraud.service import ReportInput, ingest_reports
 from koopa.modules.fraud.sources import JsonlMessageSource, MessageSource, TelethonSource
@@ -198,8 +198,8 @@ class ReportsFileCollector:
             counts: Counter[tuple[str, str]] = Counter()
             for item in inputs:
                 a = analyze(item.text, matcher, [item.number] if item.number else None)
-                for p in a.extraction.phones:
-                    counts[("phone", p.value)] += 1
+                for n in suspect_numbers(a.extraction):
+                    counts[("phone", n)] += 1
                 for ev in build_events(
                     a,
                     source=self.name,
@@ -269,8 +269,8 @@ class TelegramCollector:
             a = analyze(msg.text, matcher)
             if a.classification.score < min_score and not victim_reports:
                 continue
-            for p in a.extraction.phones:
-                seen[("phone", p.value)] += 1
+            for n in suspect_numbers(a.extraction):
+                seen[("phone", n)] += 1
             events = build_events(
                 a,
                 source=self.name,

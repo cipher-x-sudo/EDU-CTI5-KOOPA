@@ -14,7 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.core.pipeline.events import RawEvent
 from koopa.core.pipeline.matcher import AssetMatcher
-from koopa.modules.fraud.analysis import Analysis, analyze, build_events, primary_campaign_indicator
+from koopa.modules.fraud.analysis import (
+    Analysis,
+    analyze,
+    build_events,
+    primary_campaign_indicator,
+    suspect_numbers,
+)
 from koopa.modules.fraud.extract import classify_phone
 from koopa.modules.fraud.models import MAX_TEXT, Channel, FraudReport
 from koopa.modules.fraud.textnorm import clean, fold
@@ -118,7 +124,7 @@ async def ingest_reports(
                 raw_text=ex.redacted_text[:MAX_TEXT],
                 language=cls.language,
                 entities=ex.as_dict(),
-                numbers=ex.numbers,
+                numbers=suspect_numbers(ex),
                 scam_label=cls.label,
                 scam_score=cls.score,
                 matched_asset_id=analysis.brand.asset.id if analysis.brand else None,
@@ -133,8 +139,8 @@ async def ingest_reports(
             continue
 
         counts: dict[tuple[str, str], int] = {}
-        for p in ex.phones:
-            counts[("phone", p.value)] = await count_reports(session, "phone", p.value)
+        for n in suspect_numbers(ex):
+            counts[("phone", n)] = await count_reports(session, "phone", n)
         if (c := primary_campaign_indicator(ex)) is not None:
             counts[(c.kind, c.value)] = await count_reports(session, c.kind, c.value)
         events = build_events(
@@ -168,7 +174,7 @@ def summary(outcome: ReportOutcome) -> dict[str, Any]:
         "scam_label": cls.label,
         "scam_score": cls.score,
         "language": cls.language,
-        "numbers": outcome.analysis.extraction.numbers,
+        "numbers": suspect_numbers(outcome.analysis.extraction),
         "matched_asset_id": brand.asset.id if brand else None,
         "events": len(outcome.events),
         "report_counts": outcome.report_counts,
