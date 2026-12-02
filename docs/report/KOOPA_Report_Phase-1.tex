@@ -223,11 +223,11 @@ This project is designed for defensive security purposes only. KOOPA reads publi
 % =====================================================================
 \section{Abstract}
 
-Many of the attacks that hurt organisations today begin outside their perimeter, where their own security tools cannot see: phishing sites and fake apps impersonating the brand, scam calls from spoofed helplines, credentials stolen by infostealers, and company data sold on dark-web markets and Telegram. The intelligence needed to see these threats exists, but it is spread across separate tools for brand monitoring, leak checking, fraud and threat reports. Analysts receive thousands of unconnected alerts, correlate them by hand and write detection rules themselves, while cyber and fraud teams look at the same attackers through different tools.
+Many attacks start outside an organisation's perimeter: phishing sites and fake apps that copy the brand, scam calls from spoofed helplines, and stolen credentials or data sold on dark-web markets and Telegram. The intelligence to see them exists, but it is split across separate tools, so analysts correlate thousands of alerts by hand and cyber and fraud teams work in silos.
 
-KOOPA addresses this problem with a unified, open-source, AI-powered external threat intelligence platform. A multi-tenant CTI core stores every observation in one STIX-aligned graph, matches it against each organisation's own assets (domains, brands, phone numbers and apps), scores its risk and correlates related findings into campaigns. Five modules feed and use this core: Exposure Intelligence (lookalike domains, Certificate Transparency monitoring and phishing-page analysis), Fraud Intelligence (scam numbers, wallets and Urdu/Roman-Urdu scam messages), an AI Analyst built on the Claude API (report-to-STIX extraction, question answering with cited evidence and briefings), Intel-to-Detection (Sigma, YARA, KQL and SPL rules with an ATT\&CK coverage map) and AI Threat Intelligence.
+KOOPA is an open-source, AI-powered platform that unifies this intelligence. A multi-tenant CTI core stores every observation in one STIX-aligned graph, matches it to the organisation's assets, scores its risk and groups related findings into campaigns. Five modules build on the core: Exposure, Fraud (with Urdu and Roman-Urdu support), AI Analyst (Claude API), Intel-to-Detection and AI Threats.
 
-The Phase-1 contribution is a complete architecture, a working CTI core with the Exposure and Fraud modules (231 automated tests passing), and an implementation plan for the remaining modules. Expected outcomes include alerting on lookalike domains within an hour of certificate issuance, at least a ten-fold reduction in alerts through correlation, and regional fraud coverage that commercial platforms do not provide.
+Phase 1 delivers the architecture, a working core with the Exposure and Fraud modules (231 tests passing) and a plan for the remaining modules.
 
 % =====================================================================
 \section{Table of Contents}
@@ -237,14 +237,14 @@ The Phase-1 contribution is a complete architecture, a working CTI core with the
 \section{Introduction}
 
 \subsection{Background}
-Cyber threat intelligence (CTI) began as the exchange of indicators of compromise (IOCs) such as malicious IP addresses, domains and file hashes. Over the last decade it has grown into several separate product categories: threat intelligence platforms for sharing indicators, digital risk protection (DRP) for brand abuse, external attack surface management (EASM), leaked-credential monitoring and fraud intelligence. Each category improved visibility in its own area, but each also brought its own console, data model and alert format.
+Cyber threat intelligence (CTI) started as the sharing of indicators such as malicious IPs, domains and file hashes. It has since split into separate products for indicator sharing, brand protection, attack surface management, leaked-credential monitoring and fraud intelligence, each with its own console and alerts.
 
-As a result, the same attacker is seen in pieces. A phishing domain appears in a brand-monitoring tool, the scam number advertised on that site appears in a fraud team's complaint log, and the infrastructure behind both appears in a threat report that an analyst reads days later. Nothing links these observations, so analysts must correlate them by hand, decide which ones matter and then turn them into defences themselves.
+As a result, one attacker is seen in pieces: a phishing domain in one tool, its scam number in a fraud log and its infrastructure in a threat report. Analysts must link these by hand.
 
 \subsection{Importance of the Domain}
-External threats are now the starting point of most fraud and many intrusions. Lookalike domains can be registered and given a valid TLS certificate within minutes, phishing kits are sold as services, and scam campaigns move quickly between websites, phone numbers, WhatsApp and Telegram. In Pakistan, digital banking and mobile wallets have grown quickly, and the State Bank of Pakistan now expects banks to act on digital fraud. Yet commercial DRP and CTI platforms are priced for large Western enterprises and do not understand Urdu or Roman-Urdu scam messages.
+External threats are now the starting point of most fraud. Lookalike domains with valid certificates can be set up in minutes, and scam campaigns move quickly across websites, phone numbers, WhatsApp and Telegram. In Pakistan, digital banking is growing fast, but commercial platforms are expensive and do not understand Urdu or Roman-Urdu scams.
 
-Large language models make it possible to read threat reports, extract structured intelligence and explain findings in plain language at scale. Combining this with automated collection and correlation lets a small team defend against external threats that previously needed a large, specialised CTI team.
+Large language models can now read threat reports and explain findings at scale, letting a small team do work that once needed a large CTI team.
 
 \subsection{Problem Statement}
 \begin{keyfindingbox}[title={Problem Statement}]
@@ -266,11 +266,11 @@ KOOPA is designed as a layered, integrated architecture:
 % =====================================================================
 \section{Literature Review}
 
-Research on domain abuse shows that attackers register lookalike domains at scale. Agten et al.\ followed typosquatting domains of popular websites over seven months and showed that the abuse is persistent~\cite{ref1}. Kintis et al.\ studied combosquatting, where a brand name is combined with other words (for example \textit{brand-login.com}), and found it more common than typosquatting~\cite{ref2}. Quinkert et al.\ measured homograph domains that use look-alike characters and found that defensive registrations by brand owners cover only a small part of the possible variants~\cite{ref3}. Koide et al.\ showed that newer phishing domains often do not contain the brand name at all, and used a language model to detect such generated squatting domains~\cite{ref4}.
+Attackers register lookalike domains at scale. Agten et al.\ showed that typosquatting abuse is persistent~\cite{ref1}, Kintis et al.\ found combosquatting (e.g.\ \textit{brand-login.com}) even more common~\cite{ref2}, and Quinkert et al.\ showed that defensive registrations cover few homograph variants~\cite{ref3}. Koide et al.\ used a language model to detect squatting domains that do not contain the brand name~\cite{ref4}.
 
-Certificate Transparency (CT) logs provide an early view of new domains because every publicly trusted certificate is logged. Fasllija et al.\ classified CT certificates into risk levels using features of the certificate alone~\cite{ref5}, and Drichel et al.\ built a complete pipeline for collecting data, training and classifying phishing domains from CT logs, and published their code and datasets~\cite{ref6}.
+Certificate Transparency (CT) logs give an early view of new domains. Fasllija et al.\ classified CT certificates by risk~\cite{ref5}, and Drichel et al.\ built an open pipeline for phishing classification on CT logs~\cite{ref6}.
 
-For threat reports, early systems such as TTPDrill~\cite{ref7} and Extractor~\cite{ref8} extract attack behaviour from unstructured text with natural-language processing rules. Legoy et al.\ classify reports into ATT\&CK tactics and techniques~\cite{ref9}, and LADDER extracts attack patterns and maps them to ATT\&CK~\cite{ref10}. Cheng et al.\ use in-context learning with large language models to build a CTI knowledge graph from reports without large labelled datasets~\cite{ref11}. For sharing, MISP provides a widely used open platform for exchanging indicators between organisations~\cite{ref12}, and STIX 2.1 and MITRE ATT\&CK provide the common data model and technique vocabulary~\cite{ref13,ref14}.
+For threat reports, TTPDrill~\cite{ref7} and Extractor~\cite{ref8} extract attack behaviour with NLP, Legoy et al.~\cite{ref9} and LADDER~\cite{ref10} map reports to ATT\&CK, and CTINexus builds CTI knowledge graphs with LLMs~\cite{ref11}. MISP supports indicator sharing~\cite{ref12}, while STIX 2.1 and ATT\&CK provide the common vocabulary~\cite{ref13,ref14}.
 
 \subsection{Comparative Analysis of Prior Work}
 {\small
@@ -300,7 +300,7 @@ Wagner et al. (2016)~\cite{ref12} & Collaborative indicator sharing (MISP) & MIS
 \end{longtable}}
 
 \subsection{Critical Gap Analysis}
-The reviewed literature shows strong progress in isolated areas: measuring and detecting lookalike domains, mining CT logs for phishing, extracting TTPs from reports and sharing indicators. However, each work addresses one data source and produces its own isolated output. None links an organisation's own assets to these findings, none covers fraud indicators such as scam phone numbers and mobile wallets, and none supports Urdu or Roman-Urdu text.
+Prior work is strong in isolated areas, but each covers one data source. None links findings to an organisation's own assets, covers fraud indicators such as scam numbers and wallets, or supports Urdu and Roman-Urdu text.
 
 \begin{keyfindingbox}[title={Novel Contribution}]
 A \textbf{Unified External Threat Intelligence Platform} in which brand abuse, fraud indicators and LLM-extracted report intelligence feed one STIX-aligned graph. Findings are correlated into campaigns, ranked by risk, explained by an AI analyst and turned into detection rules, with Urdu and Roman-Urdu fraud coverage for the Pakistani market.
@@ -513,13 +513,13 @@ TC-09 & Sigma rule generation & Critical finding with domain and URL IOCs & Vali
 \section{Market Value}
 
 \subsection{Target Users}
-KOOPA targets security operations and CTI teams that need fewer, richer alerts and one investigation view across brand, fraud and threat intelligence. Fraud teams at banks, fintechs and telecom operators gain scam infrastructure and campaigns linked to cyber indicators. Detection engineers receive rules generated from fresh intelligence, CISOs get a risk view with trends and takedown status, and managed security service providers (MSSPs) can serve many clients from one multi-tenant deployment.
+SOC and CTI teams, fraud teams at banks, fintechs and telecoms, detection engineers, CISOs and MSSPs that serve many clients from one multi-tenant deployment.
 
 \subsection{Market Relevance}
-Brand impersonation, phishing and social-engineering fraud continue to grow alongside digital banking and mobile wallets. In Pakistan, regulators now expect banks to act against digital fraud, but most commercial threat intelligence and digital risk protection platforms are expensive, closed and English-only. Existing open-source tools such as MISP and OpenCTI are strong for indicator sharing but do not monitor an organisation's brand or fraud exposure. KOOPA addresses this gap with one open platform that covers both.
+Phishing and brand-impersonation fraud keep growing with digital banking. Pakistani regulators expect banks to act on digital fraud, yet commercial platforms are costly and English-only, and open tools like MISP and OpenCTI do not monitor brand or fraud exposure. KOOPA fills this gap.
 
 \subsection{Economic Positioning}
-Commercial CTI and DRP platforms are sold as annual subscriptions priced for large enterprises, which puts them out of reach for many regional banks, fintechs and SMEs. KOOPA is open source under AGPL-3.0 and self-hostable, so data stays inside the customer's environment and the entry cost is limited to hosting and an optional LLM key. Its AI analyst and automatic detection rules add capabilities that free toolchains usually lack.
+Commercial platforms are priced for large enterprises. KOOPA is open source (AGPL-3.0) and self-hosted, so data stays with the customer and cost is limited to hosting and an optional LLM key.
 
 \subsection{Competitor Comparison}
 \begin{center}
@@ -571,7 +571,7 @@ Commercial CTI and DRP platforms are sold as annual subscriptions priced for lar
 \diagramcaption{KOOPA --- Project Timeline Gantt Chart (ten weeks).}{fig:gantt}{Weeks 1--3 cover research and the CTI core that every module depends on. Weeks 3--8 build the modules (gold bars), several of them in parallel. Weeks 8--10 cover testing, evaluation, documentation and the final demonstration.}
 \end{figure}
 
-The KOOPA implementation plan is structured into seven phases: (1) requirements, literature and market research, (2) architecture and CTI core development, (3) the Exposure module, (4) the Fraud module, (5) the AI Analyst and Detection modules, (6) the AI Threats module and the analyst dashboard, and (7) testing, evaluation and documentation. Because every module depends on the CTI core, the core is built first; the modules are then developed in parallel, each shipping a working first version before it is extended.
+The CTI core is built first because every module depends on it; the modules are then developed in parallel, followed by testing and documentation.
 
 % =====================================================================
 \section{Results \& Conclusion}
@@ -589,9 +589,9 @@ The KOOPA implementation plan is structured into seven phases: (1) requirements,
 \end{resultbox}
 
 \subsection{Summary of Planning Phase}
-Phase 1 defined the problem KOOPA solves: external threat intelligence that is fragmented across tools, lacks context and stops at the alert, with cyber and fraud teams working in silos. The documentation reviewed prior work on lookalike domains, Certificate Transparency monitoring and threat-report extraction, identified the gap that no open platform unifies them, and mapped the required capabilities into a layered architecture around one CTI core.
+Phase 1 defined the problem of fragmented external threat intelligence, reviewed prior work, identified the gap and designed a layered architecture around one CTI core.
 
-Implementation has already started. The CTI core (data model with row-level security, event pipeline, asset matcher, risk engine, graph and REST API), the Exposure module and the Fraud module are working, with 231 automated tests passing. The AI Analyst and Detection modules are in progress, and the AI Threats module and dashboard are planned. KOOPA therefore moves into the next phase with defined interfaces, test cases and measurable targets.
+The core, Exposure and Fraud modules already work with 231 tests passing. AI Analyst and Detection are in progress, and AI Threats and the dashboard are planned.
 
 % =====================================================================
 \section{References}
