@@ -1,0 +1,339 @@
+"""LLM provider interface, the Anthropic (Claude) implementation and a scripted fake.
+
+Messages use the Anthropic Messages API shape (``role`` + content blocks) as the common
+format; a provider for another model (for example a local model behind an
+OpenAI-compatible server) translates from it. Assistant turns are appended back to the
+conversation exactly as the provider returned them (``LLMResponse.raw_content``), which keeps
+thinking blocks and tool-use IDs intact.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Protocol, runtime_checkable
+
+from koopa.modules.analyst.settings import AnalystSettings
+
+log = logging.getLogger("koopa.analyst.llm")
+
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+
+class LLMError(RuntimeError):
+    """The provider failed (network, authentication, rate limit, server error)."""
+
+    def __init__(self, message: str, *, retryable: bool = False) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+class LLMRefusal(LLMError):
+    """The model declined the request (``stop_reason == "refusal"``)."""
+
+
+class LLMUnavailable(LLMError):
+    """No provider is configured."""
+
+
+@dataclass
+class ToolSpec:
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "description": self.description,
+            "input_schema": self.input_schema,
+            "strict": True,
+        }
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    input: dict[str, Any]
+
+
+@dataclass
+class Usage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    cache_creation_input_tokens: int = 0
+
+    @property
+    def total(self) -> int:
+        return (
+            self.input_tokens
+            + self.output_tokens
+            + self.cache_read_input_tokens
+            + self.cache_creation_input_tokens
+        )
+
+    def add(self, other: Usage) -> None:
+        self.input_tokens += other.input_tokens
+        self.output_tokens += other.output_tokens
+        self.cache_read_input_tokens += other.cache_read_input_tokens
+        self.cache_creation_input_tokens += other.cache_creation_input_tokens
+
+    def as_dict(self) -> dict[str, int]:
+        return {
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cache_read_input_tokens": self.cache_read_input_tokens,
+            "cache_creation_input_tokens": self.cache_creation_input_tokens,
+        }
+
+
+@dataclass
+class LLMRequest:
+    system: str
+    messages: list[dict[str, Any]]
+    tools: Sequence[ToolSpec] = ()
+    allow_tools: bool = True  # False: tools stay declared (cache) but cannot be called
+    output_schema: dict[str, Any] | None = None  # JSON schema for structured output
+    max_tokens: int | None = None
+
+
+@dataclass
+class LLMResponse:
+    text: str = ""
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    stop_reason: str = "end_turn"
+    usage: Usage = field(default_factory=Usage)
+    model: str = ""
+    raw_content: list[Any] = field(default_factory=list)
+
+    def json(self) -> Any:
+        """The text parsed as JSON (structured output)."""
+        try:
+            return json.loads(self.text)
+        except json.JSONDecodeError as exc:
+            raise LLMError(f"model returned invalid JSON: {exc}") from exc
+
+
+@runtime_checkable
+class LLMProvider(Protocol):
+    name: str
+    model: str
+
+    async def complete(self, request: LLMRequest) -> LLMResponse: ...
+
+
+# ---------------------------------------------------------------- Anthropic (Claude)
+
+
+class AnthropicProvider:
+    """Claude through the Anthropic Messages API.
+
+    * prompt caching: the tool definitions and the system prompt carry ``cache_control``
+      breakpoints, so repeated turns of the tool loop read them from the cache;
+    * adaptive thinking and a configurable effort level;
+    * the server-side refusal fallback (``fallbacks``) unless disabled in settings.
+    """
+
+    name = "anthropic"
+
+    def __init__(self, settings: AnalystSettings, client: Any | None = None) -> None:
+        self.settings = settings
+        self.model = settings.model
+        if client is None:
+            try:
+                import anthropic
+            except ImportError as exc:  # pragma: no cover - depends on installed extras
+                raise LLMUnavailable(
+                    "the 'anthropic' package is not installed (pip install 'koopa[analyst]')"
+                ) from exc
+            client = anthropic.AsyncAnthropic(
+                api_key=settings.api_key(),
+                base_url=settings.anthropic_base_url,
+                timeout=settings.timeout,
+                max_retries=settings.max_retries,
+            )
+        self._client = client
+
+    def build_params(self, request: LLMRequest) -> dict[str, Any]:
+        output_config: dict[str, Any] = {"effort": self.settings.effort}
+        if request.output_schema is not None:
+            output_config["format"] = {"type": "json_schema", "schema": request.output_schema}
+        params: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": request.max_tokens or self.settings.max_tokens,
+            "system": [
+                {"type": "text", "text": request.system, "cache_control": {"type": "ephemeral"}}
+            ],
+            "messages": request.messages,
+            "thinking": {"type": "adaptive"},
+            "output_config": output_config,
+        }
+        if request.tools:
+            tools = [t.as_dict() for t in request.tools]
+            tools[-1]["cache_control"] = {"type": "ephemeral"}
+            params["tools"] = tools
+            if not request.allow_tools:
+                params["tool_choice"] = {"type": "none"}
+        if self.settings.fallbacks:
+            params["betas"] = [FALLBACK_BETA]
+            params["fallbacks"] = self.settings.fallbacks
+        return params
+
+    async def complete(self, request: LLMRequest) -> LLMResponse:
+        import anthropic
+
+        params = self.build_params(request)
+        try:
+            resp = await self._client.beta.messages.create(**params)
+        except anthropic.AuthenticationError as exc:
+            raise LLMError("LLM provider rejected the API key") from exc
+        except anthropic.PermissionDeniedError as exc:
+            raise LLMError("LLM provider denied the request (permissions)") from exc
+        except anthropic.NotFoundError as exc:
+            raise LLMError(f"LLM model or endpoint not found ({self.model})") from exc
+        except anthropic.RateLimitError as exc:
+            raise LLMError("LLM provider rate limit reached", retryable=True) from exc
+        except anthropic.BadRequestError as exc:
+            raise LLMError(f"LLM request rejected: {exc.message}") from exc
+        except anthropic.APIStatusError as exc:
+            raise LLMError(
+                f"LLM provider error ({exc.status_code})", retryable=exc.status_code >= 500
+            ) from exc
+        except anthropic.APIConnectionError as exc:  # includes timeouts
+            raise LLMError("could not reach the LLM provider", retryable=True) from exc
+        return _from_anthropic(resp)
+
+
+def _from_anthropic(resp: Any) -> LLMResponse:
+    usage = Usage(
+        input_tokens=getattr(resp.usage, "input_tokens", 0) or 0,
+        output_tokens=getattr(resp.usage, "output_tokens", 0) or 0,
+        cache_read_input_tokens=getattr(resp.usage, "cache_read_input_tokens", 0) or 0,
+        cache_creation_input_tokens=getattr(resp.usage, "cache_creation_input_tokens", 0) or 0,
+    )
+    if resp.stop_reason == "refusal":
+        details = getattr(resp, "stop_details", None)
+        category = getattr(details, "category", None) if details else None
+        raise LLMRefusal(f"the model declined the request (category: {category or 'unknown'})")
+    texts, calls = [], []
+    for block in resp.content:
+        if block.type == "text":
+            texts.append(block.text)
+        elif block.type == "tool_use":
+            calls.append(ToolCall(block.id, block.name, dict(block.input or {})))
+    return LLMResponse(
+        text="".join(texts),
+        tool_calls=calls,
+        stop_reason=resp.stop_reason or "end_turn",
+        usage=usage,
+        model=getattr(resp, "model", "") or "",
+        raw_content=list(resp.content),
+    )
+
+
+# ---------------------------------------------------------------- scripted fake (tests)
+
+ScriptStep = LLMResponse | Callable[[LLMRequest], LLMResponse]
+
+
+class FakeProvider:
+    """Replays a script of responses; each step is a response or a function of the request.
+
+    Every request is recorded in ``requests`` so tests can check what the model was sent.
+    """
+
+    name = "fake"
+
+    def __init__(self, script: Sequence[ScriptStep] = (), model: str = "fake-model") -> None:
+        self.script = list(script)
+        self.model = model
+        self.requests: list[LLMRequest] = []
+
+    async def complete(self, request: LLMRequest) -> LLMResponse:
+        # snapshot the messages: the caller keeps appending to the same list
+        self.requests.append(
+            LLMRequest(
+                system=request.system,
+                messages=json.loads(json.dumps(request.messages, default=str)),
+                tools=request.tools,
+                allow_tools=request.allow_tools,
+                output_schema=request.output_schema,
+                max_tokens=request.max_tokens,
+            )
+        )
+        if not self.script:
+            raise LLMError("fake provider: script exhausted")
+        step = self.script.pop(0)
+        resp = step(request) if callable(step) else step
+        if isinstance(resp, Exception):
+            raise resp
+        if not resp.raw_content:
+            resp.raw_content = _fake_blocks(resp)
+        resp.model = resp.model or self.model
+        return resp
+
+    # helpers to build script steps
+    @staticmethod
+    def text(text: str, **usage: int) -> LLMResponse:
+        return LLMResponse(text=text, usage=Usage(**usage) if usage else Usage(10, 10))
+
+    @staticmethod
+    def tools(*calls: tuple[str, dict[str, Any]], text: str = "") -> LLMResponse:
+        return LLMResponse(
+            text=text,
+            tool_calls=[ToolCall(f"toolu_{i:02d}_{n}", n, a) for i, (n, a) in enumerate(calls)],
+            stop_reason="tool_use",
+            usage=Usage(10, 10),
+        )
+
+    @staticmethod
+    def json(data: Any) -> LLMResponse:
+        return LLMResponse(text=json.dumps(data), usage=Usage(10, 10))
+
+
+def _fake_blocks(resp: LLMResponse) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = []
+    if resp.text:
+        blocks.append({"type": "text", "text": resp.text})
+    for c in resp.tool_calls:
+        blocks.append({"type": "tool_use", "id": c.id, "name": c.name, "input": c.input})
+    return blocks
+
+
+def tool_results(request: LLMRequest) -> list[dict[str, Any]]:
+    """The tool results of the last user turn of ``request`` (parsed when JSON)."""
+    out: list[dict[str, Any]] = []
+    if not request.messages or request.messages[-1]["role"] != "user":
+        return out
+    content = request.messages[-1]["content"]
+    if isinstance(content, str):
+        return out
+    for block in content:
+        if isinstance(block, dict) and block.get("type") == "tool_result":
+            raw = block.get("content")
+            text = raw if isinstance(raw, str) else json.dumps(raw)
+            try:
+                parsed: Any = json.loads(text)
+            except json.JSONDecodeError:
+                parsed = text
+            out.append(
+                {
+                    "tool_use_id": block["tool_use_id"],
+                    "result": parsed,
+                    "error": block.get("is_error"),
+                }
+            )
+    return out
+
+
+def build_provider(settings: AnalystSettings) -> LLMProvider | None:
+    """The configured provider, or ``None`` when no LLM is configured."""
+    if not settings.llm_enabled:
+        return None
+    if settings.provider == "anthropic":
+        return AnthropicProvider(settings)
+    return None  # pragma: no cover

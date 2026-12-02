@@ -33,6 +33,11 @@ exposure = [
 fraud = [
     "telethon>=1.36",
 ]
+analyst = [
+    "anthropic>=2.0",
+    "stix2>=3.0",
+    "httpx>=0.27",
+]
 
 [project.scripts]
 koopa = "koopa.cli:main"
