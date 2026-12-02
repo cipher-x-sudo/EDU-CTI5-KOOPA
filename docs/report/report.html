@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KOOPA Project Report</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --navy: #0b2e59; --blue: #0b4f8a; --gold: #c49a3c; --gold-bg: #fbf1dc;
+    --sec-bg: #e8eff7; --sub-bg: #f2f3f5; --ink: #1a1a1a; --grey: #6b6b6b;
+  }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { margin: 0; padding: 0; background: #fff; color: var(--ink);
+    font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; }
+  .page { width: 210mm; height: 297mm; position: relative; overflow: hidden; page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+
+  .hdr { position: absolute; top: 0; left: 0; right: 0; height: 12mm; display: flex; }
+  .hdr .l { background: var(--blue); color: #fff; flex: 0 0 67%; padding: 2.2mm 0 0 9mm; }
+  .hdr .r { background: var(--gold); flex: 1; text-align: right; padding: 2.2mm 9mm 0 0; }
+  .hdr b { display: block; font-size: 10pt; letter-spacing: .2px; }
+  .hdr .l i { font-size: 9pt; }
+  .hdr .r b { color: var(--navy); }
+  .hdr .r span { font-size: 9pt; color: var(--navy); }
+
+  .ftr { position: absolute; left: 24mm; right: 24mm; bottom: 9mm; border-top: 0.8px solid var(--blue);
+    padding-top: 1.5mm; font-size: 8pt; color: var(--grey); display: flex; }
+  .ftr .m { margin-left: 10mm; flex: 1; }
+
+  .body { position: absolute; top: 27mm; left: 24mm; right: 24mm; bottom: 20mm; font-size: 10.3pt; line-height: 1.42; }
+  p { margin: 0 0 2.4mm; text-align: justify; hyphens: auto; }
+  p + p.ind { text-indent: 6mm; }
+
+  h1 { background: var(--sec-bg); color: var(--navy); font-size: 15.5pt; margin: 0 0 7mm; padding: 2.6mm 3.5mm; }
+  h1 .n { margin-right: 4mm; }
+  h2 { background: var(--sub-bg); color: var(--navy); font-size: 11.5pt; margin: 7mm 0 4.5mm; padding: 1.8mm 3.5mm; }
+  h1 + h2 { margin-top: 0; }
+
+  ul, ol { margin: 0 0 2.5mm; padding-left: 5mm; }
+  li { margin-bottom: .6mm; text-align: justify; }
+
+  table.t { width: 100%; border-collapse: collapse; font-size: 9pt; margin: 1mm 0 3mm; line-height: 1.3; }
+  table.t th { background: var(--sec-bg); text-align: left; border: 0.6px solid #333; padding: 1mm 1.6mm; }
+  table.t td { border: 0.6px solid #333; padding: 1mm 1.6mm; vertical-align: top; text-align: justify; }
+  table.t td.c { text-align: center; }
+  table.t tr.hl td { background: #fbf5e6; }
+
+  .fig { border: 1.6px solid var(--navy); box-shadow: 3px 3px 0 #d6dde8; padding: 3mm; margin: 3mm 0 2.5mm; }
+  .fig svg { width: 100%; height: auto; display: block; }
+  .cap { text-align: center; font-size: 9pt; margin: 2mm 0 4mm; }
+  .cap b { color: var(--blue); }
+
+  .box { position: relative; border: 1.4px solid var(--gold); border-radius: 2mm; background: #f4f4f4;
+    padding: 6mm 4mm 3mm; margin: 6mm 0 3mm; font-size: 9.6pt; box-shadow: 2px 2px 0 #e6dcc4; }
+  .box .tag { position: absolute; top: -3.4mm; left: 2mm; background: var(--gold); color: #fff; font-weight: bold;
+    font-size: 9.6pt; padding: 1mm 3mm; }
+  .box p { margin: 0; }
+  .box.red { border-color: #b8202a; background: #fbeeee; padding-top: 7.5mm; box-shadow: none; }
+  .box.red .tag { background: #b8202a; left: 0; top: 0; right: 0; border-radius: 1.6mm 1.6mm 0 0; }
+  .box.blue { border-color: var(--blue); background: #eef3fa; box-shadow: none; }
+  .box.blue .tag { background: var(--blue); border-radius: 1.2mm; }
+  .box.navy { border-color: var(--navy); background: #fff; padding-top: 7.5mm; box-shadow: none; }
+  .box.navy .tag { background: var(--navy); left: 0; top: 0; right: 0; border-radius: 1.6mm 1.6mm 0 0; }
+  .box.navy p { margin-bottom: 1.6mm; }
+
+  pre.code { background: #23232e; color: #e6e6e6; border-left: 3px solid #8e6bd1; border-radius: 2mm;
+    padding: 4mm 5mm; font-size: 8.4pt; line-height: 1.5; margin: 3mm 0 2mm; white-space: pre-wrap; }
+
+  /* cover */
+  .cover .uni { text-align: center; color: var(--navy); font-size: 25pt; font-weight: bold; margin-top: 23mm; }
+  .cover .dept { text-align: center; font-size: 13pt; color: #444; margin-top: 3mm; }
+  .cover .course { text-align: center; font-style: italic; color: var(--grey); font-size: 11pt; margin-top: 1mm; }
+  .cover .rule { border-top: 0.8px solid var(--gold); margin: 7mm 0 0; }
+  .cover .pr { text-align: center; color: var(--navy); font-size: 17pt; font-weight: bold; margin: 4mm 0 4mm; }
+  .cover .meta { text-align: center; color: var(--grey); font-size: 10.5pt; margin-top: 6mm; }
+  .cover .meta span { margin: 0 3.5mm; }
+  .cover .banner { background: var(--navy); color: #fff; text-align: center; padding: 6mm 6mm 7mm; margin-top: 10mm; }
+  .cover .banner .k { color: var(--gold); font-size: 10.5pt; letter-spacing: .3px; }
+  .cover .banner .ti { font-size: 15.5pt; font-weight: bold; margin-top: 1.5mm; line-height: 1.22; }
+  .cover .banner .st { font-size: 11pt; font-weight: bold; margin-top: 2.5mm; }
+  .cover .banner .it { font-size: 9.5pt; font-style: italic; margin-top: 3.5mm; }
+  table.info { border-collapse: collapse; margin-top: 18mm; font-size: 9.6pt; width: 100%; }
+  table.info th { background: var(--navy); color: #fff; text-align: left; width: 21%; padding: 1.4mm 2mm; vertical-align: top; }
+  table.info td { padding: 1.4mm 2.5mm; vertical-align: top; line-height: 1.35; }
+
+  /* contents */
+  .toc { margin-top: 9mm; }
+  .toc div { display: flex; color: var(--blue); font-weight: bold; font-size: 10.5pt; margin-bottom: 4.6mm; }
+  .toc .n { width: 7mm; color: var(--navy); }
+  .toc .p { margin-left: auto; color: #000; }
+
+  /* gantt */
+  .gantt { display: grid; grid-template-columns: 62mm repeat(10, 1fr); font-size: 8pt; row-gap: 2.2mm; }
+  .gantt .wk { font-weight: bold; color: var(--blue); text-align: center; }
+  .gantt .lab { text-align: right; padding-right: 3mm; color: #222; }
+  .gantt .cell { border-left: 0.5px solid #ccd; position: relative; height: 4mm; }
+  .gantt .bar { position: absolute; top: .5mm; left: 12%; right: 12%; height: 3mm; background: var(--blue); border-radius: 1mm; }
+  .gantt .bar.g { background: var(--gold); }
+
+  svg text { font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 L3,5 z" fill="#0b2e59"/>
+    </marker>
+  </defs>
+</svg>
+
+<!-- ============ PAGE 1: COVER ============ -->
+<section class="page cover">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <div class="uni">AIR UNIVERSITY, ISLAMABAD</div>
+    <div class="dept">Department of Cyber Security</div>
+    <div class="course">Cyber Threat Intelligence</div>
+    <div class="rule"></div>
+    <div class="pr">PROJECT REPORT</div>
+    <div class="rule" style="margin-top:0"></div>
+    <div class="meta"><span>Cyber Threat Intelligence</span>·<span>BS Cyber Security</span>·<span>Fall 2026</span></div>
+    <div class="banner">
+      <div class="k">CYBER THREAT INTELLIGENCE PROJECT</div>
+      <div class="ti">KOOPA: An AI-Powered Unified<br>External Threat Intelligence Platform</div>
+      <div class="st">One CTI graph for brand abuse, fraud, detection and AI threats</div>
+      <div class="it">Practical implementation and extension of published research (Cheng et al., 2025)</div>
+    </div>
+    <table class="info">
+      <tr><th>Topic</th><td>Unified external threat intelligence: brand abuse, fraud and threat-report intelligence on one CTI graph</td></tr>
+      <tr><th>Domain</th><td>Cyber Threat Intelligence — Digital Risk Protection and Fraud Intelligence</td></tr>
+      <tr><th>Submitted By</th><td>EMAN SAJID (242353)<br>MUHAMMAD HUZAIFA (241110)</td></tr>
+      <tr><th>Instructor</th><td>—</td></tr>
+      <tr><th>Base Paper</th><td>Cheng et al., <i>CTINexus</i>, IEEE European Symposium on Security and Privacy (EuroS&amp;P), 2025</td></tr>
+      <tr><th>Supporting Paper</th><td>Drichel et al., <i>Finding Phish in a Haystack</i>, International Conference on Availability, Reliability and Security (ARES), 2021</td></tr>
+      <tr><th>Main Tools</th><td>Python, FastAPI, PostgreSQL 16 (row-level security), Redis Streams, STIX 2.1, MITRE ATT&amp;CK, Sigma / YARA, Docker Compose, Claude API</td></tr>
+    </table>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 1</span></div>
+</section>
+
+<!-- ============ PAGE 2: CONTENTS ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h1 style="margin-top:20mm">Contents</h1>
+    <div class="toc">
+      <div><span class="n">1</span>Introduction and Objectives<span class="p">3</span></div>
+      <div><span class="n">2</span>Base Research Papers<span class="p">4</span></div>
+      <div><span class="n">3</span>Proposed Framework<span class="p">5</span></div>
+      <div><span class="n">4</span>Methodology and Lab Setup<span class="p">7</span></div>
+      <div><span class="n">5</span>Correlation and Risk Scoring<span class="p">9</span></div>
+      <div><span class="n">6</span>Evaluation Plan and Expected Results<span class="p">11</span></div>
+      <div><span class="n">7</span>Timeline and Deliverables<span class="p">12</span></div>
+      <div><span class="n">8</span>Conclusion<span class="p">13</span></div>
+    </div>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 2</span></div>
+</section>
+
+<!-- ============ PAGE 3: INTRODUCTION ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h1><span class="n">1</span>Introduction and Objectives</h1>
+    <h2>Problem Statement</h2>
+    <p>Many attacks that hurt organisations begin <b>outside their perimeter</b>, where their own security tools cannot see: fake websites and apps impersonating the brand, scam calls from spoofed helplines, credentials stolen by infostealers, and company data sold on dark-web markets and Telegram. The intelligence needed to see these threats exists, but it is spread across separate tools for brand monitoring, leak checking, fraud and threat reports.</p>
+    <p class="ind">As a result, analysts receive thousands of unconnected alerts, correlate them by hand, and write detection rules themselves. Cyber and fraud teams look at the same attackers through different tools. Commercial platforms are expensive and English-only, which leaves markets such as Pakistan underserved. This project builds <b>KOOPA</b>, a platform that collects this data into one CTI graph, correlates and ranks it, and turns it into action.</p>
+    <h2>Research Gap</h2>
+    <p>Cheng et al. use large language models to turn unstructured threat reports into a cyber threat intelligence knowledge graph [1]. Drichel et al. build a pipeline that classifies phishing domains from Certificate Transparency (CT) logs [2]. However, the first works only on threat reports, and the second produces isolated alerts with no link to the organisation's assets. Neither covers fraud indicators, and no existing open work combines exposure, fraud and report intelligence in one tenant-scoped graph. This project fills that gap.</p>
+    <h2>Objectives</h2>
+    <ul>
+      <li>Build a multi-tenant CTI core: a STIX-aligned data model, a correlation graph and a risk engine.</li>
+      <li>Detect brand abuse (lookalike domains and phishing pages) from CT logs and domain permutations.</li>
+      <li>Detect Pakistani fraud indicators in English, Urdu and Roman-Urdu scam messages.</li>
+      <li>Turn threat reports into IOCs, ATT&amp;CK techniques and STIX 2.1 with an AI analyst.</li>
+      <li>Generate Sigma, YARA, KQL and SPL detection rules and map ATT&amp;CK coverage gaps.</li>
+    </ul>
+    <h2>Research Questions</h2>
+    <ol>
+      <li>Can exposure, fraud and threat-report data be represented in one STIX-aligned graph?</li>
+      <li>Does correlating findings into clusters reduce the number of alerts an analyst must review?</li>
+      <li>How quickly and accurately can lookalike domains be detected from CT logs?</li>
+      <li>Can Urdu and Roman-Urdu scam messages be detected with a low false-positive rate?</li>
+      <li>Does an LLM analyst extract IOCs from reports with high recall and answer only from tenant evidence?</li>
+    </ol>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 3</span></div>
+</section>
+
+<!-- ============ PAGE 4: BASE PAPERS ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h1><span class="n">2</span>Base Research Papers</h1>
+    <h2>Primary Paper (Implemented)</h2>
+    <p><b>Cheng, Y., Bajaber, O., Tsegai, S. A., Song, D., and Gao, P. (2025). CTINexus: Automatic cyber threat intelligence knowledge graph construction using large language models.</b> <i>IEEE European Symposium on Security and Privacy (EuroS&amp;P)</i>. arXiv:2410.21060.</p>
+    <p class="ind">The authors use in-context learning with large language models to extract cybersecurity entities and their relationships from threat reports, and build a cybersecurity knowledge graph from them. The points this project applies in its AI Analyst module are:</p>
+    <ul>
+      <li>Threat reports can be turned into structured entities and relations without a large labelled dataset or hand-written rules.</li>
+      <li>The extracted entities and relations are stored as a knowledge graph so they can be queried and linked.</li>
+      <li>The authors report an F1 score of 90.13% for entity recognition, compared with 71.13% for the earlier LADDER system.</li>
+    </ul>
+    <h2>Supporting Paper (Extension)</h2>
+    <p><b>Drichel, A., Drury, V., von Brandt, J., and Meyer, U. (2021). Finding phish in a haystack: A pipeline for phishing classification on Certificate Transparency logs.</b> <i>International Conference on Availability, Reliability and Security (ARES)</i>. arXiv:2106.12343.</p>
+    <p class="ind">The authors present a pipeline for dataset creation, training and classification of phishing domains using CT logs, and publish its source code and datasets. Because every TLS certificate is logged publicly, a phishing domain can be noticed soon after its certificate is issued. KOOPA's Exposure module uses the same source, matched against each tenant's own brand assets.</p>
+    <table class="t">
+      <tr><th style="width:21%">Aspect</th><th style="width:39%">Cheng et al. (CTINexus)</th><th>Drichel et al. (CT logs)</th></tr>
+      <tr><td>Subject</td><td>Unstructured threat reports</td><td>Certificate Transparency log entries</td></tr>
+      <tr><td>Focus</td><td>Entity and relation extraction into a knowledge graph</td><td>Phishing classification of certificate domains</td></tr>
+      <tr><td>Limitation for us</td><td>Reports only; no organisation context, fraud data or response</td><td>Isolated alerts; no brand assets, correlation or fraud data</td></tr>
+      <tr class="hl"><td><b>This project</b></td><td>Combines both sources with fraud intelligence in one tenant-scoped graph, then scores, correlates and turns findings into detection rules.</td><td></td></tr>
+    </table>
+    <div class="box red"><span class="tag">Novel Contribution</span>
+      <p>A <b>Unified External Threat Intelligence Platform</b> in which brand abuse, fraud indicators and LLM-extracted report intelligence feed one STIX-aligned graph. Findings are correlated into campaigns, ranked by risk and turned into detection rules, with Urdu and Roman-Urdu fraud coverage for the Pakistani market.</p>
+    </div>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 4</span></div>
+</section>
+
+<!-- ============ PAGE 5: FRAMEWORK ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h1><span class="n">3</span>Proposed Framework</h1>
+    <p>KOOPA takes each organisation's (tenant's) assets, collects external data that may concern them, normalises it into events, matches the events against the assets, scores the risk and stores the result in one graph. The AI analyst and the detection module then work on that graph. Figure 1 shows the pipeline; the gold modules are the new contribution.</p>
+    <div class="fig">
+      <svg viewBox="0 0 620 262">
+        <style>
+          .b rect{rx:5;stroke-width:1.1}
+          .g rect{fill:#f4f4f4;stroke:#777}
+          .bl rect{fill:#e8f0fa;stroke:#2c6db5}
+          .go rect{fill:#fbf1dc;stroke:#c49a3c}
+          .b text{font-size:10.5px;text-anchor:middle;fill:#111}
+          .a{stroke:#0b2e59;stroke-width:1.2;fill:none;marker-end:url(#ar)}
+        </style>
+        <!-- row 1 -->
+        <g class="b g"><rect x="10" y="12" width="124" height="52"/><text x="72" y="34">1. Tenant assets</text><text x="72" y="48">domains, brands,</text><text x="72" y="60" style="font-size:9.5px">phones, apps</text></g>
+        <g class="b bl"><rect x="166" y="12" width="124" height="52"/><text x="228" y="30">2. Collectors</text><text x="228" y="44">CT stream, typosquat,</text><text x="228" y="57">Telegram, complaints</text></g>
+        <g class="b bl"><rect x="322" y="12" width="124" height="52"/><text x="384" y="35">3. Event bus</text><text x="384" y="50">(Redis Streams)</text></g>
+        <g class="b bl"><rect x="478" y="12" width="124" height="52"/><text x="540" y="35">4. Normalise</text><text x="540" y="50">+ derive hosts</text></g>
+        <!-- row 2 -->
+        <g class="b bl"><rect x="478" y="100" width="124" height="52"/><text x="540" y="118">5. Asset matcher</text><text x="540" y="132">typosquat, homoglyph,</text><text x="540" y="145">keyword, phone</text></g>
+        <g class="b bl"><rect x="322" y="100" width="124" height="52"/><text x="384" y="123">6. Risk engine</text><text x="384" y="138">score + severity</text></g>
+        <g class="b go"><rect x="166" y="100" width="124" height="52"/><text x="228" y="118">7. CTI graph</text><text x="228" y="132">entities, relations,</text><text x="228" y="145">campaign clusters</text></g>
+        <g class="b go"><rect x="10" y="100" width="124" height="52"/><text x="72" y="118">8. AI analyst</text><text x="72" y="132">Q&amp;A, report to</text><text x="72" y="145">IOCs / TTPs / STIX</text></g>
+        <!-- row 3 -->
+        <g class="b go"><rect x="10" y="188" width="124" height="52"/><text x="72" y="206">9. Detection rules</text><text x="72" y="220">Sigma, YARA, KQL,</text><text x="72" y="233">SPL + ATT&amp;CK map</text></g>
+        <g class="b g"><rect x="166" y="188" width="124" height="52"/><text x="228" y="210">10. API, cases</text><text x="228" y="225">and reports</text></g>
+        <text x="228" y="255" style="font-size:9px;font-style:italic;fill:#555;text-anchor:middle">REST / STIX 2.1 / rule bundles</text>
+        <!-- arrows -->
+        <path class="a" d="M134,38 H164"/><path class="a" d="M290,38 H320"/><path class="a" d="M446,38 H476"/>
+        <path class="a" d="M540,64 V98"/>
+        <path class="a" d="M478,126 H448"/><path class="a" d="M322,126 H292"/><path class="a" d="M166,126 H136"/>
+        <path class="a" d="M72,152 V186"/><path class="a" d="M134,214 H164"/>
+      </svg>
+    </div>
+    <div class="cap"><b>Figure 1:</b> Overall KOOPA unified threat intelligence pipeline.</div>
+    <div class="box"><span class="tag">Diagram Explanation</span>
+      <p>Steps 1–6 collect external data and reproduce the supporting paper's idea of finding brand abuse in CT logs, but matched against each tenant's own assets and scored for risk. The Fraud module feeds the same pipeline through its Telegram and complaint collectors. The gold modules (graph and clustering, AI analyst, detection rules) are the new contribution: they link findings into campaigns, explain them, and turn them into defences.</p>
+    </div>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 5</span></div>
+</section>
+
+<!-- ============ PAGE 6: COMPONENTS ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h2 style="margin-top:6mm">Framework Components</h2>
+    <table class="t">
+      <tr><th style="width:26%">Component</th><th>Function</th></tr>
+      <tr><td>CTI core and tenancy</td><td>STIX-aligned data model (assets, entities, relationships, findings, cases). Every tenant table uses PostgreSQL row-level security, so one organisation can never read another's data.</td></tr>
+      <tr><td>Collectors</td><td>Plug-in data sources registered by name and run on schedule or on demand. Each one turns raw data into normalised events on the Redis Streams bus.</td></tr>
+      <tr><td>Pipeline and asset matcher</td><td>Normalises observables (domains, URLs, IPs, phone numbers) and matches them to tenant assets using edit distance, homoglyph skeletons, combosquat and TLD-swap checks, keyword search, IP ranges and phone numbers.</td></tr>
+      <tr><td>Risk engine</td><td>Scores each finding from likelihood, impact and confidence, and maps the score to a severity level.</td></tr>
+      <tr><td>Graph engine</td><td>Links entities that share infrastructure, expands an entity's neighbourhood, finds paths between entities and groups connected findings into campaign clusters.</td></tr>
+      <tr><td>Exposure module</td><td>Generates lookalike-domain permutations, watches the live CT log stream and analyses suspect pages for phishing signs.</td></tr>
+      <tr><td>Fraud module</td><td>Extracts Pakistani phone numbers, wallets, IBANs and links from scam messages, classifies English, Urdu and Roman-Urdu text, and tracks repeat scam numbers.</td></tr>
+      <tr><td>AI analyst</td><td>Extracts IOCs and ATT&amp;CK techniques from threat reports, exports STIX 2.1 bundles, answers analyst questions with cited evidence and writes briefings.</td></tr>
+      <tr><td>Detection module</td><td>Generates Sigma, YARA, KQL and SPL rules from findings and builds an ATT&amp;CK coverage map with an ATT&amp;CK Navigator layer.</td></tr>
+      <tr><td>API and access control</td><td>REST API with hashed API keys and admin, analyst and viewer roles.</td></tr>
+    </table>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 6</span></div>
+</section>
+
+<!-- ============ PAGE 7: METHODOLOGY ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h1><span class="n">4</span>Methodology and Lab Setup</h1>
+    <h2>Lab Setup</h2>
+    <p>The whole platform runs with Docker Compose on a single workstation or virtual machine: PostgreSQL 16, Redis 7, the API server and two pipeline workers. Each module is tested against its own test database, and every test runs offline with synthetic data. Collectors only read public sources; KOOPA never scans or attacks third-party systems.</p>
+    <div class="fig">
+      <svg viewBox="0 0 620 268">
+        <style>
+          .n rect{rx:5;stroke-width:1.1}
+          .n.g rect{fill:#f4f4f4;stroke:#777}
+          .n.bl rect{fill:#e8f0fa;stroke:#2c6db5}
+          .n.go rect{fill:#fbf1dc;stroke:#c49a3c}
+          .n text{font-size:10.5px;text-anchor:middle;fill:#111}
+          .lbl{font-size:9px;font-style:italic;fill:#555}
+          .a2{stroke:#0b2e59;stroke-width:1.1;fill:none;marker-end:url(#ar)}
+        </style>
+        <rect x="262" y="10" width="348" height="190" rx="8" fill="none" stroke="#2c6db5" stroke-dasharray="5 4"/>
+        <text class="lbl" x="436" y="26" text-anchor="middle">Docker Compose host (clean test tenants)</text>
+        <g class="n go"><rect x="20" y="12" width="150" height="40"/><text x="95" y="30">LLM provider</text><text x="95" y="44" style="font-size:9.5px">(optional, analyst only)</text></g>
+        <g class="n g"><rect x="20" y="78" width="150" height="74"/>
+          <text x="95" y="98" style="font-weight:bold">Analyst workstation</text><text x="95" y="114">Browser / curl</text><text x="95" y="128">koopa CLI</text><text x="95" y="142">API key</text></g>
+        <g class="n g"><rect x="20" y="206" width="150" height="56"/>
+          <text x="95" y="223">Public sources</text><text x="95" y="237">CT logs, DNS, Telegram,</text><text x="95" y="250">reports, complaints</text></g>
+        <g class="n bl"><rect x="280" y="40" width="145" height="48"/><text x="352" y="60">API server</text><text x="352" y="75">(FastAPI)</text></g>
+        <g class="n bl"><rect x="448" y="40" width="145" height="48"/><text x="520" y="60">Redis Streams</text><text x="520" y="75">event bus</text></g>
+        <g class="n bl"><rect x="448" y="132" width="145" height="52"/><text x="520" y="152">Workers x2</text><text x="520" y="167">pipeline + collectors</text></g>
+        <g class="n go"><rect x="280" y="132" width="145" height="52"/><text x="352" y="148">PostgreSQL 16</text><text x="352" y="162">findings + graph</text><text x="352" y="176" style="font-size:9.5px">row-level security</text></g>
+        <path class="a2" d="M170,82 H278"/><text class="lbl" x="224" y="76" text-anchor="middle">HTTPS + key</text>
+        <path class="a2" d="M280,52 C240,40 210,32 172,32"/><text class="lbl" x="222" y="30" text-anchor="middle">prompts</text>
+        <path class="a2" d="M425,64 H446"/>
+        <path class="a2" d="M520,88 V130"/><text class="lbl" x="526" y="113">events</text>
+        <path class="a2" d="M448,158 H427"/>
+        <path class="a2" d="M352,88 V130"/>
+        <path class="a2" d="M170,234 H520 V186"/><text class="lbl" x="300" y="228">collect (read-only)</text>
+      </svg>
+    </div>
+    <div class="cap"><b>Figure 2:</b> Experimental lab setup.</div>
+    <div class="box"><span class="tag">Diagram Explanation</span>
+      <p>The analyst uses the API with a tenant API key. The API writes events to Redis Streams. The workers read those events, run collectors over public sources, and write findings and graph data to PostgreSQL, where row-level security keeps each tenant's data apart. The LLM provider is optional and used only by the AI analyst.</p>
+    </div>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 7</span></div>
+</section>
+
+<!-- ============ PAGE 8: PHASES ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h2 style="margin-top:6mm">Phases</h2>
+    <table class="t">
+      <tr><th style="width:7%">No.</th><th style="width:25%">Phase</th><th>Activity</th></tr>
+      <tr><td class="c">1</td><td>Research and design</td><td>Review CTI literature and open-source tools; study market demand; define modules, data model and architecture.</td></tr>
+      <tr><td class="c">2</td><td>CTI core</td><td>Build the data model with row-level security, event pipeline, asset matcher, risk engine, graph, REST API and Docker Compose deployment.</td></tr>
+      <tr><td class="c">3</td><td>Exposure module</td><td>Lookalike-domain permutations with DNS resolution, live CT log monitoring and phishing-page analysis.</td></tr>
+      <tr><td class="c">4</td><td>Fraud module</td><td>Pakistani number, wallet and IBAN extraction; English, Urdu and Roman-Urdu scam classification; complaint and Telegram collectors.</td></tr>
+      <tr><td class="c">5</td><td>AI analyst</td><td>IOC and TTP extraction, STIX 2.1 export, question answering over tenant data with citations, and briefings.</td></tr>
+      <tr><td class="c">6</td><td>Detection and AI threats</td><td>Sigma, YARA, KQL and SPL rule generation; ATT&amp;CK coverage map; monitoring of malicious AI models and packages.</td></tr>
+      <tr><td class="c">7</td><td>Evaluation</td><td>Measure detection time, recall, false-positive rate, alert reduction and extraction accuracy on labelled test sets.</td></tr>
+    </table>
+    <h2>Key Commands</h2>
+<pre class="code">docker compose up -d --build
+docker compose exec api koopa create-tenant --name "Demo Bank" --slug demo
+docker compose exec api koopa create-api-key --tenant demo --role analyst
+docker compose exec api koopa run-collector exposure.typosquat --tenant demo
+curl -H "X-API-Key: $KEY" localhost:8000/v1/findings
+pytest -q &amp;&amp; ruff check koopa migrations tests</pre>
+    <div class="box blue"><span class="tag">Note</span>
+      <p>All testing uses synthetic data and the team's own test tenants. Collectors read only public sources, and sensitive values such as CNIC numbers, card numbers and OTP codes are masked before they are stored.</p>
+    </div>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 8</span></div>
+</section>
+
+<!-- ============ PAGE 9: CORRELATION ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h1><span class="n">5</span>Correlation and Risk Scoring</h1>
+    <h2>How a Raw Event Becomes a Finding</h2>
+    <p>A raw event from a collector is only an observation: a URL, a domain or a phone number. It becomes a finding only when it is linked to one of the tenant's own assets and its risk is high enough. Figure 3 gives an <i>illustrative</i> example of a phishing URL that imitates a bank's domain.</p>
+    <div class="fig">
+      <svg viewBox="0 0 620 250">
+        <style>
+          .mono{font-family:"DejaVu Sans Mono","Liberation Mono",monospace;font-size:9.5px}
+          .h{font-size:10.5px;font-weight:bold}
+          .x{font-size:10px}
+          .a3{stroke:#0b2e59;stroke-width:1.1;fill:none;marker-end:url(#ar)}
+          .d{stroke:#0b2e59;stroke-width:1.1;fill:none;stroke-dasharray:4 3;marker-end:url(#ar)}
+        </style>
+        <rect x="70" y="10" width="200" height="104" rx="5" fill="#f4f4f4" stroke="#777"/>
+        <text class="h" x="80" y="27">Raw event (collector)</text>
+        <text class="mono" x="80" y="44">category: phishing-site</text>
+        <text class="mono" x="80" y="58">url: https://demobank-</text>
+        <text class="mono" x="92" y="71">login.com/verify</text>
+        <text class="mono" x="80" y="85">signals: live,</text>
+        <text class="mono" x="92" y="98">credential_harvesting</text>
+        <rect x="380" y="10" width="200" height="78" rx="5" fill="#f4f4f4" stroke="#777"/>
+        <text class="h" x="390" y="27">Tenant asset (Demo Bank)</text>
+        <text class="mono" x="390" y="44">type: domain</text>
+        <text class="mono" x="390" y="58">value: demobank.com.pk</text>
+        <text class="mono" x="390" y="72">criticality: 5</text>
+        <path class="a3" d="M270,50 H378"/><text x="324" y="44" style="font-size:9px;font-style:italic;fill:#555;text-anchor:middle">match</text>
+        <rect x="40" y="148" width="250" height="88" rx="5" fill="#fbeeee" stroke="#b8202a"/>
+        <text class="h" x="50" y="165">Matcher and risk output</text>
+        <text class="x" x="50" y="182" fill="#b8202a">match: combosquat (brand + "login")</text>
+        <text class="x" x="50" y="197" fill="#b8202a">host: demobank-login.com</text>
+        <text class="x" x="50" y="212" fill="#2e7d32">signals: live, credential harvesting</text>
+        <text class="x" x="50" y="227" fill="#2e7d32">impact from asset criticality 5</text>
+        <rect x="340" y="148" width="250" height="88" rx="5" fill="#e9f5ea" stroke="#2e7d32"/>
+        <text class="h" x="350" y="165">Finding</text>
+        <text class="x" x="350" y="182">Phishing site impersonating</text>
+        <text class="x" x="350" y="196">demobank.com.pk</text>
+        <text class="h" x="350" y="213">Severity: critical</text>
+        <text class="x" x="350" y="228">graph: url → domain → asset</text>
+        <path class="d" d="M150,114 V146"/>
+        <path class="d" d="M480,88 V130 H230 V146"/>
+        <path class="a3" d="M290,192 H338"/>
+      </svg>
+    </div>
+    <div class="cap"><b>Figure 3:</b> Illustrative path from a raw phishing event to a scored finding.</div>
+    <div class="box"><span class="tag">Diagram Explanation</span>
+      <p>The pipeline extracts the host from the URL and the matcher recognises it as the tenant's brand with an extra word, a combosquat. The risk engine combines the match confidence, the live phishing signals and the asset's criticality. Because the score is high, a critical finding is created and its URL, domain and asset are linked in the graph. Names here are examples only.</p>
+    </div>
+    <div class="box blue" style="margin-top:7mm"><span class="tag">Risk Formula</span>
+      <p style="text-align:center;font-size:11pt;margin:1mm 0"><b>Risk = 100 × √(likelihood × impact) × √(confidence)</b></p>
+      <p>Likelihood comes from the event's signals, impact from the asset's criticality and the category, and confidence from the match. Findings below a minimum score (20) are kept as graph entities but do not raise an alert.</p>
+    </div>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 9</span></div>
+</section>
+
+<!-- ============ PAGE 10: DECISION FLOW ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h2 style="margin-top:6mm">Correlation Logic</h2>
+    <div class="fig" style="margin-top:6mm">
+      <svg viewBox="0 0 620 200">
+        <style>
+          .q rect{rx:5;stroke-width:1.1}
+          .q.g rect{fill:#f4f4f4;stroke:#777}
+          .q.bl rect{fill:#e8f0fa;stroke:#2c6db5}
+          .q.go rect{fill:#fbf1dc;stroke:#c49a3c}
+          .q text,.dm text{font-size:10px;text-anchor:middle;fill:#111}
+          .a4{stroke:#0b2e59;stroke-width:1.1;fill:none;marker-end:url(#ar)}
+          .yl{font-size:9px;font-style:italic;fill:#555}
+        </style>
+        <g class="q g"><rect x="8" y="22" width="100" height="44"/><text x="58" y="41">New event</text><text x="58" y="55">(normalised)</text></g>
+        <g class="dm"><polygon points="200,10 262,44 200,78 138,44" fill="#e8f0fa" stroke="#2c6db5"/><text x="200" y="41">Matches a</text><text x="200" y="54">tenant asset?</text></g>
+        <g class="dm"><polygon points="370,10 432,44 370,78 308,44" fill="#e8f0fa" stroke="#2c6db5"/><text x="370" y="41">Risk above</text><text x="370" y="54">threshold?</text></g>
+        <g class="q bl"><rect x="478" y="22" width="134" height="44"/><text x="545" y="41">Create or update</text><text x="545" y="55">finding</text></g>
+        <g class="q g"><rect x="200" y="128" width="150" height="48"/><text x="275" y="148">Keep as graph entity</text><text x="275" y="162">(no alert)</text></g>
+        <g class="q go"><rect x="478" y="128" width="134" height="48"/><text x="545" y="143">Link entities,</text><text x="545" y="156">re-cluster campaign,</text><text x="545" y="169">reopen if resolved</text></g>
+        <path class="a4" d="M108,44 H136"/>
+        <path class="a4" d="M262,44 H306"/><text class="yl" x="276" y="38">yes</text>
+        <path class="a4" d="M432,44 H476"/><text class="yl" x="446" y="38">yes</text>
+        <path class="a4" d="M200,78 V102 H250 V126"/><text class="yl" x="206" y="96">no</text>
+        <path class="a4" d="M370,78 V102 H300 V126"/><text class="yl" x="376" y="96">no</text>
+        <path class="a4" d="M545,66 V126"/>
+      </svg>
+    </div>
+    <div class="cap"><b>Figure 4:</b> Decision flow of the correlation engine.</div>
+    <div class="box"><span class="tag">Diagram Explanation</span>
+      <p>Each event is first matched to the tenant's assets. An event that matches and scores above the threshold creates a finding, or updates the existing one, so repeated sightings do not create duplicate alerts. A resolved finding that appears again is reopened. Events that do not match, or score too low, are still kept in the graph, where they can later connect other findings into one campaign. A match to the tenant's own official asset in an abuse category (for example, its real helpline quoted in a message) is not flagged.</p>
+    </div>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 10</span></div>
+</section>
+
+<!-- ============ PAGE 11: EVALUATION ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body" style="font-size:10pt">
+    <h1 style="margin-bottom:5mm"><span class="n">6</span>Evaluation Plan and Expected Results</h1>
+    <p>Each module is evaluated on labelled test data. KOOPA is then compared with a baseline of separate, unconnected tools that raise one alert per raw observation.</p>
+    <table class="t">
+      <tr><th style="width:36%">Metric</th><th>How it is measured</th></tr>
+      <tr><td>Time to alert</td><td>Time from a lookalike domain's certificate appearing in CT logs to a finding (target &lt; 1 hour).</td></tr>
+      <tr><td>Lookalike detection recall</td><td>Detected lookalike domains divided by known lookalikes in the test set.</td></tr>
+      <tr><td>Brand-match false positive rate</td><td>Findings that are not real abuse, divided by all findings (target &lt; 5%).</td></tr>
+      <tr><td>Alert reduction</td><td>Raw findings divided by correlated clusters or cases (target ≥ 10×).</td></tr>
+      <tr><td>IOC extraction recall</td><td>IOCs extracted from reports divided by IOCs in the labelled reports (target ≥ 90%).</td></tr>
+      <tr><td>Scam classifier precision / recall</td><td>Measured on labelled English, Urdu and Roman-Urdu messages.</td></tr>
+      <tr><td>Tenant isolation</td><td>Cross-tenant reads that succeed (must be zero).</td></tr>
+    </table>
+    <h2 style="margin-top:5mm">Comparison Table (to be filled after experiments)</h2>
+    <table class="t">
+      <tr><th style="width:36%">Metric</th><th>Separate tools</th><th>KOOPA</th><th>Difference</th></tr>
+      <tr><td>Alerts for the same campaign</td><td>–</td><td>–</td><td>–</td></tr>
+      <tr><td>Time to alert</td><td>–</td><td>–</td><td>–</td></tr>
+      <tr><td>False positive rate</td><td>–</td><td>–</td><td>–</td></tr>
+      <tr><td>Analyst time per campaign</td><td>–</td><td>–</td><td>–</td></tr>
+    </table>
+    <div class="box blue" style="margin-top:5mm"><span class="tag">Expected Results</span>
+      <p>The project is expected to show that exposure, fraud and report intelligence can share one graph, and that correlating them reduces the number of alerts an analyst must review while keeping the false-positive rate low. This is a hypothesis; the measured values will be reported once the experiments are complete.</p>
+    </div>
+    <div class="box navy" style="margin-top:4mm"><span class="tag">Viva Q&amp;A</span>
+      <p><b>Q: Why put cyber and fraud data in one graph?</b><br><b>A:</b> The same attacker often runs the phishing site, the scam number and the fake app. In one graph these share entities, so they appear as one campaign instead of separate alerts.</p>
+      <p><b>Q: What is new compared with the base paper?</b><br><b>A:</b> The base paper builds a graph from threat reports. We add the organisation's own external exposure and fraud data, risk scoring, campaign clustering and detection rules.</p>
+      <p style="margin-bottom:0"><b>Q: How is each organisation's data kept separate?</b><br><b>A:</b> PostgreSQL row-level security filters every query by tenant, and the API runs as a non-owner database role, so the rule cannot be bypassed. Tests check that one tenant cannot read another's data.</p>
+    </div>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 11</span></div>
+</section>
+
+<!-- ============ PAGE 12: TIMELINE ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h1><span class="n">7</span>Timeline and Deliverables</h1>
+    <div class="fig" style="padding:5mm 4mm 6mm">
+      <div class="gantt" id="gantt"></div>
+    </div>
+    <div class="cap"><b>Figure 5:</b> Ten-week project timeline.</div>
+    <div class="box"><span class="tag">Diagram Explanation</span>
+      <p>Weeks 1–3 cover research and the CTI core that every module depends on. Weeks 4–8 build the modules (gold bars), several of them in parallel. Weeks 9–10 cover evaluation and the final report, slides and demonstration.</p>
+    </div>
+    <div class="box blue" style="margin-top:7mm"><span class="tag">Current Status</span>
+      <p>The CTI core, the Exposure module and the Fraud module are implemented, with 231 automated tests passing. The AI Analyst and Detection modules are in progress, and the AI Threats module is planned.</p>
+    </div>
+    <h2>Deliverables</h2>
+    <ul>
+      <li>KOOPA source code (AGPL-3.0) with Docker Compose deployment.</li>
+      <li>CTI core plus Exposure, Fraud, AI Analyst, Detection and AI Threats modules.</li>
+      <li>API documentation, module documentation and automated test suite.</li>
+      <li>Evaluation dataset and comparison results.</li>
+      <li>Final project report, presentation slides and live demonstration.</li>
+    </ul>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 12</span></div>
+</section>
+
+<!-- ============ PAGE 13: CONCLUSION ============ -->
+<section class="page">
+  <div class="hdr"><div class="l"><b>AIR UNIVERSITY, ISLAMABAD</b><i>Department of Cyber Security</i></div>
+    <div class="r"><b>CYBER THREAT INTELLIGENCE</b><span>Course Project</span></div></div>
+  <div class="body">
+    <h1><span class="n">8</span>Conclusion</h1>
+    <p>This project implements and extends the work of Cheng et al. on building cyber threat intelligence graphs from threat reports with large language models. It adds the idea from Drichel et al. that Certificate Transparency logs reveal phishing domains early, and connects both to each organisation's own assets and to fraud intelligence for the Pakistani market. The result is KOOPA, a self-hostable platform that detects external threats, correlates them into campaigns, ranks them by risk, explains them through an AI analyst and turns them into detection rules.</p>
+    <h2>References</h2>
+    <ol style="list-style:none;padding-left:0;font-size:9.8pt">
+      <li style="display:flex;margin-bottom:2.5mm"><span style="min-width:8mm">[1]</span><span>Y. Cheng, O. Bajaber, S. A. Tsegai, D. Song, and P. Gao, “CTINexus: Automatic cyber threat intelligence knowledge graph construction using large language models,” in <i>Proc. IEEE European Symposium on Security and Privacy (EuroS&amp;P)</i>, 2025. arXiv: <span style="color:var(--blue)">2410.21060</span>.</span></li>
+      <li style="display:flex;margin-bottom:2.5mm"><span style="min-width:8mm">[2]</span><span>A. Drichel, V. Drury, J. von Brandt, and U. Meyer, “Finding phish in a haystack: A pipeline for phishing classification on Certificate Transparency logs,” in <i>Proc. International Conference on Availability, Reliability and Security (ARES)</i>, 2021. arXiv: <span style="color:var(--blue)">2106.12343</span>.</span></li>
+      <li style="display:flex;margin-bottom:2.5mm"><span style="min-width:8mm">[3]</span><span>OASIS, “STIX Version 2.1,” OASIS Standard, 2021.</span></li>
+      <li style="display:flex;margin-bottom:2.5mm"><span style="min-width:8mm">[4]</span><span>The MITRE Corporation, “MITRE ATT&amp;CK,” <span style="color:var(--blue)">attack.mitre.org</span>.</span></li>
+    </ol>
+  </div>
+  <div class="ftr"><span>BS Cyber Security · Fall 2026</span><span class="m">KOOPA Unified Threat Intelligence Project Report</span><span>Page 13</span></div>
+</section>
+
+<script>
+  const rows = [
+    ["Literature review, market research", 1, 0],
+    ["Architecture and data model design", 2, 0],
+    ["CTI core: pipeline, risk, graph, API", 3, 0],
+    ["Exposure module (CT logs, lookalikes)", 4, 1],
+    ["Fraud module (Urdu / Roman-Urdu)", 5, 1],
+    ["AI Analyst module", 6, 1],
+    ["Detection module (Sigma, ATT&CK)", 7, 1],
+    ["AI Threats module", 8, 1],
+    ["Evaluation and result analysis", 9, 0],
+    ["Final report, slides, demo", 10, 0],
+  ];
+  const g = document.getElementById("gantt");
+  let h = '<div></div>';
+  for (let w = 1; w <= 10; w++) h += `<div class="wk">W${w}</div>`;
+  for (const [label, wk, gold] of rows) {
+    h += `<div class="lab">${label}</div>`;
+    for (let w = 1; w <= 10; w++) h += `<div class="cell">${w === wk ? `<div class="bar${gold ? " g" : ""}"></div>` : ""}</div>`;
+  }
+  g.innerHTML = h;
+</script>
+</body>
+</html>
