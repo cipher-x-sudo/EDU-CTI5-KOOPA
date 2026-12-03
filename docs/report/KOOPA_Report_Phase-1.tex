@@ -301,29 +301,29 @@ This project is designed for defensive security purposes only. KOOPA reads publi
 \reportsection{}{Introduction}
 
 \subsection{Background}
-\hlt{Cyber threat intelligence (CTI)} started as the sharing of indicators such as malicious IPs, domains and file hashes. It has since split into \hlt{separate products} for indicator sharing, brand protection, attack surface management, leaked-credential monitoring and fraud intelligence, each with its own console and alerts.
+Cyber threat intelligence (CTI) started as the sharing of indicators such as malicious IPs, domains and file hashes. It has since split into separate products for indicator sharing, brand protection, attack surface management, leaked-credential monitoring and fraud intelligence, each with its own console and alerts.
 
-As a result, \hlt{one attacker is seen in pieces}: a phishing domain in one tool, its scam number in a fraud log and its infrastructure in a threat report. Analysts must \hlt{link these by hand}.
+As a result, \hlt{one attacker is seen in pieces}: a phishing domain in one tool, its scam number in a fraud log and its infrastructure in a threat report. Analysts must link these by hand.
 
 \subsection{Importance of the Domain}
-\hlt{External threats} are now the starting point of most fraud. \hlt{Lookalike domains} with valid certificates can be set up \hlt{in minutes}, and scam campaigns move quickly across websites, phone numbers, WhatsApp and Telegram. In Pakistan, digital banking is growing fast, but \hlt{commercial platforms are expensive} and do not understand \hlt{Urdu or Roman-Urdu scams}.
+External threats are now the starting point of most fraud. \hlt{Lookalike domains} with valid certificates can be set up in minutes, and scam campaigns move quickly across websites, phone numbers, WhatsApp and Telegram. In Pakistan, digital banking is growing fast, but commercial platforms are expensive and do not understand \hlt{Urdu or Roman-Urdu scams}.
 
-\hlt{Large language models} can now read threat reports and explain findings at scale, letting a \hlt{small team} do work that once needed a large CTI team.
+Large language models can now read threat reports and explain findings at scale, letting a small team do work that once needed a large CTI team.
 
 \subsection{Problem Statement}
 \begin{keyfindingbox}[title={Problem Statement}]
-Organisations cannot see, understand or act on the threats forming outside their perimeter, because the intelligence is \hlt{fragmented} across separate tools, lacks context about which findings belong together and stops at the alert. Cyber and fraud teams work in \hlt{silos}, and \hlt{no open-source platform} unifies brand abuse, fraud and threat-report intelligence in \hlt{one graph} with AI-assisted analysis and automatic detection rules.
+Organisations cannot see, understand or act on the threats forming outside their perimeter, because the intelligence is \hlt{fragmented} across separate tools, lacks context about which findings belong together and stops at the alert. Cyber and fraud teams work in silos, and \hlt{no open-source platform} unifies brand abuse, fraud and threat-report intelligence in one graph with AI-assisted analysis and automatic detection rules.
 \end{keyfindingbox}
 
 \subsection{Proposed Solution}
 KOOPA is designed as a \hlt{layered, integrated architecture}:
 \begin{enumerate}[leftmargin=*]
 \item \textbf{Collection Layer:} Plug-in collectors read Certificate Transparency logs, DNS, suspect web pages, Telegram channels, complaint exports and threat reports.
-\item \textbf{CTI Core:} A \hlt{multi-tenant, STIX-aligned} data model with a Redis Streams event pipeline, an asset matcher, a \hlt{risk engine} and a \hlt{correlation graph}.
-\item \textbf{Exposure Intelligence:} Lookalike-domain permutations, \hlt{live CT monitoring} and phishing-page analysis.
-\item \textbf{Fraud Intelligence:} Scam classification in English, Urdu and \hlt{Roman-Urdu}, plus Pakistani phone number, wallet and IBAN extraction.
-\item \textbf{AI Analyst:} \hlt{Claude API} for report-to-STIX extraction, question answering with cited evidence and briefings.
-\item \textbf{Intel-to-Detection:} Sigma, YARA, KQL and SPL rule generation and an \hlt{ATT\&CK coverage map}.
+\item \textbf{CTI Core:} A multi-tenant, STIX-aligned data model with a Redis Streams event pipeline, an asset matcher, a risk engine and a correlation graph.
+\item \textbf{Exposure Intelligence:} Lookalike-domain permutations, live CT monitoring and phishing-page analysis.
+\item \textbf{Fraud Intelligence:} Scam classification in English, Urdu and Roman-Urdu, plus Pakistani phone number, wallet and IBAN extraction.
+\item \textbf{AI Analyst:} Claude API for report-to-STIX extraction, question answering with cited evidence and briefings.
+\item \textbf{Intel-to-Detection:} Sigma, YARA, KQL and SPL rule generation and an ATT\&CK coverage map.
 \item \textbf{Interface:} REST API with role-based access, a CLI and a web dashboard.
 \end{enumerate}
 
