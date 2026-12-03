@@ -1,4 +1,4 @@
-\documentclass[10pt,a4paper]{article}
+\documentclass[12pt,a4paper]{article}
 \pdfminorversion=7
 
 \usepackage[a4paper,top=0.72in,bottom=0.72in,left=0.80in,right=0.80in,headheight=20pt]{geometry}
@@ -227,13 +227,10 @@
 
 \raggedright
 \vspace*{0.20cm}
-% Upload the university logo as au_logo.png in the same folder as this .tex file.
-\IfFileExists{au_logo.png}{\includegraphics[width=0.26\textwidth,height=3.50cm,keepaspectratio]{au_logo.png}}{\rule{0pt}{3.5cm}}\par
-\vspace{0.82cm}
-
-{\setlength{\fboxsep}{9pt}%
-\colorbox{AccentBlue}{\color{white}\headingfont\small\bfseries\hspace{12pt}AIR UNIVERSITY \hspace{12pt}}\par}
-\vspace{3.6cm}
+% Air University logo (au_logo.png must be in the same folder as this .tex file)
+\vspace*{0.4cm}
+\IfFileExists{au_logo.png}{\includegraphics[width=0.30\textwidth,keepaspectratio]{au_logo.png}}{}\par
+\vspace{1.6cm}
 {\headingfont\fontsize{20}{23}\selectfont\bfseries\color{PrimaryEmerald}CYBER THREAT INTELLIGENCE\par}
 \vspace{0.1cm}
 {\headingfont\fontsize{44}{46}\selectfont\bfseries\color{AccentBlue}KOOPA\par}
@@ -341,7 +338,7 @@ For threat reports, TTPDrill~\cite{ref7} and Extractor~\cite{ref8} extract attac
 {\small
 \renewcommand{\arraystretch}{1.2}
 \setlength{\tabcolsep}{4pt}
-\begin{longtable}{|*{6}{>{\raggedright\arraybackslash}p{2.3cm}|}}
+\begin{longtable}{|*{6}{>{\raggedright\arraybackslash}p{2.45cm}|}}
 \hline
 \rowcolor{TableHeader}\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
 \hline
@@ -553,7 +550,7 @@ A \textbf{Unified External Threat Intelligence Platform} in which brand abuse, f
 {\small
 \renewcommand{\arraystretch}{1.2}
 \setlength{\tabcolsep}{4pt}
-\begin{longtable}{|>{\raggedright\arraybackslash}p{1.2cm}|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{3.6cm}|>{\raggedright\arraybackslash}p{5.0cm}|>{\raggedright\arraybackslash}p{1.3cm}|}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{1.2cm}|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{3.6cm}|>{\raggedright\arraybackslash}p{4.8cm}|>{\raggedright\arraybackslash}p{1.55cm}|}
 \hline
 \rowcolor{TableHeader}\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\
 \hline
@@ -694,15 +691,15 @@ The core, Exposure and Fraud modules already work with 231 tests passing. AI Ana
 \subsection{Appendix A: API Endpoint Summary Table}
 \begin{center}
     \renewcommand{\arraystretch}{1.2}
-    \begin{tabularx}{\textwidth}{|l|l|X|l|l|}
+    \begin{tabularx}{\textwidth}{|l|L{3.0cm}|Y|L{1.9cm}|l|}
         \hline
         \rowcolor{TableHeader}\textbf{Area} & \textbf{Method} & \textbf{Endpoint} & \textbf{Min. Role} & \textbf{Status} \\
         \hline
         Health & GET & /health, /ready & None & Implemented \\ \hline
         Assets & GET/POST/DEL & /v1/assets & Viewer / Admin & Implemented \\ \hline
-        Events & POST & /v1/events?mode=async\textbar sync & Analyst & Implemented \\ \hline
+        Events & POST & /v1/events?\allowbreak mode=async\textbar sync & Analyst & Implemented \\ \hline
         Findings & GET/PATCH & /v1/findings & Viewer / Analyst & Implemented \\ \hline
-        Cases & GET/POST/PATCH & /v1/cases & Viewer / Analyst & Implemented \\ \hline
+        Cases & GET/POST/\allowbreak PATCH & /v1/cases & Viewer / Analyst & Implemented \\ \hline
         Graph & GET & /v1/entities, /v1/graph/expand, /path, /clusters & Viewer & Implemented \\ \hline
         Exposure & POST & /v1/exposure/permutations, /scan, /analyze-url & Viewer / Analyst & Implemented \\ \hline
         Fraud & GET/POST & /v1/fraud/reports, /numbers, /analyze & Viewer / Analyst & Implemented \\ \hline
@@ -714,7 +711,7 @@ The core, Exposure and Fraud modules already work with 231 tests passing. AI Ana
 \subsection{Appendix B: CLI Command Reference}
 \begin{center}
     \renewcommand{\arraystretch}{1.2}
-    \begin{tabularx}{\textwidth}{|l|X|X|}
+    \begin{tabularx}{\textwidth}{|l|Y|Y|}
         \hline
         \rowcolor{TableHeader}\textbf{Command} & \textbf{Description} & \textbf{Expected Output} \\
         \hline
