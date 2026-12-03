@@ -1,153 +1,148 @@
-\documentclass[11pt,a4paper]{article}
-\usepackage[utf8]{inputenc}
+\documentclass[10pt,a4paper]{article}
+\pdfminorversion=7
+
+\usepackage[a4paper,top=0.72in,bottom=0.72in,left=0.80in,right=0.80in,headheight=20pt]{geometry}
 \usepackage[T1]{fontenc}
-\usepackage{helvet}
-\renewcommand{\familydefault}{\sfdefault}
+\usepackage[utf8]{inputenc}
+\usepackage{tgpagella}
+\usepackage[scale=0.92]{tgheros}
+\usepackage{microtype}
 \usepackage{graphicx}
-\usepackage{geometry}
-\usepackage{xcolor}
+\usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{longtable}
-\usepackage{colortbl}
-\usepackage{booktabs}
 \usepackage{array}
-\usepackage{amsmath}
-\usepackage[most]{tcolorbox}
-\tcbuselibrary{skins,breakable}
-\usepackage{fancyhdr}
-\usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds}
-\usepackage{float}
-\usepackage{hyperref}
 \usepackage{enumitem}
+\usepackage[table]{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tocloft}
 \usepackage{caption}
-\usepackage[explicit]{titlesec}
-\usepackage{needspace}
+\usepackage{hyperref}
+\usepackage{lastpage}
+\usepackage{ragged2e}
+\usepackage{float}
 \usepackage{etoolbox}
-\AtBeginEnvironment{tabularx}{\small}
-\setlist{itemsep=1pt,topsep=3pt,parsep=0pt}
+\usepackage{amsmath,amssymb}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds}
 
-% KOOPA own palette: deep teal + signal orange
-\definecolor{au_blue}{RGB}{0, 105, 112}
-\definecolor{au_gold}{RGB}{235, 120, 40}
-\definecolor{dark_blue}{RGB}{12, 44, 56}
-\definecolor{dark_gray}{RGB}{70, 78, 84}
-\definecolor{light_blue_bg}{RGB}{230, 244, 244}
-\definecolor{light_gray_bg}{RGB}{244, 246, 247}
-\definecolor{light_gold_bg}{RGB}{254, 237, 222}
-\definecolor{cmd_purple}{RGB}{203, 166, 247}
-\definecolor{cmd_bg}{RGB}{30, 30, 46}
-\definecolor{cmd_red}{RGB}{243, 139, 168}
-\definecolor{cmd_green}{RGB}{166, 227, 161}
-\definecolor{cmd_blue}{RGB}{137, 180, 250}
-\definecolor{cmd_text}{RGB}{205, 214, 244}
-\definecolor{kf_bg}{RGB}{254, 241, 232}
-\definecolor{kf_frame}{RGB}{196, 82, 20}
-\definecolor{ok_green}{RGB}{30, 120, 60}
-\definecolor{ok_green_bg}{RGB}{229, 245, 233}
+% ---------------- Navy-teal palette ----------------
+\definecolor{PrimaryEmerald}{HTML}{169394}
+\definecolor{AccentBlue}{HTML}{0C0F2C}
+\definecolor{DeepGreen}{HTML}{087298}
+\definecolor{SageGreen}{HTML}{5BA6A7}
+\definecolor{PastelMint}{HTML}{E6F2F2}
+\definecolor{PastelPeach}{HTML}{EEF4F5}
+\definecolor{PastelLavender}{HTML}{E6EDF1}
+\definecolor{PastelButter}{HTML}{F5F8FA}
+\definecolor{PastelRose}{HTML}{EAF4F3}
+\definecolor{TableHeader}{HTML}{D7EAEA}
+\definecolor{SoftGrey}{HTML}{A4BBC3}
+\definecolor{DarkGrey}{HTML}{303943}
+% aliases used by the diagrams
+\colorlet{au_blue}{PrimaryEmerald}
+\colorlet{au_gold}{DeepGreen}
+\colorlet{dark_blue}{AccentBlue}
+\colorlet{dark_gray}{DarkGrey}
+\colorlet{light_blue_bg}{PastelMint}
+\colorlet{light_gray_bg}{PastelButter}
+\colorlet{light_gold_bg}{PastelLavender}
+\colorlet{kf_bg}{PastelLavender}
+\colorlet{kf_frame}{AccentBlue}
+\newcommand{\headingfont}{\fontfamily{qhv}\selectfont}
 
-\captionsetup{
-  font=small,
-  labelfont={bf,color=au_blue},
-  textfont=small,
-  margin=10pt,
-  justification=centering,
-  skip=8pt
+\hypersetup{
+  colorlinks=true, linkcolor=black, citecolor=AccentBlue, urlcolor=black,
+  hypertexnames=false,
+  pdftitle={KOOPA - Phase-1 Project Documentation},
+  pdfsubject={Cyber Threat Intelligence}
 }
 
-\geometry{margin=2.5cm, top=3cm, bottom=2.5cm, headheight=2cm}
-\hypersetup{colorlinks=true, linkcolor=au_blue, urlcolor=au_blue, citecolor=au_blue,
-  pdftitle={KOOPA Phase-1 Project Documentation}}
+\linespread{1.025}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlist[itemize]{leftmargin=1.55em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.75em,itemsep=1pt,topsep=2pt}
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{6pt}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\AtBeginEnvironment{tabularx}{\small}
+
+\titleformat{\section}{\headingfont\LARGE\bfseries\color{AccentBlue}}{}{0pt}{}
+\titleformat{\subsection}
+  {\headingfont\normalsize\bfseries\color{AccentBlue}}
+  {\headingfont\bfseries\color{PrimaryEmerald}\thesubsection\hspace{0.38em}%
+   \raisebox{-0.12em}{\color{PrimaryEmerald!58}\rule{1.05pt}{1.08em}}}
+  {0.52em}{}
+\titlespacing*{\section}{0pt}{2pt}{1pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+
+\newcommand{\reportsection}[2]{%
+  \par\addvspace{2pt}%
+  \refstepcounter{section}%
+  \phantomsection%
+  \addcontentsline{toc}{section}{\protect\numberline{\thesection}#2}%
+  \begingroup
+  \noindent
+  \begin{minipage}[t]{2.45em}%
+    \vspace{0pt}%
+    \setlength{\fboxsep}{3.5pt}%
+    \colorbox{PrimaryEmerald}{%
+      \parbox[c][1.48em][c]{1.72em}{%
+        \centering\color{white}\headingfont\bfseries\thesection}}%
+  \end{minipage}%
+  \hspace{0.28em}%
+  \begin{minipage}[t]{\dimexpr\textwidth-2.73em\relax}%
+    \vspace{1.5pt}%
+    {\headingfont\large\bfseries\color{AccentBlue}\MakeUppercase{#2}\par}%
+  \end{minipage}%
+  \par\vspace{1pt}%
+  \noindent{\color{AccentBlue!48}\rule{\textwidth}{0.85pt}}%
+  \endgroup
+  \par\nobreak\vspace{4pt}%
+}
+\newcommand{\reportbreak}{\newpage\thispagestyle{fancy}}
+\setcounter{tocdepth}{1}
 
 \pagestyle{fancy}
 \fancyhf{}
-\renewcommand{\headrulewidth}{0pt}
-\renewcommand{\footrulewidth}{0.5pt}
-\renewcommand{\footrule}{\hbox to\headwidth{\color{au_gold}\leaders\hrule height \footrulewidth\hfill}}
+\lhead{\headingfont\footnotesize\color{AccentBlue}\textbf{KOOPA} \textbar\ \color{DarkGrey}Cyber Threat Intelligence}
+\rhead{\headingfont\footnotesize\color{DarkGrey}Phase-1 Project Documentation}
+\newcommand{\reportfooter}{%
+  \begingroup\setlength{\fboxsep}{0pt}%
+  \colorbox{AccentBlue}{%
+    \parbox[c][0.42cm][c]{\textwidth}{%
+      \headingfont\scriptsize\color{white}%
+      \hspace{7pt}KOOPA \textbar\ UNIFIED EXTERNAL THREAT INTELLIGENCE PLATFORM\hfill PAGE \thepage\ / \pageref*{LastPage}\hspace{7pt}}}%
+  \endgroup}
+\cfoot{\reportfooter}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{PrimaryEmerald!72}\leaders\hrule height 0.9pt\hfill}}
+\fancypagestyle{plain}{\fancyhf{}\cfoot{\reportfooter}\renewcommand{\headrulewidth}{0pt}}
 
-\fancyhead[C]{%
-\begin{tikzpicture}[remember picture,overlay]
-    \fill[dark_blue] (current page.north west) rectangle ([yshift=-1.15cm]current page.north east);
-    \fill[au_gold] ([yshift=-1.15cm]current page.north west) rectangle ([yshift=-1.27cm]current page.north east);
-    \node[anchor=center, text=white, font=\small, inner sep=0pt] at ([yshift=-0.58cm]current page.north) {\makebox[\dimexpr\paperwidth-5cm\relax][s]{\textbf{\color{au_gold}KOOPA}\ \ \textbar\ \ AIR UNIVERSITY, ISLAMABAD $\cdot$ Department of Cyber Security\hfill Cyber Threat Intelligence}};
-\end{tikzpicture}
-}
-\fancyfoot[L]{\footnotesize\color{gray} BS Cyber Security $\cdot$ Fall 2026}
-\fancyfoot[C]{\footnotesize\color{gray} KOOPA Phase-1 Project Documentation}
-\fancyfoot[R]{\footnotesize\color{gray} Page \thepage}
+\captionsetup{font={footnotesize,sf},labelfont={bf,color=AccentBlue},skip=4pt}
 
-\titleformat{\section}[block]{\normalfont}{}{0pt}{%
-  \clearpage
-  \vspace{0.6em}\begin{tcolorbox}[enhanced, sharp corners, colback=white, colframe=white, boxrule=0pt, borderline west={4pt}{0pt}{au_gold}, borderline south={0.8pt}{0pt}{au_blue}, before skip=0pt, after skip=6pt, width=\textwidth, top=1mm, bottom=1.5mm, left=4mm, right=2mm]%
-    \LARGE\color{dark_blue}\textbf{{\color{au_gold}\thesection}\quad #1}%
-  \end{tcolorbox}%
-}[\setcounter{subsection}{0}]
-
-\titleformat{name=\section,numberless}[block]{\normalfont}{}{0pt}{%
-  \vspace{0.6em}\begin{tcolorbox}[enhanced, sharp corners, colback=white, colframe=white, boxrule=0pt, borderline west={4pt}{0pt}{au_gold}, borderline south={0.8pt}{0pt}{au_blue}, before skip=0pt, after skip=6pt, width=\textwidth, top=1mm, bottom=1.5mm, left=4mm, right=2mm]%
-    \LARGE\color{dark_blue}\textbf{#1}%
-  \end{tcolorbox}%
-}
-
-\titleformat{\subsection}[block]{\normalfont}{}{0pt}{%
-  \parbox{\textwidth}{\vspace{0.4em}{\large\color{au_blue}\textbf{\thesubsection\quad #1}}\\[-0.6em]{\color{au_blue!35}\rule{\textwidth}{0.5pt}}}%
-}
-
-\titleformat{name=\subsection,numberless}[block]{\normalfont}{}{0pt}{%
-  \parbox{\textwidth}{\vspace{0.4em}{\large\color{au_blue}\textbf{#1}}\\[-0.6em]{\color{au_blue!35}\rule{\textwidth}{0.5pt}}}%
-}
-
-\titlespacing*{\subsection}{0pt}{0.6em}{0.4em}
-\titlespacing*{\section}{0pt}{0pt}{0.5em}
-
-\newtcolorbox{commandbox}[1][]{
-  enhanced, breakable, colback=cmd_bg,
-  boxrule=0pt, leftrule=2.5pt, bottomrule=0pt, toprule=0pt, rightrule=0pt,
-  colframe=cmd_purple,
-  arc=2.5mm, auto outer arc, top=3mm, bottom=3mm, left=4mm, right=3mm,
-  coltext=cmd_text, #1
-}
-
-\newtcolorbox{vivabox}[1][]{
-  enhanced, breakable, colback=white, colframe=dark_blue,
-  colbacktitle=dark_blue, fonttitle=\bfseries\color{white},
-  boxrule=0.5pt, arc=2mm, auto outer arc, top=2mm, bottom=2mm, left=2mm, right=2mm, #1
-}
-
-\newtcolorbox{notebox}[1][]{
-  enhanced, breakable, colback=light_blue_bg, colframe=au_blue,
-  fonttitle=\bfseries\color{dark_blue}, title=Note,
-  attach boxed title to top left={yshift=-2mm, xshift=2mm},
-  boxed title style={colback=au_blue, colframe=au_blue, coltitle=white},
-  boxrule=1pt, #1
-}
-
-\newtcolorbox{resultbox}[1]{
-  enhanced, breakable, colback=light_blue_bg, colframe=au_blue,
-  fonttitle=\bfseries\color{white}, title={#1},
-  attach boxed title to top left={yshift=-2mm, xshift=2mm},
-  boxed title style={colback=au_blue, colframe=au_blue, sharp corners},
-  boxrule=1.5pt, left=3mm, right=3mm, top=3mm, bottom=3mm
-}
-
-\newtcolorbox{imagebox}[1][]{
-  enhanced, colback=white, colframe=au_blue, sharp corners,
-  drop fuzzy shadow=dark_gray!40, boxrule=1.5pt, center upper, #1
-}
-
-\newtcolorbox{taskrefbox}[1][]{
-  enhanced, breakable, colback=light_gray_bg, colframe=au_gold,
-  fonttitle=\bfseries\color{white}, title=Diagram Explanation,
-  attach boxed title to top left={yshift=-2mm, xshift=2mm},
-  boxed title style={colback=au_gold, colframe=au_gold, sharp corners},
-  boxrule=1.5pt, left=3mm, right=3mm, top=3mm, bottom=3mm, drop fuzzy shadow=dark_gray!30, #1
-}
-
-\newtcolorbox{keyfindingbox}[1][]{
-  enhanced, breakable, colback=kf_bg, colframe=kf_frame,
-  colbacktitle=kf_frame, fonttitle=\bfseries\color{white},
-  boxrule=0.5pt, arc=2mm, auto outer arc, top=2mm, bottom=2mm, left=2mm, right=2mm, #1
-}
+% ---------------- Boxes in the navy-teal style ----------------
+\tcbset{koopabox/.style={enhanced, breakable, sharp corners, boxrule=0.8pt,
+  fonttitle=\headingfont\small\bfseries, left=6pt, right=6pt, top=5pt, bottom=5pt}}
+\newtcolorbox{resultbox}[1]{koopabox, colback=PastelMint, colframe=PrimaryEmerald,
+  colbacktitle=PrimaryEmerald, coltitle=white, title={#1}}
+\newtcolorbox{keyfindingbox}[1][]{koopabox, colback=PastelLavender, colframe=AccentBlue,
+  colbacktitle=AccentBlue, coltitle=white, #1}
+\newtcolorbox{notebox}[1][]{koopabox, colback=PastelButter, colframe=SoftGrey,
+  colbacktitle=SoftGrey, coltitle=AccentBlue, title=Note, #1}
+\newtcolorbox{taskrefbox}[1][]{enhanced, breakable, sharp corners, colback=PastelRose,
+  colframe=PastelRose, boxrule=0pt, borderline west={2.5pt}{0pt}{DeepGreen},
+  left=8pt, right=6pt, top=4pt, bottom=4pt,
+  title={\headingfont\small\bfseries\color{DeepGreen}Diagram Explanation}, coltitle=DeepGreen,
+  colbacktitle=PastelRose, toptitle=2pt, bottomtitle=0pt, #1}
+\newtcolorbox{imagebox}[1][]{enhanced, sharp corners, colback=white, colframe=SoftGrey,
+  boxrule=0.6pt, center upper, #1}
+\newtcolorbox{commandbox}[1][]{enhanced, breakable, sharp corners, colback=AccentBlue,
+  colframe=AccentBlue, boxrule=0pt, borderline west={3pt}{0pt}{PrimaryEmerald},
+  coltext=white, left=8pt, top=5pt, bottom=5pt, #1}
 
 % ---------- TikZ styles used by the diagrams ----------
 \tikzset{
@@ -174,50 +169,105 @@
   \caption{#1}\label{#2}
   \begin{taskrefbox}\small #3\end{taskrefbox}}
 
+
 \begin{document}
 
-% =====================================================================
-% TITLE PAGE
-% =====================================================================
-\begin{center}
-    \vspace*{0.5cm}
-    {\Huge\color{dark_blue}\textbf{AIR UNIVERSITY, ISLAMABAD}}\\[0.3cm]
-    {\Large\color{dark_gray}Department of Cyber Security}\\[0.1cm]
-    {\large\color{gray}\textit{Cyber Threat Intelligence}}\\[0.4cm]
-    \textcolor{au_gold}{\rule{\textwidth}{1pt}}\\[0.2cm]
-    {\LARGE\color{dark_blue}\textbf{PHASE-1 PROJECT DOCUMENTATION}}\\[0.1cm]
-    \textcolor{au_gold}{\rule{\textwidth}{1pt}}\\[0.3cm]
-    {\normalsize\color{gray}Cyber Threat Intelligence \quad$\cdot$\quad BS Cyber Security \quad$\cdot$\quad Fall 2026}\\[0.8cm]
-\end{center}
+% ---------------- COVER ----------------
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[AccentBlue]
+    ([xshift=-4.55cm]current page.north east) --
+    ([xshift=-1.55cm]current page.north east) --
+    ([xshift=-1.55cm,yshift=-3.85cm]current page.north east) --
+    ([xshift=-3.05cm,yshift=-5.35cm]current page.north east) --
+    ([xshift=-4.55cm,yshift=-3.85cm]current page.north east) -- cycle;
+  \fill[PrimaryEmerald]
+    ([xshift=-1.18cm,yshift=-2.15cm]current page.north east) --
+    ([xshift=-0.42cm,yshift=-2.88cm]current page.north east) --
+    ([xshift=-0.42cm,yshift=-7.20cm]current page.north east) --
+    ([xshift=-1.22cm,yshift=-8.03cm]current page.north east) --
+    ([xshift=-1.22cm,yshift=-4.12cm]current page.north east) --
+    ([xshift=-2.78cm,yshift=-5.67cm]current page.north east) --
+    ([xshift=-3.48cm,yshift=-4.97cm]current page.north east) -- cycle;
+  \fill[DeepGreen]
+    ([xshift=-4.73cm,yshift=-3.63cm]current page.north east) --
+    ([xshift=-3.92cm,yshift=-4.42cm]current page.north east) --
+    ([xshift=-3.92cm,yshift=-5.95cm]current page.north east) --
+    ([xshift=-0.52cm,yshift=-9.35cm]current page.north east) --
+    ([xshift=-1.38cm,yshift=-10.23cm]current page.north east) --
+    ([xshift=-4.73cm,yshift=-6.88cm]current page.north east) -- cycle;
+  \fill[AccentBlue]
+    ([xshift=-3.60cm,yshift=-5.25cm]current page.north east) --
+    ([xshift=-2.80cm,yshift=-6.04cm]current page.north east) --
+    ([xshift=-2.80cm,yshift=-7.28cm]current page.north east) --
+    ([xshift=-0.62cm,yshift=-9.47cm]current page.north east) --
+    ([xshift=-0.62cm,yshift=-15.72cm]current page.north east) --
+    ([xshift=-1.37cm,yshift=-16.48cm]current page.north east) --
+    ([xshift=-3.60cm,yshift=-13.50cm]current page.north east) --
+    ([xshift=-3.60cm,yshift=-7.50cm]current page.north east) -- cycle;
+  \fill[PastelMint]
+    (current page.south west) rectangle ([yshift=0.72cm]current page.south east);
+  \fill[PrimaryEmerald]
+    (current page.south west) rectangle ([xshift=4.2cm,yshift=0.12cm]current page.south west);
+  \fill[AccentBlue]
+    ([xshift=4.2cm]current page.south west) rectangle ([yshift=0.12cm]current page.south east);
+\end{tikzpicture}
 
-\begin{tcolorbox}[enhanced, sharp corners, colback=dark_blue, colframe=dark_blue, width=\textwidth, boxrule=0pt, top=4mm, bottom=4mm, halign=center]
-    {\normalsize\color{au_gold}CYBER THREAT INTELLIGENCE PROJECT}\\[0.2cm]
-    {\LARGE\color{white}\textbf{KOOPA}}\\[0.2cm]
-    {\large\color{white}\textbf{AI-Powered Unified External Threat Intelligence Platform}}\\[0.3cm]
-    {\small\color{light_gray_bg}\textit{One CTI graph for brand abuse, fraud, detection and AI threats}}
-\end{tcolorbox}
-\vspace{1cm}
+\raggedright
+\vspace*{0.20cm}
+% Upload the university logo as au_logo.png in the same folder as this .tex file.
+\IfFileExists{au_logo.png}{\includegraphics[width=0.26\textwidth,height=3.50cm,keepaspectratio]{au_logo.png}}{\rule{0pt}{3.5cm}}\par
+\vspace{0.82cm}
 
-\begin{center}
-    \renewcommand{\arraystretch}{1.5}
-    \begin{tabularx}{\textwidth}{>{\columncolor{dark_blue}\color{white}\bfseries}l X}
-        \cellcolor{dark_blue}\color{white}\textbf{Topic} & Unified external threat intelligence: brand abuse, fraud and threat-report intelligence on one CTI graph \\
-        \cellcolor{dark_blue}\color{white}\textbf{Domain} & Cyber Threat Intelligence --- Digital Risk Protection and Fraud Intelligence \\
-        \cellcolor{dark_blue}\color{white}\textbf{Submitted By} & EMAN SAJID (242353) \newline MUHAMMAD HUZAIFA (241110) \newline HAMMAD FARID (242355) \\
-        \cellcolor{dark_blue}\color{white}\textbf{Instructor} & Ms. Maila \\
-        \cellcolor{dark_blue}\color{white}\textbf{Submission Date} & December 2026 \\
-        \cellcolor{dark_blue}\color{white}\textbf{Phase} & Phase 1 --- Project Documentation \\
-        \cellcolor{dark_blue}\color{white}\textbf{Main Tools} & Python, FastAPI, PostgreSQL 16 (row-level security), Redis Streams, STIX 2.1, MITRE ATT\&CK, Sigma / YARA, Docker Compose, Claude API \\
-    \end{tabularx}
-\end{center}
+{\setlength{\fboxsep}{9pt}%
+\colorbox{AccentBlue}{\color{white}\headingfont\small\bfseries\hspace{12pt}AIR UNIVERSITY \hspace{12pt}}\par}
+\vspace{3.6cm}
+{\headingfont\fontsize{20}{23}\selectfont\bfseries\color{PrimaryEmerald}CYBER THREAT INTELLIGENCE\par}
+\vspace{0.1cm}
+{\headingfont\fontsize{44}{46}\selectfont\bfseries\color{AccentBlue}KOOPA\par}
+\vspace{0.1cm}
+\begin{minipage}{0.70\textwidth}
+{\raggedright\hyphenpenalty=10000\headingfont\fontsize{15}{18}\selectfont\bfseries\color{DarkGrey}AI-Powered Unified External Threat Intelligence Platform\par}
+\end{minipage}\par
+\vspace{0.36cm}
+{\color{PrimaryEmerald}\rule{0.58\textwidth}{2.2pt}\par}
+\vspace{0.34cm}
+
+\begin{minipage}{0.66\textwidth}
+{\headingfont\fontsize{16}{19}\selectfont\bfseries\color{AccentBlue}
+BS Cyber Security\par}
+\vspace{0.05cm}
+{\headingfont\large\color{DarkGrey}Phase-1 Project Documentation \textbar\ CTI\par}
+\end{minipage}
+
+\vspace{0.52cm}
+{\setlength{\fboxrule}{0.8pt}\setlength{\fboxsep}{7pt}%
+\fcolorbox{PrimaryEmerald}{PastelMint}{\parbox{0.68\textwidth}{
+\begin{tabularx}{\linewidth}{>{\headingfont\bfseries\leavevmode\color{AccentBlue}}L{0.30\linewidth}Y}
+Submitted to: & Ms. Maila \\
+Submitted by: & Eman Sajid (242353) \newline Muhammad Huzaifa (241110) \newline Hammad Farid (242355) \\
+Course & Cyber Threat Intelligence \\
+Topic & Unified external threat intelligence: brand abuse, fraud and threat-report intelligence on one CTI graph \\
+\end{tabularx}
+}}}
 
 \vfill
-\begin{keyfindingbox}[title={Scope}]
-This project is designed for defensive security purposes only. KOOPA reads public sources and data supplied by the organisation itself; it never scans, attacks or takes down third-party systems without authorisation.
-\end{keyfindingbox}
+\begin{minipage}{0.66\textwidth}
+{\headingfont\bfseries\color{AccentBlue}Department of Cyber Security\par}
+{\color{DarkGrey}Air University, Islamabad\par}
+\vspace{0.13cm}
+{\headingfont\small\bfseries\color{PrimaryEmerald}DECEMBER 2026\par}
+\end{minipage}
+\vspace{0.35cm}
+\end{titlepage}
 
-% =====================================================================
-\section{Abstract}
+\pagenumbering{arabic}
+\setcounter{page}{2}
+\thispagestyle{fancy}
+
+\reportbreak
+\reportsection{}{Abstract}
 
 Many attacks start outside an organisation's perimeter: phishing sites and fake apps that copy the brand, scam calls from spoofed helplines, and stolen credentials or data sold on dark-web markets and Telegram. The intelligence to see them exists, but it is split across separate tools, so analysts correlate thousands of alerts by hand and cyber and fraud teams work in silos.
 
@@ -226,11 +276,18 @@ KOOPA is an open-source, AI-powered platform that unifies this intelligence. A m
 Phase 1 delivers the architecture, a working core with the Exposure and Fraud modules (231 tests passing) and a plan for the remaining modules.
 
 % =====================================================================
-\section{Table of Contents}
+
+\begin{keyfindingbox}[title={Scope}]
+This project is designed for defensive security purposes only. KOOPA reads public sources and data supplied by the organisation itself; it never scans, attacks or takes down third-party systems without authorisation.
+\end{keyfindingbox}
+
+\reportbreak
+\reportsection{}{Table of Contents}
 \makeatletter\@starttoc{toc}\makeatother
 
 % =====================================================================
-\section{Introduction}
+\reportbreak
+\reportsection{}{Introduction}
 
 \subsection{Background}
 Cyber threat intelligence (CTI) started as the sharing of indicators such as malicious IPs, domains and file hashes. It has since split into separate products for indicator sharing, brand protection, attack surface management, leaked-credential monitoring and fraud intelligence, each with its own console and alerts.
@@ -260,7 +317,8 @@ KOOPA is designed as a layered, integrated architecture:
 \end{enumerate}
 
 % =====================================================================
-\section{Literature Review}
+\reportbreak
+\reportsection{}{Literature Review}
 
 Attackers register lookalike domains at scale. Agten et al.\ showed that typosquatting abuse is persistent~\cite{ref1}, Kintis et al.\ found combosquatting (e.g.\ \textit{brand-login.com}) even more common~\cite{ref2}, and Quinkert et al.\ showed that defensive registrations cover few homograph variants~\cite{ref3}. Koide et al.\ used a language model to detect squatting domains that do not contain the brand name~\cite{ref4}.
 
@@ -274,11 +332,11 @@ For threat reports, TTPDrill~\cite{ref7} and Extractor~\cite{ref8} extract attac
 \setlength{\tabcolsep}{4pt}
 \begin{longtable}{|*{6}{>{\raggedright\arraybackslash}p{2.3cm}|}}
 \hline
-\rowcolor{light_blue_bg}\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
+\rowcolor{TableHeader}\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
 \hline
 \endfirsthead
 \hline
-\rowcolor{light_blue_bg}\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
+\rowcolor{TableHeader}\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
 \hline
 \endhead
 Agten et al. (2015)~\cite{ref1} & Longitudinal measurement of typosquatting & Domain crawling, DNS & Typosquats of popular sites & Shows abuse is persistent & Typosquatting only \\ \hline
@@ -303,14 +361,15 @@ A \textbf{Unified External Threat Intelligence Platform} in which brand abuse, f
 \end{keyfindingbox}
 
 % =====================================================================
-\section{Methodology}
+\reportbreak
+\reportsection{}{Methodology}
 
 \subsection{KOOPA Component Design and Integration}
 \begin{center}
     \renewcommand{\arraystretch}{1.2}
     \begin{tabularx}{\textwidth}{|l|X|}
         \hline
-        \rowcolor{light_blue_bg}\textbf{Component} & \textbf{Function} \\
+        \rowcolor{TableHeader}\textbf{Component} & \textbf{Function} \\
         \hline
         CTI core and tenancy & STIX-aligned data model of assets, entities, relationships, findings and cases. Every tenant table uses PostgreSQL row-level security, and the API runs as a non-owner database role, so one organisation can never read another's data. \\
         \hline
@@ -398,11 +457,12 @@ A \textbf{Unified External Threat Intelligence Platform} in which brand abuse, f
   \draw[flow, <->] (mdl.east) -- (llm.west);
 \end{tikzpicture}}
 \end{imagebox}
-\diagramcaption{KOOPA --- Unified External Threat Intelligence Platform Architecture.}{fig:architecture}{Collectors bring external data into the CTI core, which matches it to each tenant's assets, scores it and stores it in one graph backed by PostgreSQL with row-level security. The gold modules (Exposure, Fraud, AI Analyst, Detection and AI Threats) build on the core, and analysts reach everything through the REST API, CLI and dashboard. The Claude API is used only by the AI analyst.}
+\diagramcaption{KOOPA --- Unified External Threat Intelligence Platform Architecture.}{fig:architecture}{Collectors bring external data into the CTI core, which matches it to each tenant's assets, scores it and stores it in one graph backed by PostgreSQL with row-level security. The highlighted modules (Exposure, Fraud, AI Analyst, Detection and AI Threats) build on the core, and analysts reach everything through the REST API, CLI and dashboard. The Claude API is used only by the AI analyst.}
 \end{figure}
 
 % =====================================================================
-\section{Use Case Diagram + Description}
+\reportbreak
+\reportsection{}{Use Case Diagram + Description}
 
 \begin{figure}[H]
 \centering
@@ -476,18 +536,19 @@ A \textbf{Unified External Threat Intelligence Platform} in which brand abuse, f
 \end{resultbox}
 
 % =====================================================================
-\section{Test Cases}
+\reportbreak
+\reportsection{}{Test Cases}
 
 {\small
 \renewcommand{\arraystretch}{1.2}
 \setlength{\tabcolsep}{4pt}
 \begin{longtable}{|>{\raggedright\arraybackslash}p{1.2cm}|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{3.6cm}|>{\raggedright\arraybackslash}p{5.0cm}|>{\raggedright\arraybackslash}p{1.3cm}|}
 \hline
-\rowcolor{light_blue_bg}\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\
+\rowcolor{TableHeader}\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\
 \hline
 \endfirsthead
 \hline
-\rowcolor{light_blue_bg}\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\
+\rowcolor{TableHeader}\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\
 \hline
 \endhead
 TC-01 & Phishing URL becomes a finding & Event with URL \textit{https://demobank-login.com/verify} and live, credential-harvesting signals & Combosquat matched to \textit{demobank.com.pk}; critical finding created; URL, domain and asset linked in graph & Passed \\ \hline
@@ -506,7 +567,8 @@ TC-09 & Sigma rule generation & Critical finding with domain and URL IOCs & Vali
 \end{notebox}
 
 % =====================================================================
-\section{Market Value}
+\reportbreak
+\reportsection{}{Market Value}
 
 \subsection{Target Users}
 SOC and CTI teams, fraud teams at banks, fintechs and telecoms, detection engineers, CISOs and MSSPs that serve many clients from one multi-tenant deployment.
@@ -522,7 +584,7 @@ Commercial platforms are priced for large enterprises. KOOPA is open source (AGP
     \renewcommand{\arraystretch}{1.2}
     \begin{tabularx}{\textwidth}{|X|X|X|X|X|}
         \hline
-        \rowcolor{light_blue_bg}\textbf{Product} & \textbf{Type} & \textbf{AI Integration} & \textbf{Urdu Fraud Coverage} & \textbf{Unified Platform} \\
+        \rowcolor{TableHeader}\textbf{Product} & \textbf{Type} & \textbf{AI Integration} & \textbf{Urdu Fraud Coverage} & \textbf{Unified Platform} \\
         \hline
         Recorded Future & Commercial & Yes & No & Partial \\
         \hline
@@ -532,13 +594,14 @@ Commercial platforms are priced for large enterprises. KOOPA is open source (AGP
         \hline
         MISP & Open Source & No & No & No (sharing only) \\
         \hline
-        \rowcolor{light_gold_bg}\textbf{KOOPA} & Open Source & Full Claude AI & Yes & Yes \\
+        \rowcolor{PastelMint}\textbf{KOOPA} & Open Source & Full Claude AI & Yes & Yes \\
         \hline
     \end{tabularx}
 \end{center}
 
 % =====================================================================
-\section{Gantt Chart}
+\reportbreak
+\reportsection{}{Gantt Chart}
 
 \begin{figure}[H]
 \centering
@@ -564,13 +627,14 @@ Commercial platforms are priced for large enterprises. KOOPA is open source (AGP
   \task{10}{Documentation, report and demo}{9}{10}{au_blue}
 \end{tikzpicture}
 \end{imagebox}
-\diagramcaption{KOOPA --- Project Timeline Gantt Chart (ten weeks).}{fig:gantt}{Weeks 1--3 cover research and the CTI core that every module depends on. Weeks 3--8 build the modules (gold bars), several of them in parallel. Weeks 8--10 cover testing, evaluation, documentation and the final demonstration.}
+\diagramcaption{KOOPA --- Project Timeline Gantt Chart (ten weeks).}{fig:gantt}{Weeks 1--3 cover research and the CTI core that every module depends on. Weeks 3--8 build the modules (dark teal bars), several of them in parallel. Weeks 8--10 cover testing, evaluation, documentation and the final demonstration.}
 \end{figure}
 
 The CTI core is built first because every module depends on it; the modules are then developed in parallel, followed by testing and documentation.
 
 % =====================================================================
-\section{Results \& Conclusion}
+\reportbreak
+\reportsection{}{Results \& Conclusion}
 
 \subsection{Expected Outcomes}
 \begin{resultbox}{Expected Outcomes}
@@ -590,7 +654,8 @@ Phase 1 defined the problem of fragmented external threat intelligence, reviewed
 The core, Exposure and Fraud modules already work with 231 tests passing. AI Analyst and Detection are in progress, and AI Threats and the dashboard are planned.
 
 % =====================================================================
-\section{References}
+\reportbreak
+\reportsection{}{References}
 \begingroup
 \renewcommand{\section}[2]{}
 \begin{thebibliography}{14}
@@ -612,14 +677,15 @@ The core, Exposure and Fraud modules already work with 231 tests passing. AI Ana
 \endgroup
 
 % =====================================================================
-\section{Appendix}
+\reportbreak
+\reportsection{}{Appendix}
 
 \subsection{Appendix A: API Endpoint Summary Table}
 \begin{center}
     \renewcommand{\arraystretch}{1.2}
     \begin{tabularx}{\textwidth}{|l|l|X|l|l|}
         \hline
-        \rowcolor{light_blue_bg}\textbf{Area} & \textbf{Method} & \textbf{Endpoint} & \textbf{Min. Role} & \textbf{Status} \\
+        \rowcolor{TableHeader}\textbf{Area} & \textbf{Method} & \textbf{Endpoint} & \textbf{Min. Role} & \textbf{Status} \\
         \hline
         Health & GET & /health, /ready & None & Implemented \\ \hline
         Assets & GET/POST/DEL & /v1/assets & Viewer / Admin & Implemented \\ \hline
@@ -639,7 +705,7 @@ The core, Exposure and Fraud modules already work with 231 tests passing. AI Ana
     \renewcommand{\arraystretch}{1.2}
     \begin{tabularx}{\textwidth}{|l|X|X|}
         \hline
-        \rowcolor{light_blue_bg}\textbf{Command} & \textbf{Description} & \textbf{Expected Output} \\
+        \rowcolor{TableHeader}\textbf{Command} & \textbf{Description} & \textbf{Expected Output} \\
         \hline
         koopa migrate & Applies all database migrations & Schema up to date, row-level security enabled \\ \hline
         koopa create-tenant & Creates a tenant (organisation) & Tenant ID and slug \\ \hline
