@@ -105,7 +105,17 @@
   \par\nobreak\vspace{4pt}%
 }
 \newcommand{\reportbreak}{\newpage\thispagestyle{fancy}}
-\setcounter{tocdepth}{1}
+\setcounter{tocdepth}{2}
+\renewcommand{\cftsecfont}{\headingfont\bfseries\color{AccentBlue}}
+\renewcommand{\cftsecpagefont}{\headingfont\bfseries\color{AccentBlue}}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsubsecfont}{\color{DarkGrey}}
+\renewcommand{\cftsubsecpagefont}{\color{PrimaryEmerald}}
+\renewcommand{\cftdotsep}{1.5}
+\setlength{\cftbeforesecskip}{5pt}
+\setlength{\cftbeforesubsecskip}{1pt}
+\setlength{\cftsubsecindent}{2.2em}
+\setlength{\cftsubsecnumwidth}{2.4em}
 
 \pagestyle{fancy}
 \fancyhf{}
