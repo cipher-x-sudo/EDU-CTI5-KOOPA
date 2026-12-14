@@ -1,10 +1,16 @@
 """KOOPA API gateway."""
 
+from pathlib import Path
+
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 from koopa import __version__
 from koopa.api.routes import assets, cases, events, findings, graph, health
 from koopa.modules import routers as module_routers
+
+DASHBOARD_DIR = Path(__file__).parent / "dashboard" / "static"
 
 
 def create_app() -> FastAPI:
@@ -24,6 +30,14 @@ def create_app() -> FastAPI:
         app.include_router(r)
     for r in module_routers():
         app.include_router(r)
+
+    # Web dashboard: a static single-page app that talks to the API above.
+    app.mount("/app", StaticFiles(directory=DASHBOARD_DIR, html=True), name="dashboard")
+
+    @app.get("/", include_in_schema=False)
+    async def root() -> RedirectResponse:
+        return RedirectResponse("/app/")
+
     return app
 
 

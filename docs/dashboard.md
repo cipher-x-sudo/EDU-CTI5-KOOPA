@@ -1,0 +1,23 @@
+# Web dashboard
+
+KOOPA ships a browser dashboard at `/app` (the API root `/` redirects there). It is a
+static single-page app in `backend/koopa/dashboard/static/` (plain HTML, CSS and an ES
+module, no build step and no third-party code) served by the API container itself.
+
+## Sign in
+Create a key with `koopa create-api-key --tenant <slug>` and paste it on the sign-in
+screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`;
+"Sign out" removes it. What a user can do follows the key's role (viewer, analyst, admin).
+
+## Pages
+| Page | What it shows / does |
+|---|---|
+| Overview | Open and critical findings, cases, scam numbers, ATT&CK coverage, severity and module charts, notable changes, top risks, top detection gaps |
+| Findings | Filter by severity, status, module and text; detail drawer with match explanation, risk factors and entities; change status, attach to a case, generate detection rules, export STIX 2.1 |
+| Cases | List and create cases, see their findings, change status/severity/assignee, rules and STIX per case |
+| Campaign Graph | Campaign clusters and an interactive entity graph (drag nodes, click to expand), entity search |
+| Exposure | Lookalike-domain generator (CSV export), suspicious-URL analysis, start a lookalike scan |
+| Fraud | Check an SMS/WhatsApp message (scam type, cues highlighted, extracted numbers/accounts), save it as a complaint, top scam numbers, recent complaints |
+| AI Analyst | Ask questions (needs an LLM key), threat report → IOCs/TTPs/STIX bundle, period briefing |
+| Detection | ATT&CK coverage and ranked gaps, Navigator layer download, stored rules (view, download, set status), generate Sigma/YARA/KQL/SPL from IOC lists, declare existing detections |
+| Assets | Add and delete the domains, brands, numbers and apps KOOPA protects |

@@ -1,0 +1,837 @@
+// KOOPA dashboard: a dependency-free single-page app on top of the KOOPA REST API.
+// The API key is kept in this browser's localStorage and sent as X-API-Key.
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const KEY_STORE = "koopa.apiKey";
+const SEVERITIES = ["critical", "high", "medium", "low", "info"];
+const SEV_COLOR = { critical: "#c0392b", high: "#e67e22", medium: "#d4ac0d", low: "#2e86c1", info: "#7f8c8d" };
+const FINDING_STATUSES = ["new", "triaged", "in_progress", "resolved", "false_positive"];
+const CASE_STATUSES = ["open", "in_progress", "closed"];
+const ASSET_TYPES = ["domain", "brand", "keyword", "phone_number", "mobile_app", "social_account", "email_domain", "ip_range", "person", "vendor"];
+const RULE_STATUSES = ["experimental", "test", "stable", "deprecated", "disabled"];
+
+// ------------------------------------------------------------------ helpers
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+function fmtDate(v) {
+  if (!v) return "—";
+  const d = new Date(v);
+  return isNaN(d) ? esc(v) : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+function ago(v) {
+  if (!v) return "—";
+  const s = (Date.now() - new Date(v).getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
+const label = (s) => esc(String(s ?? "").replace(/[_-]/g, " "));
+const sevPill = (s) => `<span class="pill sev-${esc(s)}">${esc(s)}</span>`;
+const stPill = (s) => `<span class="pill st st-${esc(s)}">${label(s)}</span>`;
+function riskBar(score) {
+  const n = Math.max(0, Math.min(100, Number(score) || 0));
+  const color = n >= 80 ? SEV_COLOR.critical : n >= 60 ? SEV_COLOR.high : n >= 40 ? SEV_COLOR.medium : SEV_COLOR.low;
+  return `<span class="riskbar"><i style="width:${n}%;background:${color}"></i></span><b>${n}</b>`;
+}
+function options(list, selected, blank) {
+  return (blank !== undefined ? `<option value="">${esc(blank)}</option>` : "") +
+    list.map((v) => `<option value="${esc(v)}" ${v === selected ? "selected" : ""}>${label(v)}</option>`).join("");
+}
+function toast(msg, err = false) {
+  const t = document.createElement("div");
+  t.className = "toast" + (err ? " err" : "");
+  t.textContent = msg;
+  document.body.append(t);
+  setTimeout(() => t.remove(), err ? 6000 : 3000);
+}
+function download(name, data, type = "application/json") {
+  const blob = new Blob([typeof data === "string" ? data : JSON.stringify(data, null, 2)], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function busy(btn, on) {
+  if (!btn) return;
+  if (on) { btn.dataset.text = btn.innerHTML; btn.innerHTML = `<span class="spinner"></span>`; btn.disabled = true; }
+  else { btn.innerHTML = btn.dataset.text || btn.innerHTML; btn.disabled = false; }
+}
+const lines = (text) => text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+
+// ------------------------------------------------------------------ API
+
+class ApiError extends Error {
+  constructor(status, detail) { super(detail); this.status = status; }
+}
+async function api(path, { method = "GET", body, raw = false } = {}) {
+  const headers = { "X-API-Key": localStorage.getItem(KEY_STORE) || "" };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (res.status === 401) { logout(); throw new ApiError(401, "Invalid or missing API key"); }
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const j = await res.json();
+      detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail ?? j);
+    } catch { /* not JSON */ }
+    throw new ApiError(res.status, `${res.status}: ${detail}`);
+  }
+  if (raw) return res.text();
+  return res.status === 204 ? null : res.json();
+}
+async function safe(fn, fallback = null) {
+  try { return await fn(); } catch (e) { if (e.status !== 401) console.warn(e); return fallback; }
+}
+
+// ------------------------------------------------------------------ icons
+
+const ICON = {
+  overview: '<path d="M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z"/>',
+  findings: '<path d="M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/>',
+  cases: '<path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>',
+  assets: '<path d="M12 1 3 5v6c0 5.6 3.8 10.7 9 12 5.2-1.3 9-6.4 9-12V5l-9-4z"/>',
+  graph: '<path d="M17 16a3 3 0 0 0-2.1.9l-5-2.9a3 3 0 0 0 0-1.9l5-2.9A3 3 0 1 0 14 7l-5 2.9a3 3 0 1 0 0 4.2l5 2.9A3 3 0 1 0 17 16z"/>',
+  exposure: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8 8 0 0 1 0-4h3.4a16 16 0 0 0 0 4H4.3zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6A15.7 15.7 0 0 0 8.1 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.6 14.6 0 0 1 0-4h4.6a14.6 14.6 0 0 1 0 4z"/>',
+  fraud: '<path d="M20 15.5c-1.2 0-2.4-.2-3.6-.6a1 1 0 0 0-1 .2l-2.2 2.2a15 15 0 0 1-6.6-6.6l2.2-2.2a1 1 0 0 0 .3-1A11.4 11.4 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/>',
+  analyst: '<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1z"/>',
+  detection: '<path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/>',
+};
+const icon = (n) => `<svg viewBox="0 0 24 24" fill="currentColor">${ICON[n]}</svg>`;
+
+const PAGES = [
+  { group: "Monitor" },
+  { id: "overview", title: "Overview", render: pageOverview },
+  { id: "findings", title: "Findings", render: pageFindings },
+  { id: "cases", title: "Cases", render: pageCases },
+  { id: "graph", title: "Campaign Graph", render: pageGraph },
+  { group: "Modules" },
+  { id: "exposure", title: "Exposure", render: pageExposure },
+  { id: "fraud", title: "Fraud", render: pageFraud },
+  { id: "analyst", title: "AI Analyst", render: pageAnalyst },
+  { id: "detection", title: "Detection", render: pageDetection },
+  { group: "Settings" },
+  { id: "assets", title: "Assets", render: pageAssets },
+];
+
+// ------------------------------------------------------------------ shell & routing
+
+function logout() {
+  localStorage.removeItem(KEY_STORE);
+  renderLogin();
+}
+
+function renderLogin(error = "") {
+  $("#root").innerHTML = `
+    <div class="login">
+      <form class="card" id="loginForm">
+        <div class="brand" style="padding:0 0 14px"><div class="logo">K</div><div><b style="color:var(--navy)">KOOPA</b><span>Unified External Threat Intelligence</span></div></div>
+        <h1>Sign in</h1>
+        <p class="muted">Enter an API key created with <code>koopa create-api-key</code>.</p>
+        <label for="key">API key</label>
+        <input id="key" type="password" autocomplete="off" placeholder="kpa_…" required>
+        ${error ? `<div class="banner">${esc(error)}</div>` : ""}
+        <button type="submit" style="width:100%;justify-content:center">Sign in</button>
+      </form>
+    </div>`;
+  $("#loginForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const key = $("#key").value.trim();
+    localStorage.setItem(KEY_STORE, key);
+    try {
+      await api("/v1/assets?limit=1");
+      start();
+    } catch (err) {
+      localStorage.removeItem(KEY_STORE);
+      renderLogin(err.status === 401 ? "That API key is not valid." : err.message);
+    }
+  };
+}
+
+function start() {
+  $("#root").innerHTML = `
+    <div class="shell">
+      <aside class="side">
+        <div class="brand"><div class="logo">K</div><div><b>KOOPA</b><span>Threat Intelligence</span></div></div>
+        <nav class="nav">${PAGES.map((p) => p.group ? `<div class="group">${p.group}</div>` :
+          `<a href="#/${p.id}" data-page="${p.id}">${icon(p.id)}<span>${p.title}</span></a>`).join("")}</nav>
+        <div class="side-foot"><div class="muted small" id="health" style="margin-bottom:8px">Checking API…</div>
+          <button class="dark small" id="logout">Sign out</button></div>
+      </aside>
+      <main class="main" id="page"></main>
+    </div>`;
+  $("#logout").onclick = logout;
+  safe(() => api("/ready")).then((r) => { $("#health").innerHTML = r ? "● API online" : "● API not ready"; $("#health").style.color = r ? "#5fd3a3" : "#f1948a"; });
+  window.onhashchange = route;
+  route();
+}
+
+async function route() {
+  const id = (location.hash.replace(/^#\//, "").split("?")[0]) || "overview";
+  const page = PAGES.find((p) => p.id === id) || PAGES[1];
+  $$(".nav a").forEach((a) => a.classList.toggle("active", a.dataset.page === page.id));
+  const el = $("#page");
+  el.innerHTML = `<div class="loading">Loading…</div>`;
+  closeDrawer();
+  try {
+    await page.render(el);
+  } catch (e) {
+    if (e.status !== 401) el.innerHTML = `<div class="banner">Could not load this page: ${esc(e.message)}</div>`;
+  }
+}
+
+function header(title, sub = "", actions = "") {
+  return `<div class="topbar"><div><h1>${esc(title)}</h1><div class="muted">${sub}</div></div><div class="row">${actions}</div></div>`;
+}
+
+function openDrawer(title, bodyHtml, sub = "") {
+  closeDrawer();
+  const ov = document.createElement("div");
+  ov.className = "overlay";
+  ov.onclick = closeDrawer;
+  const d = document.createElement("aside");
+  d.className = "drawer";
+  d.innerHTML = `<header><div><h2 style="margin:0">${title}</h2><div class="muted small">${sub}</div></div><button class="x" aria-label="Close">×</button></header><div class="body">${bodyHtml}</div>`;
+  $(".x", d).onclick = closeDrawer;
+  document.body.append(ov, d);
+  return $(".body", d);
+}
+function closeDrawer() { $$(".overlay, .drawer").forEach((x) => x.remove()); }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
+
+// ------------------------------------------------------------------ charts
+
+function bars(data, colors = {}) {
+  const max = Math.max(1, ...Object.values(data));
+  return `<div class="bars">${Object.entries(data).map(([k, v]) => `
+    <div class="bar"><span>${label(k)}</span><div class="track"><div class="fill" style="width:${(100 * v) / max}%;background:${colors[k] || "var(--teal)"}"></div></div><span class="n">${v}</span></div>`).join("")}</div>`;
+}
+function donut(data, colors) {
+  const total = Object.values(data).reduce((a, b) => a + b, 0);
+  let acc = 0;
+  const r = 42, c = 2 * Math.PI * r;
+  const arcs = Object.entries(data).filter(([, v]) => v > 0).map(([k, v]) => {
+    const len = (v / total) * c;
+    const s = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${colors[k]}" stroke-width="16" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 60 60)"/>`;
+    acc += len;
+    return s;
+  }).join("");
+  return `<div class="donut"><svg width="120" height="120" viewBox="0 0 120 120"><circle r="${r}" cx="60" cy="60" fill="none" stroke="#eef2f4" stroke-width="16"/>${arcs}
+    <text x="60" y="58" text-anchor="middle" font-size="22" font-weight="700" fill="#0c0f2c">${total}</text><text x="60" y="76" text-anchor="middle" font-size="10" fill="#5c6878">findings</text></svg>
+    <div class="legend">${Object.entries(data).map(([k, v]) => `<div><i style="background:${colors[k]}"></i>${label(k)} <b>${v}</b></div>`).join("")}</div></div>`;
+}
+
+// ------------------------------------------------------------------ Overview
+
+async function pageOverview(el) {
+  const [brief, numbers, coverage, cases] = await Promise.all([
+    safe(() => api("/v1/analyst/briefing", { method: "POST", body: { days: 30, narrative: false } })),
+    safe(() => api("/v1/fraud/numbers?limit=5"), { items: [], total: 0 }),
+    safe(() => api("/v1/detection/coverage")),
+    safe(() => api("/v1/cases?limit=5"), { items: [], total: 0 }),
+  ]);
+  const d = brief?.digest;
+  const t = d?.totals || {};
+  const sev = d?.by_severity || {};
+  const covPct = coverage?.summary?.observed_coverage_pct;
+  el.innerHTML = header("Overview", "Last 30 days across all modules") + `
+    <div class="grid g5" style="margin-bottom:16px">
+      <div class="card kpi accent"><span class="label">Open findings</span><span class="value">${t.open_findings ?? "—"}</span><span class="sub">${t.new_findings ?? 0} new this period</span></div>
+      <div class="card kpi danger"><span class="label">Critical</span><span class="value">${sev.critical ?? 0}</span><span class="sub">${sev.high ?? 0} high</span></div>
+      <div class="card kpi accent"><span class="label">Cases opened</span><span class="value">${t.cases_opened ?? 0}</span><span class="sub">${cases.total} total</span></div>
+      <div class="card kpi accent"><span class="label">Scam numbers</span><span class="value">${numbers.total}</span><span class="sub">reported by customers</span></div>
+      <div class="card kpi accent"><span class="label">ATT&amp;CK coverage</span><span class="value">${covPct == null ? "—" : covPct + "%"}</span><span class="sub">${coverage?.summary?.gaps ?? 0} gaps observed</span></div>
+    </div>
+    <div class="grid g3" style="margin-bottom:16px">
+      <div class="card"><h2>By severity</h2>${donut(Object.fromEntries(SEVERITIES.map((s) => [s, sev[s] || 0])), SEV_COLOR)}</div>
+      <div class="card"><h2>By module</h2>${Object.keys(d?.by_module || {}).length ? bars(d.by_module) : `<div class="empty">No findings yet</div>`}</div>
+      <div class="card"><h2>Notable changes</h2>${(d?.notable_changes || []).slice(0, 6).map((n) => `
+        <div style="margin-bottom:8px"><span class="tag">${label(n.kind)}</span> <a href="#/findings" data-finding="${esc(n.finding_id)}">${esc(n.title)}</a><div class="muted small">${esc(n.detail)}</div></div>`).join("") || `<div class="empty">Nothing notable</div>`}</div>
+    </div>
+    <div class="grid g2">
+      <div class="card"><h2>Top risks</h2>${findingsTable(d?.top_risks || [], true)}</div>
+      <div class="card"><h2>Top scam numbers</h2>${numbersTable(numbers.items)}
+        <h3>Biggest detection gaps</h3>${gapsTable((coverage?.gaps || []).slice(0, 5))}</div>
+    </div>`;
+  bindFindingLinks(el);
+}
+
+// ------------------------------------------------------------------ Findings
+
+function findingsTable(items, compact = false) {
+  if (!items.length) return `<div class="empty">No findings</div>`;
+  return `<div class="tbl-wrap"><table><thead><tr><th>Severity</th><th>Finding</th><th>Risk</th>${compact ? "" : "<th>Module</th><th>Status</th>"}<th>Last seen</th></tr></thead><tbody>
+    ${items.map((f) => `<tr class="click" data-finding="${esc(f.id)}"><td>${sevPill(f.severity)}</td>
+      <td><div class="trunc">${esc(f.title)}</div><div class="muted small">${label(f.category)}${f.occurrences > 1 ? ` · seen ${f.occurrences}×` : ""}</div></td>
+      <td style="white-space:nowrap">${riskBar(f.risk_score)}</td>${compact ? "" : `<td>${label(f.module)}</td><td>${stPill(f.status)}</td>`}
+      <td class="muted small">${ago(f.last_seen)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function bindFindingLinks(el) {
+  $$("[data-finding]", el).forEach((r) => r.addEventListener("click", (e) => { e.preventDefault(); showFinding(r.dataset.finding); }));
+}
+
+async function pageFindings(el) {
+  const state = { severity: "", status: "", module: "", q: "", offset: 0, limit: 25 };
+  el.innerHTML = header("Findings", "Every observation matched to your assets, scored and deduplicated") + `
+    <div class="card">
+      <form class="row filters" id="ff">
+        <div class="grow"><label>Search</label><input class="grow" name="q" placeholder="domain, URL, number…" style="width:100%"></div>
+        <div><label>Severity</label><select name="severity">${options(SEVERITIES, "", "All")}</select></div>
+        <div><label>Status</label><select name="status">${options(FINDING_STATUSES, "", "All")}</select></div>
+        <div><label>Module</label><select name="module">${options(["brand", "fraud", "identity", "attack_surface", "dark_web", "ai_threats"], "", "All")}</select></div>
+        <button type="submit">Filter</button>
+      </form>
+      <div id="flist"><div class="loading">Loading…</div></div>
+    </div>`;
+  const load = async () => {
+    const qs = new URLSearchParams({ limit: state.limit, offset: state.offset });
+    for (const k of ["severity", "status", "module", "q"]) if (state[k]) qs.set(k, state[k]);
+    const page = await api(`/v1/findings?${qs}`);
+    $("#flist").innerHTML = findingsTable(page.items) + pager(page, state);
+    bindFindingLinks($("#flist"));
+    bindPager($("#flist"), state, load);
+  };
+  $("#ff").onsubmit = (e) => {
+    e.preventDefault();
+    Object.assign(state, Object.fromEntries(new FormData(e.target)), { offset: 0 });
+    load();
+  };
+  await load();
+}
+
+function pager(page, state) {
+  const end = Math.min(page.total, state.offset + page.items.length);
+  return `<div class="row" style="justify-content:space-between;margin-top:12px"><span class="muted small">${page.total ? state.offset + 1 : 0}–${end} of ${page.total}</span>
+    <div class="row"><button class="ghost small" data-pg="-1" ${state.offset === 0 ? "disabled" : ""}>‹ Prev</button><button class="ghost small" data-pg="1" ${end >= page.total ? "disabled" : ""}>Next ›</button></div></div>`;
+}
+function bindPager(el, state, load) {
+  $$("[data-pg]", el).forEach((b) => b.onclick = () => { state.offset = Math.max(0, state.offset + Number(b.dataset.pg) * state.limit); load(); });
+}
+
+async function showFinding(id) {
+  const body = openDrawer("Finding", `<div class="loading">Loading…</div>`);
+  const [f, cases] = await Promise.all([api(`/v1/findings/${id}`), safe(() => api("/v1/cases?limit=100"), { items: [] })]);
+  const m = f.match || {};
+  const rf = f.risk_factors || {};
+  body.innerHTML = `
+    <div class="row" style="margin-bottom:10px">${sevPill(f.severity)} ${stPill(f.status)} <span class="muted small">${label(f.module)} · ${label(f.category)}</span></div>
+    <h2>${esc(f.title)}</h2>
+    <div class="grid g3" style="margin:12px 0">
+      <div class="card kpi"><span class="label">Risk score</span><span class="value">${f.risk_score}</span></div>
+      <div class="card kpi"><span class="label">Confidence</span><span class="value">${Math.round((f.confidence || 0) * 100)}%</span></div>
+      <div class="card kpi"><span class="label">Seen</span><span class="value">${f.occurrences}×</span></div>
+    </div>
+    <h3>Why it matched</h3>
+    <dl class="kv"><dt>Match type</dt><dd>${label(m.kind) || "—"} ${m.score != null ? `<span class="muted">(${Math.round(m.score * 100)}%)</span>` : ""}</dd>
+      <dt>Your asset</dt><dd>${esc(m.asset_value || "—")} <span class="muted">${label(m.asset_type)}</span></dd>
+      <dt>Observed</dt><dd class="mono">${esc(m.observable || "—")}</dd>
+      <dt>First seen</dt><dd>${fmtDate(f.first_seen)}</dd><dt>Last seen</dt><dd>${fmtDate(f.last_seen)}</dd></dl>
+    <h3>Risk factors</h3>
+    <dl class="kv">${["likelihood", "impact", "criticality", "match_score", "category_base", "event_confidence"].filter((k) => rf[k] != null).map((k) => `<dt>${label(k)}</dt><dd>${esc(rf[k])}</dd>`).join("")}
+      ${rf.signals && Object.keys(rf.signals).length ? `<dt>Signals</dt><dd>${Object.entries(rf.signals).map(([k, v]) => `<span class="tag">${label(k)} +${v}</span>`).join("")}</dd>` : ""}</dl>
+    <h3>Linked entities</h3>
+    ${(f.entities || []).length ? `<table><tbody>${f.entities.map((e) => `<tr><td><span class="tag">${esc(e.type)}</span></td><td class="mono">${esc(e.value)}</td><td class="muted small">${e.sightings} sightings</td></tr>`).join("")}</tbody></table>` : `<div class="muted">None</div>`}
+    <h3>Actions</h3>
+    <div class="row">
+      <div><label>Status</label><select id="fst">${options(FINDING_STATUSES, f.status)}</select></div>
+      <div><label>Case</label><select id="fcase"><option value="">No case</option>${cases.items.map((c) => `<option value="${esc(c.id)}" ${c.id === f.case_id ? "selected" : ""}>${esc(c.title)}</option>`).join("")}</select></div>
+      <button id="fsave">Save</button>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" id="frules">Generate detection rules</button>
+      <button class="ghost" id="fstix">Export STIX 2.1</button>
+    </div>
+    <div id="fout" style="margin-top:14px"></div>`;
+  $("#fsave", body).onclick = async (e) => {
+    busy(e.target, true);
+    try {
+      const caseId = $("#fcase", body).value;
+      await api(`/v1/findings/${id}`, { method: "PATCH", body: { status: $("#fst", body).value, ...(caseId ? { case_id: caseId } : {}) } });
+      toast("Finding updated");
+      if (location.hash.startsWith("#/findings") || location.hash.startsWith("#/cases")) route();
+      else showFinding(id);
+    } catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
+  };
+  $("#frules", body).onclick = async (e) => {
+    busy(e.target, true);
+    try {
+      const r = await api("/v1/detection/rules/generate", { method: "POST", body: { finding_ids: [id] } });
+      $("#fout", body).innerHTML = `<div class="banner ok">${r.rules.length} rules generated and stored (${[...new Set(r.rules.map((x) => x.format))].join(", ")}).</div>` + rulesList(r.rules);
+      bindRuleView($("#fout", body), r.rules);
+    } catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
+  };
+  $("#fstix", body).onclick = async (e) => {
+    busy(e.target, true);
+    try { download(`koopa-finding-${id}.stix.json`, await api(`/v1/analyst/stix?finding_id=${id}`)); }
+    catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
+  };
+}
+
+// ------------------------------------------------------------------ Cases
+
+async function pageCases(el) {
+  el.innerHTML = header("Cases", "Group related findings into an investigation", `<button id="newCase">+ New case</button>`) + `<div class="card" id="clist"><div class="loading">Loading…</div></div>`;
+  const load = async () => {
+    const page = await api("/v1/cases?limit=100");
+    $("#clist").innerHTML = page.items.length ? `<div class="tbl-wrap"><table><thead><tr><th>Severity</th><th>Title</th><th>Status</th><th>Assignee</th><th>Updated</th></tr></thead><tbody>
+      ${page.items.map((c) => `<tr class="click" data-case="${esc(c.id)}"><td>${sevPill(c.severity)}</td><td><b>${esc(c.title)}</b><div class="muted small trunc">${esc(c.description)}</div></td><td>${stPill(c.status)}</td><td>${esc(c.assignee || "—")}</td><td class="muted small">${ago(c.updated_at)}</td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty">No cases yet. Create one and attach findings from the Findings page.</div>`;
+    $$("[data-case]", el).forEach((r) => r.onclick = () => showCase(page.items.find((c) => c.id === r.dataset.case), load));
+  };
+  $("#newCase").onclick = () => {
+    const body = openDrawer("New case", `
+      <form id="cf"><label>Title</label><input name="title" required style="width:100%;margin-bottom:10px">
+        <label>Description</label><textarea name="description"></textarea>
+        <div class="row" style="margin:10px 0"><div><label>Severity</label><select name="severity">${options(SEVERITIES, "high")}</select></div>
+          <div class="grow"><label>Assignee</label><input name="assignee" style="width:100%"></div></div>
+        <button type="submit">Create case</button></form>`);
+    $("#cf", body).onsubmit = async (e) => {
+      e.preventDefault();
+      const v = Object.fromEntries(new FormData(e.target));
+      try {
+        await api("/v1/cases", { method: "POST", body: { ...v, assignee: v.assignee || null } });
+        toast("Case created"); closeDrawer(); load();
+      } catch (err) { toast(err.message, true); }
+    };
+  };
+  await load();
+}
+
+async function showCase(c, reload) {
+  const body = openDrawer(esc(c.title), `<div class="loading">Loading…</div>`, `Created ${fmtDate(c.created_at)}`);
+  const findings = await api(`/v1/cases/${c.id}/findings`);
+  const items = Array.isArray(findings) ? findings : findings.items || [];
+  body.innerHTML = `
+    <p>${esc(c.description) || '<span class="muted">No description</span>'}</p>
+    <div class="row" style="margin-bottom:14px">
+      <div><label>Status</label><select id="cst">${options(CASE_STATUSES, c.status)}</select></div>
+      <div><label>Severity</label><select id="csev">${options(SEVERITIES, c.severity)}</select></div>
+      <div class="grow"><label>Assignee</label><input id="cas" value="${esc(c.assignee || "")}" style="width:100%"></div>
+      <button id="csave">Save</button>
+    </div>
+    <h3>Findings in this case (${items.length})</h3>${findingsTable(items, true)}
+    <div class="row" style="margin-top:14px"><button class="ghost" id="crules" ${items.length ? "" : "disabled"}>Generate rules for case</button><button class="ghost" id="cstix">Export STIX 2.1</button></div>
+    <div id="cout" style="margin-top:12px"></div>`;
+  bindFindingLinks(body);
+  $("#csave", body).onclick = async () => {
+    try {
+      await api(`/v1/cases/${c.id}`, { method: "PATCH", body: { status: $("#cst", body).value, severity: $("#csev", body).value, assignee: $("#cas", body).value || null } });
+      toast("Case updated"); closeDrawer(); reload();
+    } catch (err) { toast(err.message, true); }
+  };
+  $("#crules", body).onclick = async (e) => {
+    busy(e.target, true);
+    try {
+      const r = await api("/v1/detection/rules/generate", { method: "POST", body: { case_ids: [c.id] } });
+      $("#cout", body).innerHTML = `<div class="banner ok">${r.rules.length} rules generated.</div>` + rulesList(r.rules);
+      bindRuleView($("#cout", body), r.rules);
+    } catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
+  };
+  $("#cstix", body).onclick = async () => {
+    try { download(`koopa-case-${c.id}.stix.json`, await api(`/v1/analyst/stix?case_id=${c.id}`)); } catch (err) { toast(err.message, true); }
+  };
+}
+
+// ------------------------------------------------------------------ Assets
+
+async function pageAssets(el) {
+  el.innerHTML = header("Assets", "What KOOPA protects: your domains, brands, helplines and apps") + `
+    <div class="card" style="margin-bottom:16px"><h2>Add an asset</h2>
+      <form class="row" id="af">
+        <div><label>Type</label><select name="type">${options(ASSET_TYPES, "domain")}</select></div>
+        <div class="grow"><label>Value</label><input name="value" required placeholder="demobank.com.pk" style="width:100%"></div>
+        <div><label>Criticality (1–5)</label><input name="criticality" type="number" min="1" max="5" value="3" style="width:90px"></div>
+        <div class="grow"><label>Aliases (brand only, comma separated)</label><input name="aliases" style="width:100%"></div>
+        <button type="submit">Add</button>
+      </form></div>
+    <div class="card" id="alist"><div class="loading">Loading…</div></div>`;
+  const load = async () => {
+    const page = await api("/v1/assets?limit=500");
+    $("#alist").innerHTML = page.items.length ? `<table><thead><tr><th>Type</th><th>Value</th><th>Criticality</th><th>Details</th><th>Added</th><th></th></tr></thead><tbody>
+      ${page.items.map((a) => `<tr><td><span class="tag">${label(a.type)}</span></td><td class="mono">${esc(a.value)}</td><td>${"★".repeat(a.criticality)}<span class="muted">${"★".repeat(5 - a.criticality)}</span></td>
+        <td class="muted small">${Object.entries(a.attributes || {}).map(([k, v]) => `${esc(k)}: ${esc(Array.isArray(v) ? v.join(", ") : v)}`).join("; ") || "—"}</td><td class="muted small">${fmtDate(a.created_at)}</td>
+        <td><button class="danger small" data-del="${esc(a.id)}">Delete</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">No assets yet. Add your main domain and brand name first.</div>`;
+    $$("[data-del]", el).forEach((b) => b.onclick = async () => {
+      if (!confirm("Delete this asset? KOOPA will stop matching against it.")) return;
+      try { await api(`/v1/assets/${b.dataset.del}`, { method: "DELETE" }); toast("Asset deleted"); load(); } catch (err) { toast(err.message, true); }
+    });
+  };
+  $("#af").onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(e.target));
+    const aliases = (v.aliases || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const attributes = aliases.length ? { aliases } : {};
+    try {
+      await api("/v1/assets", { method: "POST", body: { type: v.type, value: v.value.trim(), criticality: Number(v.criticality), attributes } });
+      toast("Asset added"); e.target.reset(); load();
+    } catch (err) { toast(err.message, true); }
+  };
+  await load();
+}
+
+// ------------------------------------------------------------------ Graph
+
+const NODE_COLOR = { "domain-name": "#169394", url: "#087298", "ipv4-addr": "#e67e22", "ipv6-addr": "#e67e22", "phone-number": "#c0392b", "email-addr": "#8e44ad", file: "#566573", "attack-pattern": "#0c0f2c", "x-koopa-wallet": "#b7950b" };
+
+async function pageGraph(el) {
+  el.innerHTML = header("Campaign Graph", "Entities that share infrastructure are grouped into campaigns") + `
+    <div class="grid g3">
+      <div class="card"><h2>Campaign clusters</h2><div id="clusters"><div class="loading">Loading…</div></div>
+        <h3>Search entity</h3><form class="row" id="gs"><input class="grow" name="q" placeholder="domain, IP, number…"><button>Find</button></form><div id="gsr"></div></div>
+      <div class="card span2"><div class="row" style="justify-content:space-between"><h2 id="gtitle">Select a cluster</h2><span class="muted small">Drag nodes · click a node to expand</span></div>
+        <svg class="graph-box" id="gsvg"></svg><div class="legend row" style="margin-top:8px">${Object.entries(NODE_COLOR).map(([k, c]) => `<div><i style="background:${c}"></i>${esc(k)}</div>`).join("")}</div></div>
+    </div>`;
+  const data = await api("/v1/graph/clusters?min_size=2&min_weight=0&limit=50");
+  $("#clusters").innerHTML = data.clusters.length ? data.clusters.map((c, i) => `
+    <div class="card" style="padding:10px 12px;margin-bottom:8px;cursor:pointer" data-cl="${i}"><b>Campaign #${i + 1}</b> <span class="muted small">${c.size} entities</span>
+      <div class="small">${Object.entries(c.types).map(([t, n]) => `<span class="tag">${esc(t)} ${n}</span>`).join("")}</div>
+      <div class="muted small trunc">${c.entities.slice(0, 3).map((e) => esc(e.value)).join(", ")}</div></div>`).join("") : `<div class="empty">No clusters yet. Clusters form when findings share domains, IPs or numbers.</div>`;
+  $$("[data-cl]", el).forEach((d) => d.onclick = () => {
+    const c = data.clusters[Number(d.dataset.cl)];
+    $("#gtitle").textContent = `Campaign #${Number(d.dataset.cl) + 1}`;
+    expand(c.entities[0].id, true);
+  });
+  $("#gs").onsubmit = async (e) => {
+    e.preventDefault();
+    const q = new FormData(e.target).get("q");
+    const r = await api(`/v1/entities?limit=10&q=${encodeURIComponent(q)}`);
+    $("#gsr").innerHTML = r.items.map((x) => `<div class="small" style="margin:4px 0"><a href="#" data-ent="${esc(x.id)}"><span class="tag">${esc(x.type)}</span>${esc(x.value)}</a></div>`).join("") || `<div class="muted small">No match</div>`;
+    $$("[data-ent]", el).forEach((a) => a.onclick = (ev) => { ev.preventDefault(); $("#gtitle").textContent = a.textContent; expand(a.dataset.ent, true); });
+  };
+  if (data.clusters.length) $("[data-cl]", el).click();
+
+  let graph = { nodes: new Map(), edges: [] };
+  async function expand(id, reset) {
+    const g = await api(`/v1/graph/expand/${id}?depth=2&max_nodes=60`);
+    if (reset) graph = { nodes: new Map(), edges: [] };
+    for (const n of g.nodes) if (!graph.nodes.has(n.id)) graph.nodes.set(n.id, { ...n, x: 300 + Math.random() * 200, y: 220 + Math.random() * 120, vx: 0, vy: 0 });
+    const seen = new Set(graph.edges.map((e) => e.source + e.target));
+    for (const e of g.edges) if (!seen.has(e.source + e.target)) graph.edges.push(e);
+    drawForce($("#gsvg"), graph, expand);
+  }
+}
+
+function drawForce(svg, graph, onClick) {
+  const W = svg.clientWidth || 700, H = svg.clientHeight || 520;
+  const nodes = [...graph.nodes.values()];
+  const edges = graph.edges.filter((e) => graph.nodes.has(e.source) && graph.nodes.has(e.target));
+  for (let it = 0; it < 300; it++) {
+    for (const a of nodes) {
+      for (const b of nodes) {
+        if (a === b) continue;
+        const dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy + 0.01;
+        const f = 2200 / d2;
+        a.vx += dx * f / Math.sqrt(d2); a.vy += dy * f / Math.sqrt(d2);
+      }
+      a.vx += (W / 2 - a.x) * 0.004; a.vy += (H / 2 - a.y) * 0.004;
+    }
+    for (const e of edges) {
+      const a = graph.nodes.get(e.source), b = graph.nodes.get(e.target);
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const f = (d - 110) * 0.02;
+      a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+    }
+    for (const n of nodes) {
+      n.x = Math.max(30, Math.min(W - 30, n.x + n.vx * 0.5)); n.y = Math.max(30, Math.min(H - 30, n.y + n.vy * 0.5));
+      n.vx *= 0.6; n.vy *= 0.6;
+    }
+  }
+  const render = () => {
+    svg.innerHTML = edges.map((e) => {
+      const a = graph.nodes.get(e.source), b = graph.nodes.get(e.target);
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#b9c6cc" stroke-width="${1 + (e.weight || 0.5) * 2}"><title>${esc(e.type)}</title></line>`;
+    }).join("") + nodes.map((n) => `<g data-n="${esc(n.id)}" style="cursor:pointer"><circle cx="${n.x}" cy="${n.y}" r="10" fill="${NODE_COLOR[n.type] || "#7f8c8d"}" stroke="#fff" stroke-width="2"><title>${esc(n.type)}: ${esc(n.value)}</title></circle>
+      <text x="${n.x + 13}" y="${n.y + 4}">${esc(n.value.length > 34 ? n.value.slice(0, 32) + "…" : n.value)}</text></g>`).join("");
+    $$("[data-n]", svg).forEach((g) => {
+      const n = graph.nodes.get(g.dataset.n);
+      let drag = null;
+      g.onmousedown = (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; e.preventDefault(); };
+      window.addEventListener("mousemove", (e) => {
+        if (!drag) return;
+        n.x += e.clientX - drag.x; n.y += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved = true;
+        render();
+      });
+      window.addEventListener("mouseup", () => { if (drag && !drag.moved) onClick(n.id, false); drag = null; }, { once: true });
+    });
+  };
+  render();
+}
+
+// ------------------------------------------------------------------ Exposure
+
+async function pageExposure(el) {
+  const assets = await safe(() => api("/v1/assets?type=domain&limit=100"), { items: [] });
+  const first = assets.items[0]?.value || "";
+  el.innerHTML = header("Exposure Intelligence", "Lookalike domains, Certificate Transparency and phishing-page analysis") + `
+    <div class="grid g2">
+      <div class="card"><h2>Lookalike domain generator</h2>
+        <p class="muted small">Typos, homoglyphs, TLD swaps and brand + keyword combinations an attacker could register.</p>
+        <form class="row" id="pf"><input class="grow" name="domain" value="${esc(first)}" placeholder="demobank.com.pk" required><input name="max" type="number" value="200" min="1" max="5000" style="width:90px"><button>Generate</button></form>
+        <div id="pout" style="margin-top:12px"></div></div>
+      <div class="card"><h2>Analyse a suspicious URL</h2>
+        <p class="muted small">Fetches the page and checks for login forms, brand use, redirects and similarity to your official site.</p>
+        <form class="row" id="uf"><input class="grow" name="url" placeholder="https://suspicious-site.top/login" required>
+          <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> create finding</label><button>Analyse</button></form>
+        <div id="uout" style="margin-top:12px"></div>
+        <h3>Scan registered lookalikes</h3>
+        <p class="muted small">Resolves the candidates for all your domain assets and creates findings for registered ones (runs in the worker).</p>
+        <button class="ghost" id="scan">Start scan</button></div>
+    </div>`;
+  $("#pf").onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(e.target));
+    const btn = $("button", e.target); busy(btn, true);
+    try {
+      const r = await api("/v1/exposure/permutations", { method: "POST", body: { domain: v.domain.trim(), max_candidates: Number(v.max) } });
+      $("#pout").innerHTML = `<div class="row" style="margin-bottom:8px">${Object.entries(r.by_type).map(([k, n]) => `<span class="tag">${label(k)} ${n}</span>`).join("")}<b style="margin-left:auto">${r.count} candidates</b>
+        <button class="ghost small" id="pcsv">CSV</button></div>
+        <div class="tbl-wrap" style="max-height:420px;overflow:auto"><table><thead><tr><th>Domain</th><th>Type</th></tr></thead><tbody>${r.candidates.map((c) => `<tr><td class="mono">${esc(c.unicode || c.domain)}${c.unicode ? `<div class="muted small">${esc(c.domain)}</div>` : ""}</td><td>${label(c.kind)}</td></tr>`).join("")}</tbody></table></div>`;
+      $("#pcsv").onclick = () => download(`lookalikes-${v.domain}.csv`, "domain,unicode,kind\n" + r.candidates.map((c) => `${c.domain},${c.unicode || ""},${c.kind}`).join("\n"), "text/csv");
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+  $("#uf").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const btn = $("button", e.target); busy(btn, true);
+    try {
+      const r = await api("/v1/exposure/analyze-url", { method: "POST", body: { url: fd.get("url").trim(), submit: fd.get("submit") === "on" } });
+      const a = r.analysis || {};
+      $("#uout").innerHTML = `<div class="banner ${r.is_phishing ? "" : "ok"}"><b>${r.is_phishing ? "Likely phishing" : "No phishing verdict"}</b> · confidence ${Math.round(r.confidence * 100)}%${a.error ? ` · <span class="small">${esc(a.error)}</span>` : ""}</div>
+        <dl class="kv">${["final_url", "status", "live", "title", "has_login_form", "has_password_field", "cross_domain_redirect", "external_form_action", "tls_verified", "brand_visual_match"].filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== "").map((k) => `<dt>${label(k)}</dt><dd>${esc(a[k])}</dd>`).join("")}
+        ${Object.keys(r.signals || {}).length ? `<dt>Signals</dt><dd>${Object.entries(r.signals).map(([k, v]) => `<span class="tag">${label(k)}${v === true ? "" : ": " + esc(v)}</span>`).join("")}</dd>` : ""}</dl>
+        ${r.submitted?.finding_id ? `<p><a href="#" data-finding="${esc(r.submitted.finding_id)}">Open the finding →</a></p>` : ""}`;
+      bindFindingLinks($("#uout"));
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+  $("#scan").onclick = async (e) => {
+    busy(e.target, true);
+    try { const r = await api("/v1/exposure/scan", { method: "POST", body: { mode: "async" } }); toast(`Scan queued: ${JSON.stringify(r).slice(0, 120)}`); }
+    catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
+  };
+}
+
+// ------------------------------------------------------------------ Fraud
+
+function numbersTable(items) {
+  if (!items.length) return `<div class="empty">No scam numbers reported</div>`;
+  return `<table><thead><tr><th>Number</th><th>Reports</th><th>Type</th><th>Channels</th><th>Last seen</th></tr></thead><tbody>${items.map((n) => `
+    <tr><td class="mono"><b>${esc(n.number)}</b></td><td>${n.reports}</td><td>${n.labels.map((l) => `<span class="tag">${label(l)}</span>`).join("")}</td><td class="small">${n.channels.map(label).join(", ")}</td><td class="muted small">${ago(n.last_seen)}</td></tr>`).join("")}</tbody></table>`;
+}
+
+async function pageFraud(el) {
+  el.innerHTML = header("Fraud Intelligence", "Scam numbers, fake helplines and scam messages in English, Urdu and Roman Urdu") + `
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h2>Check a message</h2>
+        <form id="mf"><textarea name="text" placeholder="Paste an SMS / WhatsApp message, e.g. Aap ka account band ho jaye ga, OTP share karein…" required></textarea>
+          <div class="row" style="margin-top:8px"><input class="grow" name="number" placeholder="Sender number (optional)">
+            <button type="submit" name="act" value="analyze">Analyse</button><button type="submit" class="ghost" name="act" value="report">Save as complaint</button></div></form>
+        <div id="mout" style="margin-top:12px"></div></div>
+      <div class="card"><h2>Top scam numbers</h2><div id="nums"><div class="loading">Loading…</div></div></div>
+    </div>
+    <div class="card"><h2>Recent complaints</h2><div id="reps"><div class="loading">Loading…</div></div></div>`;
+  const load = async () => {
+    const [nums, reps] = await Promise.all([api("/v1/fraud/numbers?limit=10"), api("/v1/fraud/reports?limit=20")]);
+    $("#nums").innerHTML = numbersTable(nums.items);
+    $("#reps").innerHTML = reps.items.length ? `<table><thead><tr><th>Channel</th><th>Message</th><th>Type</th><th>Score</th><th>Received</th></tr></thead><tbody>${reps.items.map((r) => `
+      <tr><td><span class="tag">${label(r.channel)}</span></td><td><div class="trunc" style="max-width:520px">${esc(r.raw_text)}</div><div class="muted small">${(r.numbers || []).join(", ")}</div></td><td>${r.scam_label ? `<span class="pill sev-high">${label(r.scam_label)}</span>` : '<span class="muted">—</span>'}</td><td>${r.scam_score != null ? Math.round(r.scam_score * 100) + "%" : "—"}</td><td class="muted small">${ago(r.reported_at || r.created_at)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No complaints yet</div>`;
+  };
+  $("#mf").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const act = e.submitter?.value || "analyze";
+    const body = { text: fd.get("text"), number: fd.get("number") || null };
+    busy(e.submitter, true);
+    try {
+      if (act === "report") {
+        const r = await api("/v1/fraud/reports?mode=sync", { method: "POST", body: [{ ...body, channel: "sms" }] });
+        toast(`Complaint saved (${r.stored} stored, ${r.duplicates} duplicate)`);
+        await load();
+      }
+      const r = await api("/v1/fraud/analyze", { method: "POST", body });
+      const c = r.classification;
+      let text = esc(r.redacted_text);
+      for (const cue of c.cues || []) if (cue.match) text = text.replace(new RegExp(esc(cue.match).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), (m) => `<span class="cue">${m}</span>`);
+      const ents = Object.entries(r.entities || {}).filter(([, v]) => v.length);
+      $("#mout").innerHTML = `<div class="banner ${c.is_scam ? "" : "ok"}"><b>${c.is_scam ? "Scam" : "Probably not a scam"}</b> · ${label(c.label)} · score ${Math.round(c.score * 100)}% · language ${esc(c.language)}</div>
+        <p class="answer">${text}</p>
+        ${ents.length ? `<h3>Extracted</h3><dl class="kv">${ents.map(([k, v]) => `<dt>${label(k)}</dt><dd>${v.map((x) => `<span class="tag">${esc(x.value)}${x.attributes?.operator ? " · " + esc(x.attributes.operator) : ""}</span>`).join("")}</dd>`).join("")}</dl>` : ""}
+        ${r.brand ? `<p>Impersonates: <b>${esc(r.brand.value || JSON.stringify(r.brand))}</b></p>` : ""}`;
+    } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
+  };
+  await load();
+}
+
+// ------------------------------------------------------------------ AI Analyst
+
+async function pageAnalyst(el) {
+  const status = await safe(() => api("/v1/analyst/status"));
+  const llm = status?.llm?.configured;
+  el.innerHTML = header("AI Analyst", "Turn reports into STIX, ask questions about your threats, get briefings") + `
+    ${llm ? `<div class="banner ok">Connected to ${esc(status.llm.provider)} · ${esc(status.llm.model)}</div>` :
+      `<div class="banner">No LLM key configured: report extraction and STIX export work; Ask and AI narratives need <code>KOOPA_ANTHROPIC_API_KEY</code>.</div>`}
+    <div class="tabs"><button class="on" data-tab="ask">Ask</button><button data-tab="report">Report → STIX</button><button data-tab="brief">Briefing</button></div>
+    <div data-pane="ask" class="card"><h2>Ask about your threats</h2>
+      <form id="af"><textarea name="question" placeholder="Who is targeting us this week and how?" required style="min-height:70px"></textarea>
+        <div class="row" style="margin-top:8px">${["Which campaigns target us this week?", "What are our most critical open findings?", "Which scam numbers are most reported?"].map((q) => `<button type="button" class="ghost small" data-q="${esc(q)}">${esc(q)}</button>`).join("")}
+        <button type="submit" style="margin-left:auto" ${llm ? "" : "disabled"}>Ask</button></div></form>
+      <div id="aout" style="margin-top:14px"></div></div>
+    <div data-pane="report" class="card hidden"><h2>Threat report → STIX 2.1</h2>
+      <form id="rf"><input name="title" placeholder="Report title" style="width:100%;margin-bottom:8px"><textarea name="text" placeholder="Paste threat report text (defanged IOCs like hxxp://evil[.]top are handled)" required style="min-height:160px"></textarea>
+        <div class="row" style="margin-top:8px"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> add IOCs to the graph</label>
+          <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="enrich" ${llm ? "checked" : "disabled"}> AI enrichment</label><button type="submit" style="margin-left:auto">Extract</button></div></form>
+      <div id="rout" style="margin-top:14px"></div></div>
+    <div data-pane="brief" class="card hidden"><h2>Threat briefing</h2>
+      <form class="row" id="bf"><div><label>Period (days)</label><input name="days" type="number" value="7" min="1" max="90" style="width:100px"></div><button>Generate briefing</button></form>
+      <div id="bout" style="margin-top:14px"></div></div>`;
+  $$("[data-tab]", el).forEach((b) => b.onclick = () => {
+    $$("[data-tab]", el).forEach((x) => x.classList.toggle("on", x === b));
+    $$("[data-pane]", el).forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== b.dataset.tab));
+  });
+  $$("[data-q]", el).forEach((b) => b.onclick = () => { $("#af textarea").value = b.dataset.q; });
+  $("#af").onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $("button[type=submit]", e.target); busy(btn, true);
+    $("#aout").innerHTML = `<div class="loading">Claude is investigating your data…</div>`;
+    try {
+      const r = await api("/v1/analyst/ask", { method: "POST", body: { question: new FormData(e.target).get("question") } });
+      const answer = esc(r.answer).replace(/\[(finding|entity|case):\s*([0-9a-f-]{36})\]/gi, (_, t, id) => t === "finding" ? `<a href="#" data-finding="${id}">[finding]</a>` : `<span class="tag">${t}</span>`);
+      $("#aout").innerHTML = `<div class="answer">${answer}</div>
+        ${r.citations.length ? `<h3>Evidence</h3>${r.citations.map((c) => `<div class="small"><span class="tag">${esc(c.type)}</span>${c.type === "finding" ? `<a href="#" data-finding="${esc(c.id)}">${esc(c.label)}</a>` : esc(c.label)}</div>`).join("")}` : ""}
+        <p class="muted small">${r.tool_calls.length} tool calls · ${r.iterations} steps · ${esc(r.model)}</p>`;
+      bindFindingLinks($("#aout"));
+    } catch (err) { $("#aout").innerHTML = `<div class="banner">${esc(err.message)}</div>`; } finally { busy(btn, false); }
+  };
+  $("#rf").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const btn = $("button[type=submit]", e.target); busy(btn, true);
+    try {
+      const r = await api("/v1/analyst/reports", { method: "POST", body: { title: fd.get("title") || null, text: fd.get("text"), submit: fd.get("submit") === "on", enrich: fd.get("enrich") === "on", mode: "sync" } });
+      $("#rout").innerHTML = `<div class="row" style="margin-bottom:10px">${Object.entries(r.counts || {}).map(([k, n]) => `<span class="tag">${label(k)} ${n}</span>`).join("")}<button class="small" style="margin-left:auto" id="dlstix">Download STIX bundle</button></div>
+        <div class="grid g2"><div><h3>Indicators (${r.iocs.length})</h3><table><tbody>${r.iocs.map((i) => `<tr><td><span class="tag">${esc(i.type)}</span></td><td class="mono">${esc(i.value)}</td><td class="muted small">${i.defanged ? "re-fanged" : ""}</td></tr>`).join("") || '<tr><td class="muted">None</td></tr>'}</tbody></table></div>
+          <div><h3>ATT&amp;CK techniques (${r.ttps.length})</h3><table><tbody>${r.ttps.map((t) => `<tr><td class="mono"><a href="https://attack.mitre.org/techniques/${esc(t.value.replace(".", "/"))}/" target="_blank" rel="noopener">${esc(t.value)}</a></td><td>${esc(t.attributes?.name || "")}</td></tr>`).join("") || '<tr><td class="muted">None</td></tr>'}</tbody></table>
+          ${(r.cves || []).length ? `<h3>CVEs</h3>${r.cves.map((c) => `<span class="tag">${esc(c.value)}</span>`).join("")}` : ""}</div></div>
+        ${r.enrichment?.summary ? `<h3>AI summary</h3><p class="answer">${esc(r.enrichment.summary)}</p>` : ""}`;
+      $("#dlstix").onclick = () => download(`${(fd.get("title") || "report").replace(/\W+/g, "-")}.stix.json`, r.stix);
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+  $("#bf").onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $("button", e.target); busy(btn, true);
+    try {
+      const r = await api("/v1/analyst/briefing", { method: "POST", body: { days: Number(new FormData(e.target).get("days")), narrative: !!llm } });
+      const d = r.digest, t = d.totals;
+      $("#bout").innerHTML = `${r.narrative ? `<div class="answer card" style="margin-bottom:14px">${esc(r.narrative)}</div>` : ""}
+        <div class="grid g4" style="margin-bottom:12px">${Object.entries(t).slice(0, 8).map(([k, v]) => `<div class="card kpi"><span class="label">${label(k)}</span><span class="value" style="font-size:22px">${v}</span></div>`).join("")}</div>
+        <h3>Top risks</h3>${findingsTable(d.top_risks, true)}`;
+      bindFindingLinks($("#bout"));
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+}
+
+// ------------------------------------------------------------------ Detection
+
+function gapsTable(gaps) {
+  if (!gaps.length) return `<div class="empty">No gaps: every observed technique is covered</div>`;
+  return `<table><thead><tr><th>#</th><th>Technique</th><th>Tactic</th><th>Seen</th><th>Max risk</th></tr></thead><tbody>${gaps.map((g) => `
+    <tr><td>${g.rank}</td><td><a href="${esc(g.url)}" target="_blank" rel="noopener" class="mono">${esc(g.technique_id)}</a> ${esc(g.name)}</td><td class="small">${g.tactics.map(label).join(", ")}</td><td>${g.observations}</td><td>${g.max_risk ?? "—"}</td></tr>`).join("")}</tbody></table>`;
+}
+function rulesList(rules) {
+  return `<table><thead><tr><th>Format</th><th>Rule</th><th>IOCs</th><th></th></tr></thead><tbody>${rules.map((r, i) => `
+    <tr><td><span class="tag">${esc(r.format)}</span></td><td><div class="trunc">${esc(r.title)}</div><div class="muted small">${(r.techniques || []).join(", ")}</div></td><td>${r.indicator_count}</td><td><button class="ghost small" data-rv="${i}">View</button></td></tr>`).join("")}</tbody></table>`;
+}
+function bindRuleView(el, rules) {
+  $$("[data-rv]", el).forEach((b) => b.onclick = () => showRule(rules[Number(b.dataset.rv)]));
+}
+async function showRule(rule) {
+  const full = rule.content ? rule : await api(`/v1/detection/rules/${rule.id}`);
+  const ext = { sigma: "yml", yara: "yar", kql: "kql", spl: "spl" }[full.format];
+  const body = openDrawer(esc(full.title), `
+    <div class="row" style="margin-bottom:10px"><span class="tag">${esc(full.format)}</span>${sevPill(full.level)}${full.status ? stPill(full.status) : ""}<span class="muted small">${full.indicator_count} indicators</span></div>
+    <pre class="code">${esc(full.content)}</pre>
+    <div class="row" style="margin-top:12px"><button id="rdl">Download .${ext}</button><button class="ghost" id="rcp">Copy</button>
+      ${full.id ? `<div style="margin-left:auto"><label>Status</label><select id="rst">${options(RULE_STATUSES, full.status)}</select></div><button class="ghost" id="rsave">Save</button>` : ""}</div>`, `Rule ${esc(full.rule_id)}`);
+  $("#rdl", body).onclick = () => download(`${full.rule_id}.${ext}`, full.content, "text/plain");
+  $("#rcp", body).onclick = async () => { await navigator.clipboard.writeText(full.content); toast("Copied"); };
+  if (full.id && $("#rsave", body)) $("#rsave", body).onclick = async () => {
+    try { await api(`/v1/detection/rules/${full.id}`, { method: "PATCH", body: { status: $("#rst", body).value } }); toast("Rule status saved"); if (location.hash.startsWith("#/detection")) route(); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+
+async function pageDetection(el) {
+  el.innerHTML = header("Intel → Detection", "Rules for your SIEM and an ATT&CK map of what you can and cannot detect", `<button class="ghost" id="nav">Download Navigator layer</button>`) + `
+    <div class="tabs"><button class="on" data-tab="coverage">ATT&amp;CK coverage</button><button data-tab="rules">Rules</button><button data-tab="gen">Generate from IOCs</button></div>
+    <div data-pane="coverage"><div id="cov"><div class="loading">Loading…</div></div></div>
+    <div data-pane="rules" class="hidden card">
+      <form class="row filters" id="rfil"><div><label>Format</label><select name="format">${options(["sigma", "yara", "kql", "spl"], "", "All")}</select></div>
+        <div><label>Status</label><select name="status">${options(RULE_STATUSES, "", "All")}</select></div><div><label>Technique</label><input name="technique" placeholder="T1566"></div><button>Filter</button></form>
+      <div id="rlist"></div></div>
+    <div data-pane="gen" class="hidden card"><h2>Generate rules from an IOC list</h2>
+      <form id="gf"><div class="row"><div class="grow"><label>Name</label><input name="name" placeholder="Scam wave December" style="width:100%"></div>
+        <div><label>Severity</label><select name="severity">${options(SEVERITIES, "high")}</select></div></div>
+        <div class="grid g3" style="margin-top:10px">${["domains", "urls", "ips", "hashes", "phones", "techniques"].map((k) => `<div><label>${label(k)}</label><textarea name="${k}" style="min-height:90px" placeholder="one per line"></textarea></div>`).join("")}</div>
+        <div class="row" style="margin-top:10px">${["sigma", "yara", "kql", "spl"].map((f) => `<label style="display:flex;gap:5px;align-items:center;margin:0"><input type="checkbox" name="fmt" value="${f}" checked>${f.toUpperCase()}</label>`).join("")}
+          <label style="display:flex;gap:5px;align-items:center;margin:0 0 0 14px"><input type="checkbox" name="store" checked> store rules</label><button style="margin-left:auto">Generate</button></div></form>
+      <div id="gout" style="margin-top:14px"></div></div>`;
+  $$("[data-tab]", el).forEach((b) => b.onclick = () => {
+    $$("[data-tab]", el).forEach((x) => x.classList.toggle("on", x === b));
+    $$("[data-pane]", el).forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== b.dataset.tab));
+  });
+  $("#nav").onclick = async () => { try { download("koopa-attack-layer.json", await api("/v1/detection/coverage/navigator")); } catch (err) { toast(err.message, true); } };
+
+  const cov = await api("/v1/detection/coverage");
+  const s = cov.summary;
+  $("#cov").innerHTML = `
+    <div class="grid g4" style="margin-bottom:16px">
+      <div class="card kpi accent"><span class="label">Techniques observed</span><span class="value">${s.observed}</span><span class="sub">in your intelligence</span></div>
+      <div class="card kpi danger"><span class="label">Gaps</span><span class="value">${s.gaps}</span><span class="sub">observed, not detected</span></div>
+      <div class="card kpi accent"><span class="label">Covered</span><span class="value">${s.covered}</span><span class="sub">${s.partial} partially</span></div>
+      <div class="card kpi accent"><span class="label">Observed coverage</span><span class="value">${s.observed_coverage_pct == null ? "—" : s.observed_coverage_pct + "%"}</span><span class="sub">of ${s.techniques} in catalog</span></div>
+    </div>
+    <div class="grid g2"><div class="card"><h2>Ranked gaps</h2>${gapsTable(cov.gaps.slice(0, 15))}</div>
+      <div class="card"><h2>By tactic</h2>${bars(Object.fromEntries(cov.matrix.filter((m) => m.counts.gap + m.counts.covered > 0).map((m) => [m.tactic.name, m.counts.gap + m.counts.covered])))}
+        <h3>Declare an existing detection</h3>
+        <form class="row" id="decl"><input name="technique_id" placeholder="T1566.002" required style="width:120px"><input name="source" placeholder="sentinel" value="manual" style="width:110px"><input class="grow" name="rule_name" placeholder="Rule name"><button>Add</button></form></div></div>`;
+  $("#decl").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/v1/detection/coverage", { method: "POST", body: { entries: [Object.fromEntries(new FormData(e.target))] } }); toast("Coverage added"); route(); }
+    catch (err) { toast(err.message, true); }
+  };
+
+  const loadRules = async (filters = {}) => {
+    const qs = new URLSearchParams({ limit: 200 });
+    for (const [k, v] of Object.entries(filters)) if (v) qs.set(k, v);
+    const page = await api(`/v1/detection/rules?${qs}`);
+    $("#rlist").innerHTML = page.items.length ? `<table><thead><tr><th>Format</th><th>Rule</th><th>Level</th><th>Status</th><th>IOCs</th><th>Version</th><th>Updated</th></tr></thead><tbody>${page.items.map((r, i) => `
+      <tr class="click" data-rr="${i}"><td><span class="tag">${esc(r.format)}</span></td><td><div class="trunc">${esc(r.title)}</div><div class="muted small">${(r.techniques || []).join(", ")}</div></td><td>${sevPill(r.level)}</td><td>${stPill(r.status)}</td><td>${r.indicator_count}</td><td>v${r.version}</td><td class="muted small">${ago(r.updated_at)}</td></tr>`).join("")}</tbody></table>
+      <p class="muted small">${page.total} rules. Rules in <b>test</b> or <b>stable</b> status count as coverage.</p>` : `<div class="empty">No stored rules yet. Generate them from a finding, a case or an IOC list.</div>`;
+    $$("[data-rr]", el).forEach((r) => r.onclick = () => showRule(page.items[Number(r.dataset.rr)]));
+  };
+  $("#rfil").onsubmit = (e) => { e.preventDefault(); loadRules(Object.fromEntries(new FormData(e.target))); };
+  loadRules();
+
+  $("#gf").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const iocs = Object.fromEntries(["domains", "urls", "ips", "hashes", "phones"].map((k) => [k, lines(fd.get(k) || "")]));
+    const btn = $("button", e.target.lastElementChild); busy(btn, true);
+    try {
+      const r = await api("/v1/detection/rules/generate", { method: "POST", body: { name: fd.get("name") || null, severity: fd.get("severity"), iocs, techniques: lines(fd.get("techniques") || ""), formats: fd.getAll("fmt"), store: fd.get("store") === "on" } });
+      $("#gout").innerHTML = `<div class="banner ok">${r.rules.length} rules · ${Object.entries(r.indicators).map(([k, n]) => `${n} ${esc(k)}`).join(", ")}${r.stored ? ` · ${r.stored} stored` : ""}</div>
+        ${r.excluded.length ? `<p class="small muted">Excluded (safe-listed or private): ${r.excluded.map((x) => esc(x.value)).join(", ")}</p>` : ""}
+        ${r.rejected.length ? `<p class="small muted">Rejected: ${r.rejected.map((x) => `${esc(x.value)} (${esc(x.reason)})`).join(", ")}</p>` : ""}
+        ${r.warnings.map((w) => `<div class="banner">${esc(w)}</div>`).join("")}${rulesList(r.rules)}`;
+      bindRuleView($("#gout"), r.rules);
+      loadRules();
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+}
+
+// ------------------------------------------------------------------ boot
+
+if (localStorage.getItem(KEY_STORE)) start(); else renderLogin();

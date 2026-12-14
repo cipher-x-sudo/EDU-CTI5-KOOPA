@@ -28,12 +28,13 @@ docker compose exec api koopa create-tenant --name "Demo Bank" --slug demo
 docker compose exec api koopa create-api-key --tenant demo
 ```
 
-Open <http://localhost:8000/docs>. Details: [Development guide](docs/DEVELOPMENT.md).
+Open the web dashboard at <http://localhost:8000/app> and sign in with the API key (API reference: <http://localhost:8000/docs>). Details: [Development guide](docs/DEVELOPMENT.md).
 
 ## Documentation
 - [Product definition & problem statement](docs/PRODUCT.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development guide](docs/DEVELOPMENT.md)
+- [Web dashboard](docs/dashboard.md)
 
 ## Status
 CTI Core v0.1: data model, multi-tenant API with row-level security, processing pipeline (normalise → match → score → graph), event bus, worker, graph analytics. Modules are next.
