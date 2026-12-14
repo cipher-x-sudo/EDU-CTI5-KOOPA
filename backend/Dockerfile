@@ -5,7 +5,7 @@ WORKDIR /app
 COPY pyproject.toml README.md alembic.ini ./
 COPY koopa ./koopa
 COPY migrations ./migrations
-RUN pip install . && useradd --system --uid 10001 koopa
+RUN pip install ".[exposure,fraud,analyst,detection]" && useradd --system --uid 10001 koopa
 USER koopa
 
 EXPOSE 8000

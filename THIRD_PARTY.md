@@ -15,3 +15,7 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [httpx](https://www.python-httpx.org/) | BSD-3-Clause | AI Analyst: optional fetching of threat reports by URL (extra `analyst`) |
 | [MITRE ATT&CK®](https://attack.mitre.org/) technique IDs and names (small table in `backend/koopa/modules/analyst/extract.py`) | ATT&CK Terms of Use (royalty-free, attribution) | AI Analyst: naming extracted techniques |
 | Bech32/Bech32m checksum (BIP-173/BIP-350, reimplemented from the specification) | BIP text BSD-2-Clause; reference code MIT | AI Analyst: validating Bitcoin addresses |
+| [PyYAML](https://github.com/yaml/pyyaml) | MIT | Detection: parsing generated Sigma rules for validation (extra `detection`) |
+| [yara-python](https://github.com/VirusTotal/yara-python) | Apache-2.0 | Detection: compiling generated YARA rules for validation (extra `detection`, optional) |
+| [MITRE ATT&CK®](https://attack.mitre.org/) Enterprise subset (`backend/koopa/modules/detection/data/attack_enterprise_subset.json`) | ATT&CK Terms of Use (royalty-free, attribution) | Detection: technique catalog for rule tags and the coverage map |
+| [Sigma](https://github.com/SigmaHQ/sigma-specification) rule format (specification only, no rules copied) | DRL 1.1 (specification) | Detection: Sigma rule structure |
