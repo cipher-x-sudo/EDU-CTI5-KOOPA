@@ -38,6 +38,9 @@ analyst = [
     "stix2>=3.0",
     "httpx>=0.27",
 ]
+ai_threats = [
+    "httpx>=0.27",
+]
 detection = [
     "pyyaml>=6.0",
     "yara-python>=4.5",

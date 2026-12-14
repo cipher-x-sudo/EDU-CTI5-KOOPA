@@ -35,8 +35,9 @@ Open the web dashboard at <http://localhost:8000/app> and sign in with the API k
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development guide](docs/DEVELOPMENT.md)
 - [Web dashboard](docs/dashboard.md)
+- Modules: [Exposure](docs/modules/exposure.md) · [Fraud](docs/modules/fraud.md) · [AI Analyst](docs/modules/analyst.md) · [Detection](docs/modules/detection.md) · [AI Threats](docs/modules/ai_threats.md)
 
 ## Status
-CTI Core v0.1: data model, multi-tenant API with row-level security, processing pipeline (normalise → match → score → graph), event bus, worker, graph analytics. Modules are next.
+CTI Core v0.1: data model, multi-tenant API with row-level security, processing pipeline (normalise → match → score → graph), event bus, worker, graph analytics. All five modules (Exposure, Fraud, AI Analyst, Detection, AI Threats) have a first working version, plus the web dashboard.
 
 Private until release. License: [AGPL-3.0](LICENSE).

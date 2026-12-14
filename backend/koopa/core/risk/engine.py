@@ -54,6 +54,13 @@ SIGNALS: dict[str, float] = {
     "plaintext_password": 0.10,
     "for_sale": 0.20,
     "reported_by_victims": 0.20,
+    # AI threats (malicious models / packages)
+    "code_execution": 0.25,  # runs code on load / install
+    "exfiltration": 0.15,  # sends secrets or data out
+    "typosquat": 0.10,  # name imitates a popular or watched package / organisation
+    "install_hook": 0.05,
+    "obfuscated": 0.05,
+    "prompt_injection": 0.10,
     "parked": -0.25,
     "taken_down": -0.50,
 }

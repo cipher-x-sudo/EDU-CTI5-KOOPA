@@ -20,4 +20,5 @@ screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`
 | Fraud | Check an SMS/WhatsApp message (scam type, cues highlighted, extracted numbers/accounts), save it as a complaint, top scam numbers, recent complaints |
 | AI Analyst | Ask questions (needs an LLM key), threat report → IOCs/TTPs/STIX bundle, period briefing |
 | Detection | ATT&CK coverage and ranked gaps, Navigator layer download, stored rules (view, download, set status), generate Sigma/YARA/KQL/SPL from IOC lists, declare existing detections |
+| AI Threats | Scan Hugging Face repos, PyPI/npm packages and uploaded model files; typosquat candidates; prompt-injection check; AI supply-chain watchlist; scan history |
 | Assets | Add and delete the domains, brands, numbers and apps KOOPA protects |

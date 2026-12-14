@@ -72,7 +72,7 @@ class Collector(Protocol):
 | | Scam campaigns on WhatsApp/Telegram/Facebook (Urdu, Roman Urdu) | Telethon + multilingual NLP |
 | | Fake banking/wallet apps | shared with Brand (androguard) |
 | | Mule-account indicators (bank-shared, opt-in) | tenant upload / API |
-| **AI Threats** | Malicious models on model hubs | modelscan, picklescan |
+| **AI Threats** | Malicious models on model hubs | own pickle/Keras/GGUF scanner (ideas from modelscan, picklescan) |
 | | Malicious AI-related packages (PyPI/npm) | package feed watcher |
 | | Prompt-injection and AI-agent attack tooling | GitHub / forum / Telegram watch |
 

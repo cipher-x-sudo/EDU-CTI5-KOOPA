@@ -99,6 +99,7 @@ const ICON = {
   exposure: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8 8 0 0 1 0-4h3.4a16 16 0 0 0 0 4H4.3zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6A15.7 15.7 0 0 0 8.1 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.6 14.6 0 0 1 0-4h4.6a14.6 14.6 0 0 1 0 4z"/>',
   fraud: '<path d="M20 15.5c-1.2 0-2.4-.2-3.6-.6a1 1 0 0 0-1 .2l-2.2 2.2a15 15 0 0 1-6.6-6.6l2.2-2.2a1 1 0 0 0 .3-1A11.4 11.4 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/>',
   analyst: '<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1z"/>',
+  aithreats: '<path d="M21 10.1V8h-2V6a2 2 0 0 0-2-2h-2V2h-2v2h-2V2H9v2H7a2 2 0 0 0-2 2v2H3v2h2v2H3v2h2v2a2 2 0 0 0 2 2h2v2h2v-2h2v2h2v-2h2a2 2 0 0 0 2-2v-2h2v-2h-2v-2h2zM15 15H9V9h6v6z"/>',
   detection: '<path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="currentColor">${ICON[n]}</svg>`;
@@ -114,6 +115,7 @@ const PAGES = [
   { id: "fraud", title: "Fraud", render: pageFraud },
   { id: "analyst", title: "AI Analyst", render: pageAnalyst },
   { id: "detection", title: "Detection", render: pageDetection },
+  { id: "aithreats", title: "AI Threats", render: pageAIThreats },
   { group: "Settings" },
   { id: "assets", title: "Assets", render: pageAssets },
 ];
@@ -830,6 +832,153 @@ async function pageDetection(el) {
       loadRules();
     } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
   };
+}
+
+// ------------------------------------------------------------------ AI Threats
+
+const VERDICT_CLASS = { malicious: "sev-critical", suspicious: "sev-medium", clean: "st-resolved", not_found: "st-closed", unsupported: "st-closed" };
+const verdictPill = (v) => `<span class="pill ${VERDICT_CLASS[v] || "st-closed"}">${label(v)}</span>`;
+
+function aiReport(r) {
+  const bad = r.verdict === "malicious" || r.verdict === "suspicious";
+  const target = r.target || r.filename;
+  let html = `<div class="banner ${bad ? "" : "ok"}"><b>${label(r.verdict).toUpperCase()}</b> · ${esc(target)}${r.version ? " " + esc(r.version) : ""} · risk ${r.risk ?? 0}/100
+    ${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">open</a>` : ""}</div>`;
+  if ((r.reasons || []).length) html += `<h3>Why</h3><ul>${r.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  const squat = (r.typosquat_of || [])[0] || r.impersonation;
+  if (squat) html += `<p><span class="tag">typosquat</span> imitates <b>${esc(squat.target)}</b> (${label(squat.technique)})</p>`;
+  if (r.metadata) {
+    const m = r.metadata;
+    html += `<h3>Metadata</h3><dl class="kv">${["author", "summary", "version", "first_release", "latest_release", "releases", "maintainers", "repository", "downloads", "likes", "created_at", "last_modified", "library", "pipeline_tag"]
+      .filter((k) => m[k] !== undefined && m[k] !== null && m[k] !== "").map((k) => `<dt>${label(k)}</dt><dd>${/_release|_at|modified/.test(k) ? fmtDate(m[k]) : esc(m[k])}</dd>`).join("")}</dl>`;
+  }
+  if ((r.files || []).length) {
+    html += `<h3>Model files (${r.files.length})</h3><table><thead><tr><th>File</th><th>Format</th><th>Verdict</th><th>Imports</th></tr></thead><tbody>${r.files.map((f) => `
+      <tr><td class="mono">${esc(f.filename)}${f.partial ? ' <span class="muted small">(partial)</span>' : ""}</td><td>${esc(f.format)}</td><td>${verdictPill(f.verdict)}</td>
+      <td class="small">${f.globals.filter((g) => g.risk !== "safe").map((g) => `<span class="tag" style="${g.risk === "dangerous" ? "background:#fdecea;color:#c0392b" : ""}">${esc(g.module)}.${esc(g.name)}</span>`).join("") || '<span class="muted">only safe imports</span>'}</td></tr>`).join("")}</tbody></table>`;
+    if ((r.safe_files || []).length) html += `<p class="muted small">Safe weight files: ${r.safe_files.slice(0, 8).map(esc).join(", ")}</p>`;
+  }
+  if (r.globals && !r.files) {
+    html += `<h3>Imports in the pickle</h3><table><tbody>${r.globals.map((g) => `<tr><td class="mono">${esc(g.module)}.${esc(g.name)}</td><td>${g.risk === "dangerous" ? sevPill("critical") : g.risk === "unknown" ? sevPill("medium") : '<span class="muted">safe</span>'}</td><td class="muted small">${g.count}×</td></tr>`).join("") || '<tr><td class="muted">none</td></tr>'}</tbody></table>
+      <p class="muted small">Format ${esc(r.format)} · SHA-256 <span class="mono">${esc(r.sha256 || "—")}</span></p>`;
+  }
+  const code = r.code || r.custom_code;
+  if (code) {
+    const shown = code.findings.filter((f) => f.severity !== "low");
+    html += `<h3>Code analysis</h3><p class="muted small">${code.files_scanned} files · score ${code.score}${code.install_hooks.length ? " · install hooks: " + code.install_hooks.map(esc).join("; ") : ""}</p>`;
+    if (shown.length) html += `<table><thead><tr><th>Rule</th><th>File</th><th>Evidence</th></tr></thead><tbody>${shown.slice(0, 30).map((f) => `
+      <tr><td>${sevPill(f.severity === "high" ? "high" : "medium")} ${label(f.rule)}</td><td class="mono small">${esc(f.file.split("/").slice(-2).join("/"))}:${f.line}</td><td class="mono small trunc" style="max-width:380px">${esc(f.snippet)}</td></tr>`).join("")}</tbody></table>`;
+  }
+  if (r.model_card) html += `<h3>Model card</h3><p>Prompt injection: ${verdictPill(r.model_card.verdict)} ${r.model_card.hits.map((h) => `<span class="tag">${esc(h.label)}</span>`).join("")}</p>`;
+  const iocs = r.iocs || {};
+  const all = [...(iocs.urls || []), ...(iocs.ips || []), ...(iocs.hashes || [])];
+  if (all.length) html += `<h3>Indicators</h3><div>${all.map((x) => `<span class="tag mono">${esc(x)}</span>`).join("")}</div>`;
+  if (r.submitted?.finding_id) html += `<p style="margin-top:12px"><a href="#" data-finding="${esc(r.submitted.finding_id)}">Open the finding →</a></p>`;
+  else if (r.submitted && r.submitted.reason) html += `<p class="muted small">Not turned into a finding: ${esc(r.submitted.reason)}</p>`;
+  return html;
+}
+
+async function pageAIThreats(el) {
+  el.innerHTML = header("AI Threat Intelligence", "Malicious models and packages, typosquats and prompt injection in your AI supply chain") + `
+    <div class="tabs"><button class="on" data-tab="model">Model repo</button><button data-tab="package">Package</button><button data-tab="file">Model file</button>
+      <button data-tab="squat">Typosquats</button><button data-tab="inject">Prompt injection</button><button data-tab="watch">Watchlist</button><button data-tab="history">History</button></div>
+    <div data-pane="model" class="card"><h2>Scan a Hugging Face model</h2>
+      <p class="muted small">Checks pickle weights for code execution, custom <code>trust_remote_code</code> Python, the model card for prompt injection, and owners imitating known labs. Large files are read with range requests.</p>
+      <form class="row" id="mdf"><input class="grow" name="repo" placeholder="owner/model or https://huggingface.co/…" required>
+        <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit" checked> create finding</label><button>Scan</button></form>
+      <div class="row small" style="margin-top:8px"><span class="muted">Try:</span>${["openai-community/gpt2", "mcpotato/42-eicar-street"].map((x) => `<button type="button" class="ghost small" data-repo="${x}">${x}</button>`).join("")}</div>
+      <div id="mdout" style="margin-top:14px"></div></div>
+    <div data-pane="package" class="card hidden"><h2>Scan a PyPI / npm package</h2>
+      <p class="muted small">Typosquatting against popular AI packages and your watchlist, publisher metadata, install hooks and static analysis of the package source (code exec, credential and AI-key theft, exfiltration endpoints).</p>
+      <form class="row" id="pkf"><select name="ecosystem"><option value="pypi">PyPI</option><option value="npm">npm</option></select><input class="grow" name="name" placeholder="package name" required>
+        <input name="version" placeholder="version (latest)" style="width:140px"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit" checked> create finding</label><button>Scan</button></form>
+      <div id="pkout" style="margin-top:14px"></div></div>
+    <div data-pane="file" class="card hidden"><h2>Scan a model file</h2>
+      <p class="muted small">.pkl, .pt, .bin, .ckpt, .joblib, .npy, .keras, .h5, .gguf, .safetensors… The file is analysed statically and never loaded.</p>
+      <form class="row" id="flf"><input type="file" name="file" required class="grow"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> create finding</label><button>Scan</button></form>
+      <div id="flout" style="margin-top:14px"></div></div>
+    <div data-pane="squat" class="card hidden"><h2>Typosquat candidates</h2>
+      <form class="row" id="sqf"><select name="ecosystem"><option value="pypi">PyPI</option><option value="npm">npm</option></select><input class="grow" name="name" placeholder="your package, e.g. openai" required>
+        <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="check" checked> check which are registered</label><button>Generate</button></form>
+      <div id="sqout" style="margin-top:14px"></div></div>
+    <div data-pane="inject" class="card hidden"><h2>Prompt-injection check</h2>
+      <p class="muted small">For text an AI assistant or agent will read: web pages, documents, emails, model cards. Finds hidden Unicode, HTML-comment instructions and Urdu / Roman-Urdu overrides too.</p>
+      <form id="pif"><textarea name="text" required placeholder="Paste text…" style="min-height:140px"></textarea><div class="row" style="margin-top:8px"><button>Check</button></div></form>
+      <div id="piout" style="margin-top:14px"></div></div>
+    <div data-pane="watch" class="card hidden"><h2>AI supply-chain watchlist</h2>
+      <p class="muted small">Packages and models you use. The <code>ai_threats.package-watch</code> and <code>ai_threats.model-watch</code> collectors look for typosquats of these and rescan them.</p>
+      <form class="row" id="wf"><select name="ecosystem"><option value="pypi">PyPI</option><option value="npm">npm</option><option value="huggingface">Hugging Face</option></select>
+        <input class="grow" name="name" placeholder="package or owner/model" required><input class="grow" name="notes" placeholder="notes (optional)"><button>Add</button></form>
+      <div id="wlist" style="margin-top:12px"></div></div>
+    <div data-pane="history" class="card hidden"><div id="hist"></div></div>`;
+  $$("[data-tab]", el).forEach((b) => b.onclick = () => {
+    $$("[data-tab]", el).forEach((x) => x.classList.toggle("on", x === b));
+    $$("[data-pane]", el).forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== b.dataset.tab));
+    if (b.dataset.tab === "watch") loadWatch();
+    if (b.dataset.tab === "history") loadHistory();
+  });
+  const run = async (form, out, fn) => {
+    const btn = $("button:not([type=button])", form); busy(btn, true);
+    $(out).innerHTML = `<div class="loading">Scanning…</div>`;
+    try { $(out).innerHTML = await fn(new FormData(form)); bindFindingLinks($(out)); }
+    catch (err) { $(out).innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
+    finally { busy(btn, false); }
+  };
+  $$("[data-repo]", el).forEach((b) => b.onclick = () => { $("#mdf [name=repo]").value = b.dataset.repo; });
+  $("#mdf").onsubmit = (e) => { e.preventDefault(); run(e.target, "#mdout", async (fd) =>
+    aiReport(await api("/v1/ai_threats/scan/model", { method: "POST", body: { repo: fd.get("repo").trim(), submit: fd.get("submit") === "on" } }))); };
+  $("#pkf").onsubmit = (e) => { e.preventDefault(); run(e.target, "#pkout", async (fd) =>
+    aiReport(await api("/v1/ai_threats/scan/package", { method: "POST", body: { ecosystem: fd.get("ecosystem"), name: fd.get("name").trim(), version: fd.get("version") || null, submit: fd.get("submit") === "on" } }))); };
+  $("#flf").onsubmit = (e) => { e.preventDefault(); run(e.target, "#flout", async (fd) => {
+    const file = fd.get("file");
+    const res = await fetch(`/v1/ai_threats/scan/file?filename=${encodeURIComponent(file.name)}&submit=${fd.get("submit") === "on"}`,
+      { method: "POST", headers: { "X-API-Key": localStorage.getItem(KEY_STORE) || "", "content-type": "application/octet-stream" }, body: file });
+    const j = await res.json();
+    if (!res.ok) throw new Error(`${res.status}: ${j.detail || res.statusText}`);
+    return aiReport(j);
+  }); };
+  $("#sqf").onsubmit = (e) => { e.preventDefault(); run(e.target, "#sqout", async (fd) => {
+    const r = await api("/v1/ai_threats/typosquats", { method: "POST", body: { ecosystem: fd.get("ecosystem"), name: fd.get("name").trim(), check: fd.get("check") === "on", limit: 150 } });
+    const rows = [...r.candidates].sort((a, b) => (b.registered === true) - (a.registered === true));
+    return `<p><b>${r.count}</b> candidates${r.registered != null ? ` · <b style="color:#c0392b">${r.registered} registered</b>` : ""}</p>
+      <div class="tbl-wrap" style="max-height:440px;overflow:auto"><table><thead><tr><th>Name</th><th>Technique</th><th>Registered</th><th></th></tr></thead><tbody>${rows.map((c) => `
+        <tr><td class="mono">${esc(c.name)}</td><td>${label(c.kind)}</td><td>${c.registered === true ? `<span class="pill sev-high">yes</span> <span class="muted small">${c.first_release ? ago(c.first_release) : ""}</span>` : c.registered === false ? '<span class="muted">no</span>' : "—"}</td>
+        <td>${c.registered ? `<button type="button" class="ghost small" data-scan="${esc(c.name)}">Scan</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
+  }); };
+  // "Scan" buttons in the typosquat table open the package scanner
+  new MutationObserver(() => $$("[data-scan]", el).forEach((b) => b.onclick = () => {
+    $("[data-tab=package]", el).click(); $("#pkf [name=ecosystem]").value = $("#sqf [name=ecosystem]").value;
+    $("#pkf [name=name]").value = b.dataset.scan; $("#pkf").requestSubmit();
+  })).observe($("#sqout"), { childList: true });
+  $("#pif").onsubmit = (e) => { e.preventDefault(); run(e.target, "#piout", async (fd) => {
+    const r = await api("/v1/ai_threats/prompt-injection", { method: "POST", body: { text: fd.get("text") } });
+    return `<div class="banner ${r.verdict === "clean" ? "ok" : ""}"><b>${label(r.verdict).toUpperCase()}</b> · score ${Math.round(r.score * 100)}%${r.invisible_chars ? ` · ${r.invisible_chars} invisible characters` : ""}</div>
+      ${r.hits.length ? `<table><thead><tr><th>Technique</th><th>Matched text</th></tr></thead><tbody>${r.hits.map((h) => `<tr><td>${esc(h.label)}${h.hidden ? ' <span class="tag">hidden</span>' : ""}</td><td class="mono small">${esc(h.match)}</td></tr>`).join("")}</tbody></table>` : ""}
+      ${r.hidden_text.length ? `<h3>Hidden text found</h3>${r.hidden_text.map((t) => `<pre class="code">${esc(t)}</pre>`).join("")}` : ""}`;
+  }); };
+  async function loadWatch() {
+    const r = await api("/v1/ai_threats/watchlist");
+    $("#wlist").innerHTML = r.items.length ? `<table><thead><tr><th>Ecosystem</th><th>Name</th><th>Notes</th><th>Last scan</th><th></th></tr></thead><tbody>${r.items.map((w) => `
+      <tr><td><span class="tag">${esc(w.ecosystem)}</span></td><td class="mono">${esc(w.name)}</td><td class="small">${esc(w.notes)}</td><td>${w.last_verdict ? verdictPill(w.last_verdict) + ` <span class="muted small">${ago(w.last_scan_at)}</span>` : '<span class="muted">never</span>'}</td>
+      <td><button class="danger small" data-wdel="${esc(w.id)}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">Nothing watched yet. Add the AI packages and models your organisation depends on.</div>`;
+    $$("[data-wdel]", el).forEach((b) => b.onclick = async () => { try { await api(`/v1/ai_threats/watchlist/${b.dataset.wdel}`, { method: "DELETE" }); loadWatch(); } catch (err) { toast(err.message, true); } });
+  }
+  $("#wf").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/v1/ai_threats/watchlist", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); e.target.reset(); toast("Added to watchlist"); loadWatch(); }
+    catch (err) { toast(err.message, true); }
+  };
+  async function loadHistory() {
+    const r = await api("/v1/ai_threats/scans?limit=100");
+    $("#hist").innerHTML = r.items.length ? `<table><thead><tr><th>Verdict</th><th>Target</th><th>Type</th><th>Risk</th><th>Origin</th><th>When</th></tr></thead><tbody>${r.items.map((s) => `
+      <tr class="click" data-sid="${esc(s.id)}"><td>${verdictPill(s.verdict)}</td><td><span class="mono">${esc(s.target)}</span> <span class="muted small">${esc(s.version || "")}</span><div class="muted small trunc">${s.reasons.map(esc).join("; ")}</div></td>
+      <td>${esc(s.ecosystem || s.target_type)}</td><td>${riskBar(s.risk)}</td><td class="small">${esc(s.origin)}</td><td class="muted small">${ago(s.created_at)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No scans yet</div>`;
+    $$("[data-sid]", el).forEach((row) => row.onclick = async () => {
+      const s = await api(`/v1/ai_threats/scans/${row.dataset.sid}`);
+      const body = openDrawer(esc(s.target), aiReport({ ...s.report, submitted: s.finding_id ? { finding_id: s.finding_id } : null }), `${esc(s.target_type)} · ${fmtDate(s.created_at)}`);
+      bindFindingLinks(body);
+    });
+  }
 }
 
 // ------------------------------------------------------------------ boot
