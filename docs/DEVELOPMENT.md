@@ -4,8 +4,8 @@
 
 ```bash
 docker compose up -d --build
-docker compose exec api koopa create-tenant --name "Demo Bank" --slug demo
-docker compose exec api koopa create-api-key --tenant demo      # prints the key once
+docker compose exec api koopa seed-demo    # Demo Bank + offline dashboard data + API key
+# or: create-tenant / create-api-key by hand — see docs/demo.md
 ```
 
 API docs: <http://localhost:8000/docs>. Add `--profile full` to also start OpenSearch and MinIO.

@@ -1,0 +1,661 @@
+"""Fill a demo tenant with realistic offline data for every dashboard page.
+
+All content is fictional (Demo Bank / demobank.com.pk). Prefer real pipeline /
+module service paths so risk scores, entities and graph edges stay consistent.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
+
+from koopa.core.models import ApiKey, Asset, Case, Finding, Tenant
+from koopa.core.models.enums import AssetType, CaseStatus, EntityType, Module, Role, Severity
+from koopa.core.pipeline.events import ObservableIn, RawEvent, RelationIn
+from koopa.core.pipeline.processor import load_matcher, process_event
+from koopa.db import admin_session, tenant_session
+from koopa.modules import discover
+from koopa.modules.ai_threats.models import AIWatchItem
+from koopa.modules.ai_threats.service import build_event, store_scan
+from koopa.modules.detection import engine
+from koopa.modules.detection.attack import get_catalog
+from koopa.modules.detection.coverage import Declared
+from koopa.modules.detection.models import DetectionRule
+from koopa.modules.detection.service import upsert_coverage
+from koopa.modules.detection.settings import DetectionSettings
+from koopa.modules.fraud.models import Channel
+from koopa.modules.fraud.service import ReportInput, ingest_reports
+from koopa.scheduler.service import ensure_schedules
+from koopa.security import generate_api_key
+
+DEMO_DOMAIN = "demobank.com.pk"
+DEMO_BRAND = "Demo Bank"
+SOURCE = "seed-demo"
+CAMPAIGN_IP = "198.51.100.42"  # TEST-NET-2 (documentation)
+
+
+@dataclass
+class SeedSummary:
+    tenant_id: uuid.UUID
+    slug: str
+    name: str
+    api_key: str
+    counts: dict[str, int] = field(default_factory=dict)
+
+
+def _ago(days: float, hours: float = 0) -> datetime:
+    return datetime.now(UTC) - timedelta(days=days, hours=hours)
+
+
+async def reset_demo_tenant(slug: str) -> None:
+    if not slug.startswith("demo"):
+        raise ValueError(
+            f'refuse --reset for slug "{slug}": only slugs starting with "demo" may be reset'
+        )
+    async with admin_session() as s:
+        tenant = (await s.execute(select(Tenant).where(Tenant.slug == slug))).scalar_one_or_none()
+        if tenant is None:
+            return
+        print(f"deleting tenant slug={slug!r} id={tenant.id} (cascade)")
+        await s.delete(tenant)
+
+
+async def _ensure_tenant(name: str, slug: str) -> Tenant:
+    async with admin_session() as s:
+        tenant = (await s.execute(select(Tenant).where(Tenant.slug == slug))).scalar_one_or_none()
+        if tenant is None:
+            tenant = Tenant(name=name, slug=slug)
+            s.add(tenant)
+            await s.flush()
+        elif tenant.name != name:
+            tenant.name = name
+        return tenant
+
+
+async def _seed_assets(session, tenant_id: uuid.UUID) -> int:
+    specs: list[dict[str, Any]] = [
+        {
+            "type": AssetType.DOMAIN.value,
+            "value": DEMO_DOMAIN,
+            "criticality": 5,
+            "attributes": {},
+        },
+        {
+            "type": AssetType.BRAND.value,
+            "value": DEMO_BRAND,
+            "criticality": 5,
+            "attributes": {
+                "aliases": ["DemoBank", "ڈیمو بینک", "Demo Bank Limited"],
+            },
+        },
+        {
+            "type": AssetType.PHONE_NUMBER.value,
+            "value": "+92-21-111-336-626",
+            "criticality": 4,
+            "attributes": {"label": "official helpline"},
+        },
+        {
+            "type": AssetType.MOBILE_APP.value,
+            "value": "pk.com.demobank.app",
+            "criticality": 4,
+            "attributes": {"platform": "android"},
+        },
+        {
+            "type": AssetType.KEYWORD.value,
+            "value": "DemoBank Secure Login",
+            "criticality": 3,
+            "attributes": {},
+        },
+        {
+            "type": AssetType.EMAIL_DOMAIN.value,
+            "value": "demobank.com.pk",
+            "criticality": 4,
+            "attributes": {},
+        },
+    ]
+    n = 0
+    for spec in specs:
+        stmt = (
+            insert(Asset)
+            .values(tenant_id=tenant_id, **spec)
+            .on_conflict_do_update(
+                index_elements=[Asset.tenant_id, Asset.type, Asset.value],
+                set_={
+                    "attributes": spec["attributes"],
+                    "criticality": spec["criticality"],
+                },
+            )
+        )
+        await session.execute(stmt)
+        n += 1
+    return n
+
+
+def _phishing(
+    domain: str,
+    ip: str,
+    *,
+    observed_at: datetime,
+    title: str | None = None,
+) -> RawEvent:
+    return RawEvent(
+        source=SOURCE,
+        module=Module.BRAND,
+        category="phishing-site",
+        observables=[
+            ObservableIn(type=EntityType.URL, value=f"https://{domain}/login"),
+            ObservableIn(type=EntityType.IPV4, value=ip),
+        ],
+        relations=[
+            RelationIn(source=0, target=1, type="x-koopa-hosted-on", weight=0.9),
+        ],
+        title=title or f"Phishing site {domain}",
+        signals={"live": True, "credential_harvesting": True, "has_login_form": True},
+        evidence={"screenshot": f"seed://evidence/{domain}.png"},
+        observed_at=observed_at,
+        require_match=True,
+    )
+
+
+def _lookalike(domain: str, *, observed_at: datetime, ip: str | None = None) -> RawEvent:
+    obs = [ObservableIn(type=EntityType.DOMAIN, value=domain)]
+    rels: list[RelationIn] = []
+    if ip:
+        obs.append(ObservableIn(type=EntityType.IPV4, value=ip))
+        rels.append(RelationIn(source=0, target=1, type="resolves-to", weight=0.8))
+    return RawEvent(
+        source=SOURCE,
+        module=Module.BRAND,
+        category="lookalike-domain",
+        observables=obs,
+        relations=rels,
+        title=f"Lookalike {domain}",
+        signals={"dns_resolves": bool(ip)},
+        observed_at=observed_at,
+        require_match=True,
+    )
+
+
+async def _seed_exposure(session, tenant_id: uuid.UUID) -> dict[str, int]:
+    events = [
+        _phishing("demobank-secure.top", CAMPAIGN_IP, observed_at=_ago(2)),
+        _phishing("demobank-login.xyz", CAMPAIGN_IP, observed_at=_ago(3)),
+        _phishing("demo-bank-verify.com", CAMPAIGN_IP, observed_at=_ago(5)),
+        _lookalike("demobank.co", observed_at=_ago(7), ip="203.0.113.10"),
+        _lookalike("dernobank.com.pk", observed_at=_ago(10), ip="203.0.113.11"),
+        _lookalike("dem0bank.com.pk", observed_at=_ago(12)),
+        _lookalike("demobank-pk.com", observed_at=_ago(18), ip="192.0.2.55"),
+        _phishing("demobank-help.online", "203.0.113.77", observed_at=_ago(22)),
+    ]
+    created = 0
+    findings = 0
+    for ev in events:
+        res = await process_event(session, tenant_id, ev)
+        if res.accepted and res.created:
+            created += 1
+        if res.finding_id:
+            findings += 1
+    return {"exposure_events_created": created, "exposure_findings": findings}
+
+
+def _fraud_complaints() -> list[ReportInput]:
+    # Mix of English, Urdu, Roman Urdu; repeating numbers for "Top scam numbers".
+    rows: list[tuple[str, str, str | None, float]] = [
+        (
+            "sms",
+            "Demo Bank: your account will be blocked. Call 03001234567 immediately "
+            "or visit https://demobank-secure.top/verify",
+            "03001234567",
+            1,
+        ),
+        (
+            "whatsapp",
+            "Assalam o Alaikum, DemoBank se bol raha hun. OTP share karein warna "
+            "account band. Call 03001234567",
+            "03001234567",
+            2,
+        ),
+        (
+            "sms",
+            "ڈیمو بینک: آپ کا اکاؤنٹ معطل ہو رہا ہے۔ فوری طور پر 03001234567 پر کال کریں۔",
+            "03001234567",
+            3,
+        ),
+        (
+            "call",
+            "This is Demo Bank fraud team. Transfer PKR 50000 to IBAN "
+            "PK36SCBL0000001123456702 to reverse a charge.",
+            "02134567890",
+            4,
+        ),
+        (
+            "whatsapp",
+            "DemoBank helpline: send JazzCash to 03009876543 for KYC update. "
+            "Wallet 0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+            "03009876543",
+            5,
+        ),
+        (
+            "sms",
+            "Urgent: Demo Bank app pk.com.demobank.app update failed. Install from "
+            "http://demobank-help.online/app.apk then call 03009876543",
+            "03009876543",
+            6,
+        ),
+        (
+            "telegram",
+            "Bhai DemoBank ka agent hun. Account verify karne ke liye CNIC photo "
+            "bhejo. Number 03331234567",
+            "03331234567",
+            8,
+        ),
+        (
+            "sms",
+            "Your Demo Bank card is locked. Unlock at https://demo-bank-verify.com "
+            "or dial 03331234567",
+            "03331234567",
+            9,
+        ),
+        (
+            "whatsapp",
+            "Demo Bank prize: claim Rs 1 lakh. Pay fee via IBAN PK12HABB0000001234567890 "
+            "then WhatsApp 03451234567",
+            "03451234567",
+            11,
+        ),
+        (
+            "sms",
+            "ڈیمو بینک سیکیورٹی الرٹ: 03451234567 پر رابطہ کریں ورنہ اکاؤنٹ بند۔",
+            "03451234567",
+            12,
+        ),
+        (
+            "facebook",
+            "Official DemoBank support. Reset password here demobank-login.xyz Contact 03001112233",
+            "03001112233",
+            14,
+        ),
+        (
+            "sms",
+            "DemoBank: suspicious login from Karachi. Confirm with OTP to 03001112233",
+            "03001112233",
+            15,
+        ),
+        (
+            "whatsapp",
+            "Salam, main Demo Bank ka officer. Aap ka loan approve. Fee JazzCash "
+            "03005556677 pe bhejein.",
+            "03005556677",
+            17,
+        ),
+        (
+            "sms",
+            "Final notice Demo Bank: update CNIC or account closes. Call 03005556677",
+            "03005556677",
+            20,
+        ),
+        (
+            "web",
+            "Customer complaint: received SMS claiming Demo Bank asked for EasyPaisa "
+            "to 03111222333 and wallet bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh",
+            "03111222333",
+            25,
+        ),
+    ]
+    out: list[ReportInput] = []
+    for i, (channel, text, number, days) in enumerate(rows):
+        out.append(
+            ReportInput(
+                text=text,
+                channel=channel if channel in {c.value for c in Channel} else Channel.OTHER.value,
+                number=number,
+                reporter=f"customer-{i + 1}",
+                reported_at=_ago(days, hours=i),
+                external_id=f"seed-fraud-{i + 1}",
+            )
+        )
+    return out
+
+
+async def _seed_fraud(session, tenant_id: uuid.UUID) -> dict[str, int]:
+    matcher = await load_matcher(session)
+    outcomes = await ingest_reports(
+        session,
+        tenant_id,
+        _fraud_complaints(),
+        source=SOURCE,
+        matcher=matcher,
+        require_match=False,
+    )
+    stored = sum(1 for o in outcomes if o.report_id and not o.duplicate)
+    dupes = sum(1 for o in outcomes if o.duplicate)
+    events = 0
+    for o in outcomes:
+        for ev in o.events:
+            # Spread observation times from the complaint when present
+            await process_event(session, tenant_id, ev)
+            events += 1
+    return {"fraud_reports": stored, "fraud_duplicates": dupes, "fraud_events": events}
+
+
+async def _seed_cases(session, tenant_id: uuid.UUID) -> dict[str, int]:
+    phishing = (
+        (
+            await session.execute(
+                select(Finding).where(
+                    Finding.module == Module.BRAND.value,
+                    Finding.category.in_(("phishing-site", "lookalike-domain")),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    fraud = (
+        (await session.execute(select(Finding).where(Finding.module == Module.FRAUD.value)))
+        .scalars()
+        .all()
+    )
+
+    async def upsert_case(title: str, severity: str, finding_ids: list[uuid.UUID]) -> uuid.UUID:
+        existing = (
+            await session.execute(select(Case).where(Case.title == title))
+        ).scalar_one_or_none()
+        if existing is None:
+            case = Case(
+                tenant_id=tenant_id,
+                title=title,
+                description=f"Seeded investigation: {title}",
+                status=CaseStatus.OPEN.value,
+                severity=severity,
+                assignee="soc-analyst",
+            )
+            session.add(case)
+            await session.flush()
+            case_id = case.id
+        else:
+            case_id = existing.id
+        if finding_ids:
+            await session.execute(
+                update(Finding).where(Finding.id.in_(finding_ids)).values(case_id=case_id)
+            )
+        return case_id
+
+    phish_ids = [f.id for f in phishing if f.category == "phishing-site"][:5]
+    fraud_ids = [f.id for f in fraud][:6]
+    await upsert_case("Phishing wave — Demo Bank lookalikes", Severity.CRITICAL.value, phish_ids)
+    await upsert_case("Fraud helpline spoofing campaign", Severity.HIGH.value, fraud_ids)
+    return {"cases": 2, "case_findings": len(phish_ids) + len(fraud_ids)}
+
+
+async def _seed_detection(session, tenant_id: uuid.UUID) -> dict[str, int]:
+    case = (
+        await session.execute(select(Case).where(Case.title.startswith("Phishing wave")).limit(1))
+    ).scalar_one_or_none()
+    if case is None:
+        return {"detection_rules": 0, "coverage": 0}
+    settings = DetectionSettings()
+    catalog = get_catalog()
+    result = await engine.build(
+        session,
+        engine.GenerationRequest(
+            case_ids=[case.id],
+            formats=["sigma", "yara", "kql", "spl"],
+            store=True,
+            origin=SOURCE,
+            name="demo-phishing-wave",
+        ),
+        settings,
+        catalog,
+        tenant_id,
+    )
+    # Promote one stored rule to stable (idempotent)
+    rule = (
+        await session.execute(select(DetectionRule).where(DetectionRule.origin == SOURCE).limit(1))
+    ).scalar_one_or_none()
+    if rule is not None:
+        rule.status = "stable"
+    cov_n = await upsert_coverage(
+        session,
+        tenant_id,
+        [
+            Declared(
+                technique_id="T1566.002",
+                source="seed-siem",
+                rule_name="Demo Bank phishing URL blocklist",
+            ),
+            Declared(
+                technique_id="T1598.002",
+                source="seed-siem",
+                rule_name="Demo Bank spoofed SMS heuristic",
+            ),
+        ],
+        replace_sources=None,
+    )
+    return {
+        "detection_rules": sum(1 for r in result.rules if r.stored),
+        "coverage": cov_n,
+    }
+
+
+async def _seed_ai_threats(session, tenant_id: uuid.UUID) -> dict[str, int]:
+    watches = [
+        ("pypi", "openai", "Official OpenAI Python SDK"),
+        ("npm", "@anthropic-ai/sdk", "Official Anthropic JS SDK"),
+        ("huggingface", "bert-base-uncased", "Baseline encoder model"),
+    ]
+    for eco, name, notes in watches:
+        stmt = (
+            insert(AIWatchItem)
+            .values(tenant_id=tenant_id, ecosystem=eco, name=name, notes=notes)
+            .on_conflict_do_nothing(constraint="uq_ai_watch_items_name")
+        )
+        await session.execute(stmt)
+
+    malicious_pkg = {
+        "type": "package",
+        "ecosystem": "pypi",
+        "target": "opneai",
+        "version": "0.0.7",
+        "verdict": "malicious",
+        "risk": 92,
+        "url": "https://pypi.org/project/opneai/",
+        "reasons": ["typosquat of openai", "install hook downloads payload"],
+        "typosquat_of": [{"target": "openai", "distance": 1}],
+        "signals": {"typosquat": True, "install_hook": True},
+        "iocs": {"urls": ["https://203.0.113.200/payload"], "ips": ["203.0.113.200"]},
+        "code": {
+            "install_hooks": ["setup.py:os.system"],
+            "findings": [
+                {
+                    "rule": "subprocess-shell",
+                    "severity": "high",
+                    "file": "setup.py",
+                    "line": 40,
+                }
+            ],
+        },
+    }
+    malicious_model = {
+        "type": "model",
+        "ecosystem": "huggingface",
+        "target": "demo-bank/customer-intent-v2",
+        "revision": "abc123",
+        "verdict": "malicious",
+        "risk": 88,
+        "url": "https://huggingface.co/demo-bank/customer-intent-v2",
+        "reasons": ["pickle with dangerous globals", "model card prompt injection"],
+        "signals": {"pickle_exec": True, "card_injection": True},
+        "files": [
+            {
+                "filename": "pytorch_model.bin",
+                "format": "pickle",
+                "verdict": "malicious",
+                "globals": [
+                    {"module": "os", "name": "system", "risk": "dangerous"},
+                    {"module": "subprocess", "name": "Popen", "risk": "dangerous"},
+                ],
+            }
+        ],
+        "iocs": {"urls": ["https://192.0.2.99/exfil"]},
+    }
+    clean_pkg = {
+        "type": "package",
+        "ecosystem": "pypi",
+        "target": "openai",
+        "version": "1.40.0",
+        "verdict": "clean",
+        "risk": 5,
+        "url": "https://pypi.org/project/openai/",
+        "reasons": ["matches watched package", "no dangerous install hooks"],
+        "signals": {},
+    }
+
+    scans = 0
+    findings = 0
+    for report, ttype in (
+        (malicious_pkg, "package"),
+        (malicious_model, "model"),
+        (clean_pkg, "package"),
+    ):
+        # Skip if an identical target+verdict scan already exists
+        from koopa.modules.ai_threats.models import AIScan
+
+        exists = (
+            await session.execute(
+                select(AIScan.id).where(
+                    AIScan.target == report["target"],
+                    AIScan.verdict == report["verdict"],
+                    AIScan.origin == SOURCE,
+                )
+            )
+        ).scalar_one_or_none()
+        if exists:
+            continue
+        scan = await store_scan(session, tenant_id, ttype, report, origin=SOURCE)
+        scans += 1
+        ev = build_event(report, source=SOURCE, require_match=False)
+        if ev is not None:
+            # Backdate created_at-ish via observed_at
+            ev.observed_at = _ago(4 if ttype == "package" else 6)
+            res = await process_event(session, tenant_id, ev)
+            if res.finding_id:
+                scan.finding_id = res.finding_id
+                findings += 1
+    return {"ai_watchlist": len(watches), "ai_scans": scans, "ai_findings": findings}
+
+
+async def _seed_collectors(session, tenant_id: uuid.UUID) -> dict[str, int]:
+    from koopa.core.models import CollectorRun
+
+    rows = await ensure_schedules(session, tenant_id)
+    # Fake past runs for a couple of collectors so the Collectors page is lively
+    targets = ["exposure.typosquat", "ai_threats.package-watch"]
+    added = 0
+    for name in targets:
+        row = next((r for r in rows if r.collector_name == name), None)
+        if row is None:
+            continue
+        existing = await session.scalar(
+            select(func.count())
+            .select_from(CollectorRun)
+            .where(CollectorRun.collector_name == name, CollectorRun.trigger == "scheduled")
+        )
+        if existing and existing > 0:
+            continue
+        finished = _ago(1, hours=2)
+        session.add(
+            CollectorRun(
+                tenant_id=tenant_id,
+                collector_name=name,
+                trigger="scheduled",
+                status="ok",
+                event_count=3 if "exposure" in name else 1,
+                started_at=finished - timedelta(seconds=12),
+                finished_at=finished,
+            )
+        )
+        row.last_run_at = finished
+        row.last_status = "ok"
+        row.last_event_count = 3 if "exposure" in name else 1
+        row.last_error = None
+        added += 1
+    return {"collector_schedules": len(rows), "collector_runs": added}
+
+
+async def _mint_api_key(tenant_id: uuid.UUID) -> str:
+    key, prefix, digest = generate_api_key()
+    async with admin_session() as s:
+        # Drop previous seed-demo keys so re-runs do not pile up useless rows
+        await s.execute(
+            delete(ApiKey).where(ApiKey.tenant_id == tenant_id, ApiKey.name == "seed-demo")
+        )
+        s.add(
+            ApiKey(
+                tenant_id=tenant_id,
+                name="seed-demo",
+                prefix=prefix,
+                key_hash=digest,
+                role=Role.ADMIN.value,
+            )
+        )
+    return key
+
+
+async def _counts(session) -> dict[str, int]:
+    from koopa.core.models import CollectorRun, CollectorSchedule, Entity
+    from koopa.modules.ai_threats.models import AIScan, AIWatchItem
+    from koopa.modules.detection.models import DetectionCoverage, DetectionRule
+    from koopa.modules.fraud.models import FraudReport
+
+    async def n(model) -> int:
+        return int(await session.scalar(select(func.count()).select_from(model)) or 0)
+
+    return {
+        "assets": await n(Asset),
+        "findings": await n(Finding),
+        "entities": await n(Entity),
+        "cases": await n(Case),
+        "fraud_reports": await n(FraudReport),
+        "detection_rules": await n(DetectionRule),
+        "detection_coverage": await n(DetectionCoverage),
+        "ai_watchlist": await n(AIWatchItem),
+        "ai_scans": await n(AIScan),
+        "collector_schedules": await n(CollectorSchedule),
+        "collector_runs": await n(CollectorRun),
+    }
+
+
+async def seed_demo(
+    *,
+    slug: str = "demo",
+    name: str = DEMO_BRAND,
+    reset: bool = False,
+) -> SeedSummary:
+    """Create or refresh a demo tenant. Idempotent unless ``reset`` is true."""
+    discover()
+    if reset:
+        await reset_demo_tenant(slug)
+    tenant = await _ensure_tenant(name, slug)
+    async with tenant_session(tenant.id) as session:
+        await _seed_assets(session, tenant.id)
+        await _seed_exposure(session, tenant.id)
+        await _seed_fraud(session, tenant.id)
+        await _seed_cases(session, tenant.id)
+        await _seed_detection(session, tenant.id)
+        await _seed_ai_threats(session, tenant.id)
+        await _seed_collectors(session, tenant.id)
+        counts = await _counts(session)
+    api_key = await _mint_api_key(tenant.id)
+    return SeedSummary(
+        tenant_id=tenant.id,
+        slug=slug,
+        name=name,
+        api_key=api_key,
+        counts=counts,
+    )

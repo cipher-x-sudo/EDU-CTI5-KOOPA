@@ -24,16 +24,16 @@ All modules share one CTI core: STIX-aligned graph, actor clustering, risk engin
 
 ```bash
 docker compose up -d --build
-docker compose exec api koopa create-tenant --name "Demo Bank" --slug demo
-docker compose exec api koopa create-api-key --tenant demo
+docker compose exec api koopa seed-demo    # Demo Bank tenant + offline data + admin API key
 ```
 
-Open the web dashboard at <http://localhost:8000/app> and sign in with the API key (API reference: <http://localhost:8000/docs>). Compose starts the API, pipeline workers and the **collector scheduler**. Details: [Development guide](docs/DEVELOPMENT.md), [Scheduler](docs/scheduler.md).
+Open the web dashboard at <http://localhost:8000/app> and sign in with the printed key (API reference: <http://localhost:8000/docs>). Compose starts the API, pipeline workers and the **collector scheduler**. Details: [Development guide](docs/DEVELOPMENT.md), [Demo data](docs/demo.md), [Scheduler](docs/scheduler.md).
 
 ## Documentation
 - [Product definition & problem statement](docs/PRODUCT.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development guide](docs/DEVELOPMENT.md)
+- [Demo tenant](docs/demo.md)
 - [Collector scheduler](docs/scheduler.md)
 - [Web dashboard](docs/dashboard.md)
 - Modules: [Exposure](docs/modules/exposure.md) · [Fraud](docs/modules/fraud.md) · [AI Analyst](docs/modules/analyst.md) · [Detection](docs/modules/detection.md) · [AI Threats](docs/modules/ai_threats.md)
