@@ -6,10 +6,10 @@ import asyncio
 import logging
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.bus import get_redis
@@ -24,6 +24,7 @@ from koopa.scheduler.cron import next_run_at, validate_cron
 log = logging.getLogger("koopa.scheduler")
 
 RUN_HISTORY_KEEP = 100
+ABANDONED_MSG = "abandoned (scheduler restarted or crashed)"
 
 
 @dataclass
@@ -147,6 +148,56 @@ async def release_lock(tenant_id: uuid.UUID, collector_name: str) -> None:
     await get_redis().delete(lock_key(tenant_id, collector_name))
 
 
+def lock_ttl_seconds(timeout: float) -> int:
+    """TTL must outlive wait_for so thread-backed collectors cannot overlap after timeout."""
+    return max(int(timeout * 2), int(timeout) + 30, 60)
+
+
+async def abandon_stale_runs(now: datetime | None = None) -> int:
+    """Mark runs left ``running`` past timeout+grace as abandoned; fix schedule last_status."""
+    settings = get_settings()
+    now = now or datetime.now(UTC)
+    grace = timedelta(seconds=settings.scheduler_run_timeout + 60)
+    cutoff = now - grace
+    fixed = 0
+    async with admin_session() as s:
+        tenants = (await s.execute(select(Tenant.id))).scalars().all()
+    for tid in tenants:
+        async with tenant_session(tid) as session:
+            stale = (
+                (
+                    await session.execute(
+                        select(CollectorRun).where(
+                            CollectorRun.status == "running",
+                            CollectorRun.started_at < cutoff,
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            names: set[str] = set()
+            for run in stale:
+                run.status = "error"
+                run.error = ABANDONED_MSG
+                run.finished_at = now
+                run.event_count = run.event_count or 0
+                names.add(run.collector_name)
+                fixed += 1
+            if names:
+                await session.execute(
+                    update(CollectorSchedule)
+                    .where(
+                        CollectorSchedule.collector_name.in_(names),
+                        CollectorSchedule.last_status == "running",
+                    )
+                    .values(last_status="error", last_error=ABANDONED_MSG)
+                )
+    if fixed:
+        log.warning("abandoned %d stale collector run(s)", fixed)
+    return fixed
+
+
 async def _prune_runs(session: AsyncSession, collector_name: str) -> None:
     rows = (
         (
@@ -176,7 +227,7 @@ async def execute_run(
     """Run one collector under lock; record schedule + run history. Never raises to caller."""
     settings = get_settings()
     timeout = settings.scheduler_run_timeout if timeout is None else timeout
-    lock_ttl = max(int(timeout) + 30, 60)
+    lock_ttl = lock_ttl_seconds(timeout)
 
     if not await try_lock(tenant_id, collector_name, lock_ttl):
         log.info("skip %s for %s: lock held", collector_name, tenant_id)
@@ -226,6 +277,7 @@ async def execute_run(
     status = "ok"
     error: str | None = None
     count = 0
+    timed_out = False
     try:
         count = await asyncio.wait_for(
             run_collector(collector_name, tenant_id, cfg),
@@ -233,14 +285,17 @@ async def execute_run(
         )
     except TimeoutError:
         status = "timeout"
+        timed_out = True
         error = f"timed out after {timeout}s"
-        log.warning("%s for %s timed out", collector_name, tenant_id)
+        log.warning("%s for %s timed out (lock held until TTL)", collector_name, tenant_id)
     except Exception as exc:
         status = "error"
         error = str(exc)[:2000]
         log.exception("collector %s failed for %s", collector_name, tenant_id)
     finally:
-        await release_lock(tenant_id, collector_name)
+        # On timeout, thread-backed work may still run; keep the lock until Redis TTL.
+        if not timed_out:
+            await release_lock(tenant_id, collector_name)
 
     finished = datetime.now(UTC)
     async with tenant_session(tenant_id) as session:

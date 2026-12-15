@@ -19,11 +19,14 @@ from koopa.db import tenant_session
 from koopa.scheduler import tick
 from koopa.scheduler.cron import next_run_at, validate_cron
 from koopa.scheduler.service import (
+    ABANDONED_MSG,
+    abandon_stale_runs,
     compute_next_run,
     ensure_schedules,
     execute_run,
     list_due_for_tenant,
     lock_key,
+    lock_ttl_seconds,
     try_lock,
 )
 
@@ -234,3 +237,45 @@ async def test_run_timeout(client, monkeypatch):
     monkeypatch.setattr(svc, "run_collector", slow)
     run = await execute_run(client.tenant_id, FAKE, timeout=0.2, trigger="manual")
     assert run.status == "timeout"
+    # Lock must remain until Redis TTL so thread-backed work cannot overlap.
+    assert await get_redis().exists(lock_key(client.tenant_id, FAKE))
+    assert lock_ttl_seconds(0.2) >= 60
+
+
+async def test_abandon_stale_running_runs(client):
+    tid = client.tenant_id
+    old = datetime.now(UTC) - timedelta(hours=2)
+    async with tenant_session(tid) as s:
+        await ensure_schedules(s, tid)
+        s.add(
+            CollectorRun(
+                tenant_id=tid,
+                collector_name=FAKE,
+                trigger="scheduled",
+                status="running",
+                started_at=old,
+            )
+        )
+        row = (
+            await s.execute(
+                select(CollectorSchedule).where(CollectorSchedule.collector_name == FAKE)
+            )
+        ).scalar_one()
+        row.last_status = "running"
+
+    n = await abandon_stale_runs()
+    assert n >= 1
+    async with tenant_session(tid) as s:
+        runs = (
+            (await s.execute(select(CollectorRun).where(CollectorRun.collector_name == FAKE)))
+            .scalars()
+            .all()
+        )
+        assert any(r.status == "error" and r.error == ABANDONED_MSG for r in runs)
+        sched = (
+            await s.execute(
+                select(CollectorSchedule).where(CollectorSchedule.collector_name == FAKE)
+            )
+        ).scalar_one()
+        assert sched.last_status == "error"
+        assert sched.last_error == ABANDONED_MSG

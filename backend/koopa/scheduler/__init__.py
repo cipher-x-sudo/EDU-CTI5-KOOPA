@@ -7,33 +7,41 @@ import logging
 
 from koopa.config import get_settings
 from koopa.modules import discover
-from koopa.scheduler.service import execute_run, find_due_jobs
+from koopa.scheduler.service import abandon_stale_runs, execute_run, find_due_jobs
 
 log = logging.getLogger("koopa.scheduler")
 
 
 async def tick() -> None:
-    """Find due schedules and run each; one failure must not stop the others."""
+    """Find due schedules and run each with bounded concurrency; failures stay isolated."""
+    await abandon_stale_runs()
     jobs = await find_due_jobs()
     if not jobs:
         return
-    log.info("due jobs: %d", len(jobs))
-    for job in jobs:
+    settings = get_settings()
+    limit = max(1, settings.scheduler_concurrency)
+    sem = asyncio.Semaphore(limit)
+    log.info("due jobs: %d (concurrency=%d)", len(jobs), limit)
+
+    async def _one(job) -> None:
         trigger = "manual" if job.run_requested else "scheduled"
-        try:
-            await execute_run(
-                job.tenant_id,
-                job.collector_name,
-                config=dict(job.config or {}),
-                cron_override=job.cron,
-                trigger=trigger,
-            )
-        except Exception:
-            log.exception(
-                "unexpected failure running %s for tenant %s",
-                job.collector_name,
-                job.tenant_id,
-            )
+        async with sem:
+            try:
+                await execute_run(
+                    job.tenant_id,
+                    job.collector_name,
+                    config=dict(job.config or {}),
+                    cron_override=job.cron,
+                    trigger=trigger,
+                )
+            except Exception:
+                log.exception(
+                    "unexpected failure running %s for tenant %s",
+                    job.collector_name,
+                    job.tenant_id,
+                )
+
+    await asyncio.gather(*(_one(job) for job in jobs))
 
 
 async def run(stop: asyncio.Event | None = None) -> None:
@@ -48,10 +56,12 @@ async def run(stop: asyncio.Event | None = None) -> None:
         return
 
     log.info(
-        "scheduler started (interval=%ss timeout=%ss)",
+        "scheduler started (interval=%ss timeout=%ss concurrency=%s)",
         settings.scheduler_interval_seconds,
         settings.scheduler_run_timeout,
+        settings.scheduler_concurrency,
     )
+    await abandon_stale_runs()
     while stop is None or not stop.is_set():
         try:
             await tick()

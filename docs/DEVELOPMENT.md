@@ -10,6 +10,18 @@ docker compose exec api koopa create-api-key --tenant demo      # prints the key
 
 API docs: <http://localhost:8000/docs>. Add `--profile full` to also start OpenSearch and MinIO.
 
+Compose publishes Postgres on host port **5432** by default (`KOOPA_PG_HOST_PORT`).
+If another Postgres already binds 5432, set in `.env` (see `.env.example`):
+
+```bash
+KOOPA_PG_HOST_PORT=5433
+KOOPA_DATABASE_URL=postgresql+asyncpg://koopa_app:koopa_app@localhost:5433/koopa
+KOOPA_DATABASE_ADMIN_URL=postgresql+asyncpg://koopa:koopa@localhost:5433/koopa
+```
+
+Local pytest uses the same host port in `KOOPA_DATABASE_URL` / `KOOPA_DATABASE_ADMIN_URL`
+(defaults in `tests/conftest.py` assume 5432; override those env vars when using 5433).
+
 ## Run locally (without Docker)
 
 Requirements: Python 3.12+, PostgreSQL 16, Redis 7, [uv](https://docs.astral.sh/uv/).

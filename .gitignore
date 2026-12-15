@@ -9,3 +9,5 @@ dist/
 build/
 node_modules/
 .claude/worktrees/
+backend/uv.lock
+uv.lock

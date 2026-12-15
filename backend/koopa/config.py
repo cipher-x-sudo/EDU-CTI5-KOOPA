@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     scheduler_enabled: bool = True
     scheduler_interval_seconds: float = 30.0
     scheduler_run_timeout: float = 300.0
+    scheduler_concurrency: int = 4
 
 
 @lru_cache

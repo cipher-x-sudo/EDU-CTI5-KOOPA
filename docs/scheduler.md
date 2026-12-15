@@ -22,14 +22,28 @@ worker.
    ensures each has schedule rows, and selects due rows:
    - `enabled` and `next_run_at <= now`, or
    - `run_requested` (from `POST /v1/collectors/{name}/run`)
-2. Streaming collectors (`schedule is None`) are never due on cron; they can still be
+2. Due jobs in one tick run with bounded concurrency (`KOOPA_SCHEDULER_CONCURRENCY`,
+   default 4) so one slow collector does not serialise the rest.
+3. Streaming collectors (`schedule is None`) are never due on cron; they can still be
    started with **Run now**.
-3. A Redis lock `koopa:scheduler:lock:{tenant_id}:{collector}` (NX + TTL) prevents
+4. A Redis lock `koopa:scheduler:lock:{tenant_id}:{collector}` (NX + TTL) prevents
    double runs across replicas.
-4. Each run is wrapped in `asyncio.wait_for` (`KOOPA_SCHEDULER_RUN_TIMEOUT`, default 300s).
-5. Status, error and event count are written to `collector_schedules` and a row in
+5. Each run is wrapped in `asyncio.wait_for` (`KOOPA_SCHEDULER_RUN_TIMEOUT`, default 300s).
+6. Status, error and event count are written to `collector_schedules` and a row in
    `collector_runs`; `next_run_at` is recomputed with croniter.
-6. One failing collector does not stop the tick for others.
+7. One failing collector does not stop the tick for others.
+8. On start and each tick, runs still `running` after timeout + 60 s grace are marked
+   `error` with `abandoned (scheduler restarted or crashed)` (same for
+   `collector_schedules.last_status`).
+
+## Timeouts and Redis locks
+
+Collectors that block in `asyncio.to_thread` (for example AI Threats scanners) keep
+running after `asyncio.wait_for` raises. On timeout the scheduler **does not** delete the
+Redis lock early: the lock TTL is at least **2×** the run timeout (and at least
+`timeout + 30` s). That way a timed-out job cannot be started again while the old thread
+may still be working. Successful and failed (non-timeout) runs still release the lock in
+`finally`.
 
 ## Defaults for a new tenant
 
@@ -44,6 +58,7 @@ by the loop until requested.
 | `KOOPA_SCHEDULER_ENABLED` | `true` | When `false`, the process stays up but runs no jobs (dev kill switch) |
 | `KOOPA_SCHEDULER_INTERVAL_SECONDS` | `30` | Poll interval |
 | `KOOPA_SCHEDULER_RUN_TIMEOUT` | `300` | Per-run timeout in seconds |
+| `KOOPA_SCHEDULER_CONCURRENCY` | `4` | Max concurrent collector runs per tick |
 
 ## API
 
