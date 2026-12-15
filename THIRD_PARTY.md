@@ -21,3 +21,4 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [Sigma](https://github.com/SigmaHQ/sigma-specification) rule format (specification only, no rules copied) | DRL 1.1 (specification) | Detection: Sigma rule structure |
 | [picklescan](https://github.com/mmaitre314/picklescan) and [modelscan](https://github.com/protectai/modelscan) (ideas only, no code copied) | MIT / Apache-2.0 | AI Threats: approach of static pickle-opcode scanning and dangerous-global lists |
 | [httpx](https://www.python-httpx.org/) | BSD-3-Clause | AI Threats: Hugging Face Hub and PyPI/npm registry clients (extra `ai_threats`) |
+| [croniter](https://github.com/kiorky/croniter) | MIT | Core: parse collector cron schedules and compute next_run_at |

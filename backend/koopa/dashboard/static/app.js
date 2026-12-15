@@ -101,6 +101,7 @@ const ICON = {
   analyst: '<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1z"/>',
   aithreats: '<path d="M21 10.1V8h-2V6a2 2 0 0 0-2-2h-2V2h-2v2h-2V2H9v2H7a2 2 0 0 0-2 2v2H3v2h2v2H3v2h2v2a2 2 0 0 0 2 2h2v2h2v-2h2v2h2v-2h2a2 2 0 0 0 2-2v-2h2v-2h-2v-2h2zM15 15H9V9h6v6z"/>',
   detection: '<path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/>',
+  collectors: '<path d="M12 2a4 4 0 0 1 4 4v1h2a2 2 0 0 1 2 2v3h-2.1a5 5 0 0 0-9.8 0H6V9a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4zm-5 10a3 3 0 0 1 5.8-1H20v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7h3.2A3 3 0 0 1 7 12z"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="currentColor">${ICON[n]}</svg>`;
 
@@ -118,6 +119,7 @@ const PAGES = [
   { id: "aithreats", title: "AI Threats", render: pageAIThreats },
   { group: "Settings" },
   { id: "assets", title: "Assets", render: pageAssets },
+  { id: "collectors", title: "Collectors", render: pageCollectors },
 ];
 
 // ------------------------------------------------------------------ shell & routing
@@ -979,6 +981,104 @@ async function pageAIThreats(el) {
       bindFindingLinks(body);
     });
   }
+}
+
+// ------------------------------------------------------------------ collectors
+
+const runStatusPill = (s) => {
+  if (!s) return '<span class="muted">—</span>';
+  const cls = s === "ok" ? "sev-low" : s === "running" ? "sev-medium" : "sev-high";
+  return `<span class="pill ${cls}">${esc(s)}</span>`;
+};
+
+async function pageCollectors(el) {
+  el.innerHTML = header("Collectors", "Enable schedules, set cron overrides and run collectors on demand") +
+    `<div class="card" id="clist"><div class="loading">Loading…</div></div>`;
+
+  async function load() {
+    const items = await api("/v1/collectors");
+    const box = $("#clist", el);
+    if (!items.length) {
+      box.innerHTML = `<div class="empty">No collectors registered</div>`;
+      return;
+    }
+    box.innerHTML = `<table><thead><tr>
+      <th>Collector</th><th>Module</th><th>Schedule</th><th>Enabled</th>
+      <th>Last run</th><th>Status</th><th>Events</th><th></th>
+    </tr></thead><tbody>${items.map((c) => {
+      const sched = c.streaming ? "streaming" : esc(c.effective_cron || c.default_schedule || "—");
+      const override = c.cron ? ` <span class="muted small">(override)</span>` : "";
+      return `<tr data-name="${esc(c.name)}">
+        <td class="mono">${esc(c.name)}</td>
+        <td>${label(c.module)}</td>
+        <td class="mono small">${sched}${override}</td>
+        <td><label class="check"><input type="checkbox" data-en="${esc(c.name)}" ${c.enabled ? "checked" : ""} ${c.streaming ? "title=\"Streaming: scheduler skips until Run now\"" : ""}></label></td>
+        <td class="muted small">${ago(c.last_run_at)}</td>
+        <td>${runStatusPill(c.last_status)}</td>
+        <td>${c.last_event_count != null ? c.last_event_count : "—"}</td>
+        <td class="row-actions">
+          <button class="ghost small" data-run="${esc(c.name)}">Run now</button>
+          <button class="ghost small" data-edit="${esc(c.name)}">Edit</button>
+        </td>
+      </tr>`;
+    }).join("")}</tbody></table>`;
+
+    $$("[data-en]", box).forEach((inp) => {
+      inp.onchange = async () => {
+        try {
+          await api(`/v1/collectors/${encodeURIComponent(inp.dataset.en)}`, {
+            method: "PUT", body: { enabled: inp.checked },
+          });
+          toast(inp.checked ? "Enabled" : "Disabled");
+        } catch (err) { toast(err.message, true); inp.checked = !inp.checked; }
+      };
+    });
+    $$("[data-run]", box).forEach((btn) => {
+      btn.onclick = async () => {
+        busy(btn, true);
+        try {
+          await api(`/v1/collectors/${encodeURIComponent(btn.dataset.run)}/run`, { method: "POST" });
+          toast("Run queued");
+          load();
+        } catch (err) { toast(err.message, true); }
+        finally { busy(btn, false); }
+      };
+    });
+    $$("[data-edit]", box).forEach((btn) => {
+      btn.onclick = () => {
+        const c = items.find((x) => x.name === btn.dataset.edit);
+        if (!c) return;
+        const body = openDrawer(esc(c.name), `
+          <form id="cedit" class="stack">
+            <label>Cron override <span class="muted small">(empty = collector default${c.default_schedule ? `: ${esc(c.default_schedule)}` : " / streaming"})</span></label>
+            <input name="cron" value="${esc(c.cron || "")}" placeholder="${esc(c.default_schedule || "streaming")}" ${c.streaming && !c.cron ? "" : ""}>
+            <label>Config (JSON)</label>
+            <textarea name="config" rows="10" class="mono">${esc(JSON.stringify(c.config || {}, null, 2))}</textarea>
+            <label class="check"><input type="checkbox" name="enabled" ${c.enabled ? "checked" : ""}> Enabled</label>
+            <button type="submit">Save</button>
+          </form>
+          <div class="muted small" style="margin-top:12px">Recent runs load after save; use Run now to queue immediately.</div>
+        `, c.streaming ? "Streaming collector" : `Next: ${fmtDate(c.next_run_at)}`);
+        $("#cedit", body).onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          let config;
+          try { config = JSON.parse(String(fd.get("config") || "{}")); }
+          catch { toast("Config must be valid JSON", true); return; }
+          const cron = String(fd.get("cron") || "").trim();
+          try {
+            await api(`/v1/collectors/${encodeURIComponent(c.name)}`, {
+              method: "PUT",
+              body: { enabled: fd.get("enabled") === "on", cron, clear_cron: cron === "", config },
+            });
+            toast("Saved"); closeDrawer(); load();
+          } catch (err) { toast(err.message, true); }
+        };
+      };
+    });
+  }
+
+  try { await load(); } catch (err) { $("#clist", el).innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
 }
 
 // ------------------------------------------------------------------ boot

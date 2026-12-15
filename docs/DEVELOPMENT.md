@@ -28,7 +28,12 @@ uv venv && uv pip install -e ".[dev]"
 .venv/bin/koopa create-api-key --tenant demo
 .venv/bin/uvicorn koopa.main:app --reload     # API
 .venv/bin/koopa worker                        # pipeline worker (separate shell)
+.venv/bin/koopa scheduler                     # collector scheduler (separate shell)
 ```
+
+Set `KOOPA_SCHEDULER_ENABLED=false` to keep the scheduler process idle in development.
+See [scheduler.md](scheduler.md).
+
 
 ## Two database roles
 | Role | Used by | Why |

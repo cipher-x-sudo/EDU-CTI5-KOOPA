@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from koopa import __version__
-from koopa.api.routes import assets, cases, events, findings, graph, health
+from koopa.api.routes import assets, cases, collectors, events, findings, graph, health
 from koopa.modules import routers as module_routers
 
 DASHBOARD_DIR = Path(__file__).parent / "dashboard" / "static"
@@ -26,6 +26,7 @@ def create_app() -> FastAPI:
         findings.router,
         cases.router,
         graph.router,
+        collectors.router,
     ):
         app.include_router(r)
     for r in module_routers():

@@ -38,3 +38,8 @@ def register(cls: type[Collector]) -> type[Collector]:
 
 def registry() -> dict[str, type[Collector]]:
     return dict(_REGISTRY)
+
+
+def unregister(name: str) -> None:
+    """Remove a collector from the registry (tests)."""
+    _REGISTRY.pop(name, None)

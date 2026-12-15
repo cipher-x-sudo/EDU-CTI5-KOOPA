@@ -16,6 +16,7 @@ dependencies = [
     "redis>=5.0",
     "tldextract>=5.1",
     "idna>=3.7",
+    "croniter>=2.0",
 ]
 
 [project.optional-dependencies]

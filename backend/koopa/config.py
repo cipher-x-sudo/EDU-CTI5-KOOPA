@@ -24,6 +24,11 @@ class Settings(BaseSettings):
     domain_similarity_threshold: float = 0.80
     finding_min_risk: int = 20
 
+    # Collector scheduler (separate process: ``koopa scheduler``)
+    scheduler_enabled: bool = True
+    scheduler_interval_seconds: float = 30.0
+    scheduler_run_timeout: float = 300.0
+
 
 @lru_cache
 def get_settings() -> Settings:

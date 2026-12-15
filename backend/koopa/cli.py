@@ -13,11 +13,24 @@ from koopa.db import admin_session
 from koopa.security import generate_api_key
 
 
+def _alembic_root() -> Path:
+    """Directory that contains ``alembic.ini`` and ``migrations/``.
+
+    Editable checkouts keep them next to the ``koopa`` package; the Docker image
+    installs the wheel into site-packages but still copies those paths to ``/app``.
+    """
+    here = Path(__file__).resolve().parent
+    for candidate in (Path("/app"), here.parent, Path.cwd()):
+        if (candidate / "alembic.ini").is_file() and (candidate / "migrations").is_dir():
+            return candidate
+    return here.parent
+
+
 def migrate(url: str | None = None) -> None:
     from alembic import command
     from alembic.config import Config
 
-    root = Path(__file__).resolve().parent.parent
+    root = _alembic_root()
     cfg = Config(str(root / "alembic.ini"))
     cfg.set_main_option("script_location", str(root / "migrations"))
     if url:
@@ -29,6 +42,12 @@ async def create_tenant(name: str, slug: str) -> Tenant:
     async with admin_session() as s:
         tenant = Tenant(name=name, slug=slug)
         s.add(tenant)
+        await s.flush()
+        tenant_id = tenant.id
+    # New tenants get every registered collector enabled (streaming still skipped by the loop).
+    from koopa.scheduler.service import seed_tenant_schedules
+
+    await seed_tenant_schedules(tenant_id)
     return tenant
 
 
@@ -56,6 +75,7 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--name", default="default")
     k.add_argument("--role", choices=[r.value for r in Role], default=Role.ADMIN.value)
     sub.add_parser("worker", help="run a pipeline worker")
+    sub.add_parser("scheduler", help="run the collector scheduler")
     sub.add_parser("collectors", help="list registered collectors")
     rc = sub.add_parser("run-collector", help="run a collector once for a tenant")
     rc.add_argument("name")
@@ -77,6 +97,10 @@ def main(argv: list[str] | None = None) -> None:
         from koopa.worker import main as worker_main
 
         worker_main()
+    elif args.cmd == "scheduler":
+        from koopa.scheduler import main as scheduler_main
+
+        scheduler_main()
     elif args.cmd == "collectors":
         from koopa.collectors import registry
         from koopa.modules import discover
