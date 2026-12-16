@@ -1,0 +1,232 @@
+"""CT auto fallback, incremental crt.sh high-water, and verify status honesty."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, patch
+
+import httpx
+import pytest
+
+from koopa.collectors import CollectorContext, NotConfigured
+from koopa.modules.exposure.collectors import CTStreamCollector
+from koopa.modules.exposure.ct import CrtshSource, CTEntry, FakeCTSource, parse_crtsh_row
+from koopa.modules.exposure.resolver import FakeResolver, FallbackResolver, build_resolver
+from koopa.verify.harness import classify_verify_status
+
+ASSETS = [
+    {
+        "id": str(uuid.uuid4()),
+        "type": "domain",
+        "value": "meezanbank.com",
+        "criticality": 5,
+    },
+    {
+        "id": str(uuid.uuid4()),
+        "type": "brand",
+        "value": "Meezan Bank",
+        "attributes": {"aliases": ["Meezan"]},
+        "criticality": 5,
+    },
+]
+
+
+def _row(i: int, host: str) -> dict:
+    return {
+        "id": i,
+        "common_name": host,
+        "name_value": host,
+        "issuer_name": "Test CA",
+        "not_before": "2026-01-01T00:00:00",
+        "not_after": "2027-01-01T00:00:00",
+        "serial_number": f"s{i}",
+    }
+
+
+@pytest.mark.parametrize(
+    ("events", "source_ok", "source_error", "want"),
+    [
+        (3, True, None, "ok"),
+        (0, True, None, "ok-empty"),
+        (0, False, "crt.sh 502", "not-verified"),
+        (0, None, "timeout", "not-verified"),
+        (2, False, "partial", "ok"),  # had data despite later error note
+    ],
+)
+def test_classify_verify_status(events, source_ok, source_error, want):
+    status, note = classify_verify_status(
+        events=events, source_ok=source_ok, source_error=source_error
+    )
+    assert status == want
+    if want == "not-verified":
+        assert note.startswith("source error:")
+
+
+async def test_crtsh_incremental_skips_old_ids():
+    rows = [
+        _row(30, "meezan-login.top"),
+        _row(20, "meezanbnak.com"),
+        _row(10, "old.example"),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=rows, headers={"content-type": "application/json"})
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        src = CrtshSource(
+            ["meezan"], limit=10, after_id=15, client=client, base_url="https://crt.sh/"
+        )
+        entries = [e async for e in src.entries()]
+    assert src.ok
+    assert src.high_water_id == 30
+    hosts = {d for e in entries for d in e.domains}
+    assert "meezan-login.top" in hosts
+    assert "meezanbnak.com" in hosts
+    assert "old.example" not in hosts  # id 10 <= after_id 15
+    assert src.rows_new == 2
+
+
+async def test_crtsh_source_marks_failure():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(502, text="bad gateway")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        src = CrtshSource(["x"], limit=5, client=client, base_url="https://crt.sh/")
+        entries = [e async for e in src.entries()]
+    assert entries == []
+    assert src.ok is False
+    assert src.error
+
+
+async def test_crtsh_empty_404_is_ok_not_failure():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, text="not found")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        src = CrtshSource(["none"], limit=5, client=client, base_url="https://crt.sh/")
+        entries = [e async for e in src.entries()]
+    assert entries == []
+    assert src.ok is True
+    assert src.error is None
+
+
+async def test_auto_falls_back_to_crtsh_when_certstream_probe_fails():
+    rows = [_row(99, "meezan-secure-login.top")]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=rows, headers={"content-type": "application/json"})
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        crtsh = CrtshSource(
+            ["meezan"], limit=5, client=client, base_url="https://crt.sh/", after_id=None
+        )
+        col = CTStreamCollector()
+        with (
+            patch(
+                "koopa.modules.exposure.collectors.probe_certstream",
+                new=AsyncMock(return_value="TimeoutError: "),
+            ),
+            patch.object(col, "_crtsh_source", return_value=crtsh),
+            patch(
+                "koopa.modules.exposure.collectors.load_crtsh_state",
+                new=AsyncMock(return_value={}),
+            ),
+            patch(
+                "koopa.modules.exposure.collectors.save_crtsh_state",
+                new=AsyncMock(),
+            ),
+        ):
+            ctx = CollectorContext(
+                tenant_id=uuid.uuid4(),
+                assets=ASSETS,
+                config={"ct_backend": "auto", "ct_min_score": 0.7},
+            )
+            events = [e async for e in col.run(ctx)]
+    assert any("auto→crtsh" in n for n in col.notes)
+    assert col.source_ok is True
+    assert events
+    assert events[0].observables[0].value == "meezan-secure-login.top"
+
+
+async def test_auto_raises_not_configured_when_both_fail():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(502, text="bad")
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        crtsh = CrtshSource(["x"], limit=3, client=client, base_url="https://crt.sh/")
+        col = CTStreamCollector()
+        with (
+            patch(
+                "koopa.modules.exposure.collectors.probe_certstream",
+                new=AsyncMock(return_value="TimeoutError: blocked"),
+            ),
+            patch.object(col, "_crtsh_source", return_value=crtsh),
+            patch(
+                "koopa.modules.exposure.collectors.load_crtsh_state",
+                new=AsyncMock(return_value={}),
+            ),
+            patch(
+                "koopa.modules.exposure.collectors.save_crtsh_state",
+                new=AsyncMock(),
+            ),
+        ):
+            ctx = CollectorContext(
+                tenant_id=uuid.uuid4(),
+                assets=ASSETS,
+                config={"ct_backend": "auto"},
+            )
+            with pytest.raises(NotConfigured, match="certstream failed.*crt.sh failed"):
+                [e async for e in col.run(ctx)]
+
+
+async def test_injected_source_still_works():
+    entry = CTEntry(
+        domains=["meezan-phish.top"],
+        fingerprint="ab" * 32,
+        issuer="Test",
+        not_before=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    col = CTStreamCollector(FakeCTSource([entry]))
+    ctx = CollectorContext(tenant_id=uuid.uuid4(), assets=ASSETS, config={"ct_min_score": 0.7})
+    events = [e async for e in col.run(ctx)]
+    assert len(events) == 1
+    assert col.source_ok is True
+
+
+async def test_dns_fallback_on_timeout():
+    class TimeoutResolver:
+        async def resolve(self, domain: str):
+            from koopa.modules.exposure.resolver import DnsResult
+
+            return DnsResult(domain, status="timeout", error="timeout")
+
+    fallback = FakeResolver({"lookalike.example": {"A": ["198.51.100.1"]}})
+    wrapped = FallbackResolver(TimeoutResolver(), fallback)
+    res = await wrapped.resolve("lookalike.example")
+    assert res.registered and res.a == ["198.51.100.1"]
+    assert wrapped.fallback_used == 1
+
+
+def test_build_resolver_wraps_fallback_by_default():
+    r = build_resolver({"dns_timeout": 1.0, "dns_fallback_on_timeout": True})
+    assert isinstance(r, FallbackResolver)
+    r2 = build_resolver(
+        {
+            "dns_nameservers": ["8.8.8.8", "1.1.1.1"],
+            "dns_fallback_nameservers": ["8.8.8.8", "1.1.1.1"],
+            "dns_fallback_on_timeout": True,
+        }
+    )
+    assert not isinstance(r2, FallbackResolver)
+
+
+def test_parse_crtsh_row_keeps_id():
+    e = parse_crtsh_row(_row(42, "example-lookalike.test"))
+    assert e is not None
+    assert e.extra.get("crtsh_id") == 42

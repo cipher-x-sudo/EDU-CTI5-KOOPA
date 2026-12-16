@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     domain_similarity_threshold: float = 0.80
     finding_min_risk: int = 20
 
+    # Certificate Transparency (shared; exposure collectors read this)
+    # Override the public certstream feed with a self-hosted server when needed.
+    ct_certstream_url: str = "wss://certstream.calidog.io/"
+
     # Collector scheduler (separate process: ``koopa scheduler``)
     scheduler_enabled: bool = True
     scheduler_interval_seconds: float = 30.0

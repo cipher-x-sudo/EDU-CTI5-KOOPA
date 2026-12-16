@@ -46,7 +46,7 @@ Unicode form and permutation type.
 | Name | Schedule | Output |
 |---|---|---|
 | `exposure.typosquat` | daily (`17 3 * * *`) | `lookalike-domain` for every registered permutation of each `domain` asset |
-| `exposure.ct-stream` | streaming | `lookalike-domain` for brand lookalike names in new certificates |
+| `exposure.ct-stream` | every 2 h (`23 */2 * * *`) | `lookalike-domain` for brand lookalike names in new certificates |
 | `exposure.page-check` | every 6 h (`47 */6 * * *`) | `phishing-site` for candidate sites whose page analysis shows phishing |
 
 All events use `module = brand`.
@@ -61,15 +61,15 @@ it, the pipeline matches it itself; when it does not (short brands such as `hbl.
 event carries `asset_id` of the imitated domain. Candidates that are official assets are
 dropped.
 
-**`exposure.ct-stream`.** Reads `certificate_update` messages from a certstream-compatible
-server (calidog certstream-server, certstream-server-go). A cheap pre-filter
-(Aho-Corasick on homoglyph skeletons of the brand terms, or label length close to an
-official label) sends only plausible names to `AssetMatcher.match`; official names and
-scores below `ct_min_score` are dropped. Hosts are deduplicated with an LRU set
-(`ct_dedupe_size`). Observables: the hostname (wildcards stripped) and the certificate
-fingerprint (`x509-certificate`, SHA-256 when available) with a `x-koopa-certificate-for`
-relation. Signals: `valid_tls`, `created_at` (certificate `not_before`, for the risk
-engine's freshness bonus). Evidence: issuer, validity, CT log, all names, the match.
+**`exposure.ct-stream`.** Default `ct_backend=auto`: probe the certstream websocket
+(`KOOPA_CT_CERTSTREAM_URL` / `certstream_url`, default calidog); on failure poll
+[crt.sh](https://crt.sh) incrementally from the tenant's stored high-water `crtsh_id`
+(in `collector_schedules.config.crtsh_state`). Scheduled every 2 hours so polling runs
+without a long-lived stream process. Raise `NotConfigured` only when both backends fail.
+A cheap pre-filter (Aho-Corasick on brand skeletons / label length) sends only plausible
+names to `AssetMatcher.match`; official names and scores below `ct_min_score` are dropped.
+Hosts are deduplicated with an LRU set (`ct_dedupe_size`). Observables: hostname and
+certificate fingerprint with `x-koopa-certificate-for`. Signals: `valid_tls`, `created_at`.
 
 **`exposure.page-check`.** Candidates come from config (`urls` / `domains`) or, by default,
 from the tenant's open `lookalike-domain` findings (read through a tenant-scoped session,

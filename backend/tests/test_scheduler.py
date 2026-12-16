@@ -82,7 +82,8 @@ def test_validate_and_next_run():
     nxt = next_run_at("0 */6 * * *", base)
     assert nxt == datetime(2026, 1, 1, 6, 0, tzinfo=UTC)
     assert compute_next_run(FAKE, None, base) is not None
-    assert compute_next_run("exposure.ct-stream", None, base) is None
+    # CT is scheduled (auto/crt.sh poll); no longer a pure streaming collector.
+    assert compute_next_run("exposure.ct-stream", None, base) is not None
 
 
 async def test_due_job_selection(client):

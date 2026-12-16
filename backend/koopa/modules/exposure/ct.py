@@ -101,6 +101,7 @@ class CertstreamSource:
     """Websocket client for a certstream-compatible server, with reconnect and backoff.
 
     ``max_reconnects=None`` reconnects forever (streaming collectors run until cancelled).
+    ``listen_seconds`` stops the run after a bounded window (scheduled / verify runs).
     """
 
     def __init__(
@@ -110,12 +111,17 @@ class CertstreamSource:
         backoff: float = 1.0,
         max_backoff: float = 60.0,
         open_timeout: float = 15.0,
+        listen_seconds: float | None = None,
     ):
         self.url = url
         self.max_reconnects = max_reconnects
         self.backoff = backoff
         self.max_backoff = max_backoff
         self.open_timeout = open_timeout
+        self.listen_seconds = listen_seconds
+        self.connected = False
+        self.error: str | None = None
+        self.entries_seen = 0
 
     async def entries(self) -> AsyncIterator[CTEntry]:
         from websockets.asyncio.client import connect  # optional dependency
@@ -123,23 +129,45 @@ class CertstreamSource:
 
         attempt = 0
         delay = self.backoff
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.listen_seconds if self.listen_seconds is not None else None
         while True:
+            if deadline is not None and loop.time() >= deadline:
+                return
             try:
                 async with connect(
                     self.url, open_timeout=self.open_timeout, max_size=2**22, ping_interval=20
                 ) as ws:
+                    self.connected = True
                     delay = self.backoff
                     async for raw in ws:
+                        if deadline is not None and loop.time() >= deadline:
+                            return
                         entry = parse_certstream(raw)
                         if entry is not None:
+                            self.entries_seen += 1
                             yield entry
             except (OSError, TimeoutError, WebSocketException) as exc:
+                self.error = f"{type(exc).__name__}: {exc}"
                 log.warning("certstream connection to %s failed: %s", self.url, exc)
             attempt += 1
             if self.max_reconnects is not None and attempt > self.max_reconnects:
                 return
             await asyncio.sleep(delay + random.uniform(0, delay / 2))
             delay = min(delay * 2, self.max_backoff)
+
+
+async def probe_certstream(url: str, open_timeout: float = 8.0) -> str | None:
+    """Return ``None`` when a certstream URL accepts a websocket; else an error string."""
+    try:
+        from websockets.asyncio.client import connect
+
+        async with connect(url, open_timeout=open_timeout, max_size=2**20) as ws:
+            # Connection alone is enough; do not wait for a certificate message.
+            await ws.ping()
+            return None
+    except Exception as exc:  # noqa: BLE001 — probe only
+        return f"{type(exc).__name__}: {exc}"
 
 
 def parse_crtsh_row(row: dict[str, Any]) -> CTEntry | None:
@@ -192,7 +220,8 @@ class CrtshSource:
     """Passive CT via crt.sh JSON search (fallback when certstream is unavailable).
 
     Queries are crt.sh ``q=`` values (e.g. ``%.example.com``). Results are capped and
-    rate-limit friendly (single request per query, short timeout, backoff on 429).
+    rate-limit friendly (backoff on 429/502). Pass ``after_id`` to skip rows already seen
+    (incremental polling from the tenant's high-water mark).
     """
 
     def __init__(
@@ -201,53 +230,85 @@ class CrtshSource:
         *,
         limit: int = 50,
         timeout: float = 20.0,
+        after_id: int | None = None,
         user_agent: str = "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)",
         base_url: str = "https://crt.sh/",
+        client: Any | None = None,
     ):
         self.queries = [q for q in queries if q]
         self.limit = max(1, limit)
         self.timeout = timeout
+        self.after_id = int(after_id) if after_id is not None else None
         self.user_agent = user_agent
         self.base_url = base_url.rstrip("/") + "/"
+        self._client = client  # optional injected httpx client (tests)
+        self.high_water_id: int | None = self.after_id
+        self.ok = False  # True when at least one query returned a usable JSON body
+        self.error: str | None = None
+        self.rows_seen = 0
+        self.rows_new = 0
 
     async def entries(self) -> AsyncIterator[CTEntry]:
         import httpx
 
         yielded = 0
         seen_fp: set[str] = set()
-        async with httpx.AsyncClient(
+        query_errors: list[str] = []
+        own_client = self._client is None
+        client = self._client or httpx.AsyncClient(
             timeout=self.timeout,
             headers={"User-Agent": self.user_agent, "Accept": "application/json"},
             follow_redirects=True,
-        ) as client:
+        )
+        try:
             for q in self.queries:
                 if yielded >= self.limit:
                     break
                 delay = 1.0
+                got_query = False
                 for attempt in range(4):
                     try:
                         resp = await client.get(self.base_url, params={"q": q, "output": "json"})
                         if resp.status_code in (429, 502, 503):
+                            if attempt == 3:
+                                query_errors.append(f"{q}: HTTP {resp.status_code}")
                             await asyncio.sleep(delay)
                             delay = min(delay * 2, 30.0)
                             continue
                         if resp.status_code == 404:
-                            break  # no results for this query
+                            # Empty result set for this query — source answered.
+                            self.ok = True
+                            got_query = True
+                            break
                         resp.raise_for_status()
-                        # crt.sh sometimes returns HTML error bodies with 200
                         ctype = resp.headers.get("content-type", "")
                         if "json" not in ctype and not resp.text.lstrip().startswith(("[", "{")):
                             raise ValueError(f"non-JSON response ({ctype or 'unknown'})")
                         rows = resp.json()
                         if not isinstance(rows, list):
-                            break
+                            raise ValueError("crt.sh JSON was not a list")
+                        self.ok = True
+                        got_query = True
+                        # crt.sh returns newest first; walk and keep only id > after_id.
                         for row in rows:
                             if not isinstance(row, dict):
                                 continue
+                            self.rows_seen += 1
+                            rid = row.get("id")
+                            try:
+                                rid_i = int(rid) if rid is not None else None
+                            except (TypeError, ValueError):
+                                rid_i = None
+                            if rid_i is not None:
+                                if self.high_water_id is None or rid_i > self.high_water_id:
+                                    self.high_water_id = rid_i
+                                if self.after_id is not None and rid_i <= self.after_id:
+                                    continue
                             entry = parse_crtsh_row(row)
                             if entry is None or entry.fingerprint in seen_fp:
                                 continue
                             seen_fp.add(entry.fingerprint)
+                            self.rows_new += 1
                             yielded += 1
                             yield entry
                             if yielded >= self.limit:
@@ -255,8 +316,20 @@ class CrtshSource:
                         break
                     except Exception as exc:
                         log.warning("crt.sh query %r failed (attempt %s): %s", q, attempt + 1, exc)
+                        last = f"{type(exc).__name__}: {exc}"
                         await asyncio.sleep(delay)
                         delay = min(delay * 2, 30.0)
+                        if attempt == 3:
+                            query_errors.append(f"{q}: {last}")
+                if not got_query and query_errors:
+                    self.error = "; ".join(query_errors[-3:])
+            if not self.ok and query_errors:
+                self.error = "; ".join(query_errors[-3:])
+            elif self.ok:
+                self.error = None
+        finally:
+            if own_client:
+                await client.aclose()
 
 
 class LRUSet:

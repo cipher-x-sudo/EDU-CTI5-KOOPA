@@ -151,8 +151,8 @@ def _safe_configs(
             "max_candidates": 120,
             "dns_concurrency": 10,
             "dns_timeout": 5.0,
-            # Public resolvers: system DNS on this host timed out during live verify.
-            "dns_nameservers": ["8.8.8.8", "1.1.1.1"],
+            # System DNS by default; module falls back to public resolvers on timeout.
+            "dns_fallback_on_timeout": True,
             "dictionary": ["bank", "login", "secure", "online", "pk"],
             "fuzzers": [
                 "omission",
@@ -166,11 +166,13 @@ def _safe_configs(
             ],
         },
         "exposure.ct-stream": {
-            "ct_backend": "crtsh",
+            "ct_backend": "auto",
             "ct_max_events": 10,
             "crtsh_limit": 25,
             "crtsh_queries": [f"%.{d}" for d in domains] + [brand.lower()],
             "ct_min_score": 0.75,
+            "certstream_open_timeout": 5.0,
+            "certstream_listen_seconds": 15.0,
             "http_user_agent": USER_AGENT,
         },
         "exposure.page-check": {
@@ -275,12 +277,31 @@ async def _accept_events(
     return accepted, 0
 
 
+def classify_verify_status(
+    *,
+    events: int,
+    source_ok: bool | None = None,
+    source_error: str | None = None,
+) -> tuple[str, str]:
+    """Map a live run to ok / ok-empty / not-verified.
+
+    ``ok-empty`` only when the source answered successfully with zero matches.
+    A failed source with no data is ``not-verified`` (never disguised as ok-empty).
+    """
+    if events:
+        return "ok", ""
+    if source_ok is False or (source_error and source_ok is not True):
+        detail = source_error or "source failed"
+        return "not-verified", f"source error: {detail}"
+    return "ok-empty", ""
+
+
 async def _run_collector(
     name: str,
     ctx: CollectorContext,
     *,
     limit: int | None = 50,
-) -> tuple[list[RawEvent], dict[str, Any], list[str]]:
+) -> tuple[list[RawEvent], dict[str, Any], list[str], bool | None, str | None]:
     discover()
     cls = registry().get(name)
     if cls is None:
@@ -293,22 +314,9 @@ async def _run_collector(
             break
     stats = dict(getattr(inst, "stats", {}) or {})
     notes = list(getattr(inst, "notes", []) or [])
-    return events, stats, notes
-
-
-async def _probe_certstream(url: str, timeout: float = 8.0) -> str:
-    """Return a short note: reachable or fallback reason."""
-    try:
-        from websockets.asyncio.client import connect
-
-        async with asyncio.timeout(timeout):
-            async with connect(url, open_timeout=timeout, max_size=2**20) as ws:
-                raw = await asyncio.wait_for(ws.recv(), timeout=timeout)
-                if raw:
-                    return "certstream reachable (verify uses crt.sh backend)"
-    except Exception as exc:  # noqa: BLE001 — probe only
-        return f"certstream unavailable ({type(exc).__name__}: {exc}); using crt.sh"
-    return "certstream open but idle; using crt.sh"
+    source_ok = getattr(inst, "source_ok", None)
+    source_error = getattr(inst, "source_error", None)
+    return events, stats, notes, source_ok, source_error
 
 
 async def _verify_typosquat(
@@ -316,6 +324,8 @@ async def _verify_typosquat(
 ) -> tuple[Row, list[str]]:
     t0 = time.perf_counter()
     lookalikes: list[str] = []
+    source_ok: bool | None = True
+    source_error: str | None = None
     try:
         if not opts.live:
             fixture = opts.fixtures_dir / "exposure.typosquat" / "events.json"
@@ -334,7 +344,9 @@ async def _verify_typosquat(
             lookalikes = list(raw.get("lookalikes") or [])
             notes = "fixture replay"
         else:
-            events, stats, notes_l = await _run_collector("exposure.typosquat", ctx)
+            events, stats, notes_l, source_ok, source_error = await _run_collector(
+                "exposure.typosquat", ctx
+            )
             # Prefer brand-containing lookalikes for page-check.
             brand_key = opts.brand.lower().replace(" ", "")
             lookalikes = [
@@ -349,6 +361,17 @@ async def _verify_typosquat(
             )
             if notes_l:
                 notes = f"{notes}; {'; '.join(notes_l)}"
+            # All-timeout DNS with zero registrations → source failure, not ok-empty.
+            if (
+                not events
+                and stats.get("candidates", 0) > 0
+                and stats.get("registered", 0) == 0
+                and source_ok is None
+            ):
+                source_ok = False
+                source_error = (
+                    source_error or "DNS returned no registrations (possible resolver failure)"
+                )
             if opts.record:
                 save_fixture(
                     "exposure.typosquat",
@@ -364,7 +387,13 @@ async def _verify_typosquat(
         accepted, findings = await _accept_events(
             events, matcher, ingest=opts.ingest, tenant_id=ctx.tenant_id
         )
-        status = "ok" if events else "ok-empty"
+        status, status_note = classify_verify_status(
+            events=len(events),
+            source_ok=source_ok if opts.live else True,
+            source_error=source_error,
+        )
+        if status_note:
+            notes = f"{status_note}; {notes}" if notes else status_note
         return (
             Row(
                 "exposure.typosquat",
@@ -406,6 +435,8 @@ async def _verify_named(
     matcher: AssetMatcher,
 ) -> Row:
     t0 = time.perf_counter()
+    source_ok: bool | None = True
+    source_error: str | None = None
     try:
         if not opts.live and name != "fraud.reports-file":
             fixture = opts.fixtures_dir / name / "events.json"
@@ -432,7 +463,7 @@ async def _verify_named(
                         duration_s=time.perf_counter() - t0,
                         notes="missing KOOPA_TELEGRAM_API_ID / KOOPA_TELEGRAM_API_HASH",
                     )
-            events, stats, extra_notes = await _run_collector(name, ctx)
+            events, stats, extra_notes, source_ok, source_error = await _run_collector(name, ctx)
             note = ""
             if opts.record and opts.live:
                 dest = opts.fixtures_dir / name / "events.json"
@@ -457,10 +488,13 @@ async def _verify_named(
         bits = [note, *extra_notes]
         if stats:
             bits.append("stats=" + json.dumps(stats, default=str)[:120])
-        status = "ok" if events else "ok-empty"
-        # CT / model watch may legitimately find nothing malicious
-        if name.startswith("ai_threats.") and not events:
-            status = "ok-empty"
+        status, status_note = classify_verify_status(
+            events=len(events),
+            source_ok=True if not opts.live else source_ok,
+            source_error=source_error,
+        )
+        if status_note:
+            bits.insert(0, status_note)
         return Row(
             name,
             status,
@@ -471,11 +505,19 @@ async def _verify_named(
             "; ".join(b for b in bits if b),
         )
     except NotConfigured as exc:
+        # Missing credentials → not-configured; CT/source both-down → not-verified.
+        msg = str(exc)
+        status = (
+            "not-verified"
+            if msg.lower().startswith("ct unavailable") or "source" in msg.lower()
+            else "not-configured"
+        )
+        notes = f"source error: {msg}" if status == "not-verified" else msg
         return Row(
             name,
-            "not-configured",
+            status,
             duration_s=time.perf_counter() - t0,
-            notes=str(exc),
+            notes=notes,
         )
     except Exception as exc:  # noqa: BLE001
         return Row(
@@ -800,13 +842,6 @@ async def run_verify(opts: VerifyOptions) -> list[Row]:
     rows: list[Row] = []
     lookalikes: list[str] = []
 
-    # certstream probe note (does not block crt.sh path)
-    ct_note = ""
-    if opts.live and include("exposure.ct-stream"):
-        from koopa.modules.exposure.settings import get_exposure_settings
-
-        ct_note = await _probe_certstream(get_exposure_settings().certstream_url)
-
     if include("exposure.typosquat"):
         ctx = CollectorContext(tenant_id=tid, assets=assets, config=configs["exposure.typosquat"])
         row, lookalikes = await _verify_typosquat(opts, ctx, matcher, configs["exposure.typosquat"])
@@ -857,9 +892,6 @@ async def run_verify(opts: VerifyOptions) -> list[Row]:
         if not include(name):
             continue
         cfg = dict(configs.get(name) or {})
-        if name == "exposure.ct-stream" and ct_note:
-            # still crt.sh; note probe result
-            pass
         rows.append(
             await _verify_named(
                 name,
@@ -868,10 +900,6 @@ async def run_verify(opts: VerifyOptions) -> list[Row]:
                 matcher,
             )
         )
-        if name == "exposure.ct-stream" and ct_note and rows[-1].notes:
-            rows[-1].notes = f"{ct_note}; {rows[-1].notes}"
-        elif name == "exposure.ct-stream" and ct_note:
-            rows[-1].notes = ct_note
 
     # helpers (RDAP / registries / analyst)
     if include("helper.rdap"):

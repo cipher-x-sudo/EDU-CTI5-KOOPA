@@ -176,9 +176,48 @@ async def resolve_many(
             yield r
 
 
+class FallbackResolver:
+    """Try ``primary``; on timeout (and optionally empty error), retry with ``fallback``.
+
+    Used so tenants can keep system DNS by default but still succeed when the local
+    resolver is broken, by falling back to public resolvers once.
+    """
+
+    def __init__(self, primary: Resolver, fallback: Resolver):
+        self.primary = primary
+        self.fallback = fallback
+        self.fallback_used = 0
+
+    async def resolve(self, domain: str) -> DnsResult:
+        first = await self.primary.resolve(domain)
+        if first.status != "timeout":
+            return first
+        second = await self.fallback.resolve(domain)
+        self.fallback_used += 1
+        if second.status == "ok" or second.registered:
+            return second
+        # Prefer the fallback's structured error, else keep the timeout.
+        return second if second.status != "timeout" else first
+
+
 def build_resolver(config: Mapping[str, Any]) -> Resolver:
-    """Default resolver from collector config / module settings."""
-    return DnsPythonResolver(
-        nameservers=config.get("dns_nameservers") or None,
-        timeout=float(config.get("dns_timeout", 3.0)),
-    )
+    """Default resolver from collector config / module settings.
+
+    ``dns_nameservers`` empty → system DNS. When ``dns_fallback_on_timeout`` is true
+    (default), a timeout is retried once against ``dns_fallback_nameservers``
+    (default ``8.8.8.8`` / ``1.1.1.1``).
+    """
+    timeout = float(config.get("dns_timeout", 3.0))
+    primary_ns = list(config.get("dns_nameservers") or []) or None
+    primary = DnsPythonResolver(nameservers=primary_ns, timeout=timeout)
+    if not config.get("dns_fallback_on_timeout", True):
+        return primary
+    from koopa.modules.exposure.settings import DEFAULT_DNS_FALLBACK_NAMESERVERS
+
+    fb_ns = list(config.get("dns_fallback_nameservers") or DEFAULT_DNS_FALLBACK_NAMESERVERS)
+    if not fb_ns:
+        return primary
+    # Skip wrapping when primary already is exactly the fallback set.
+    if primary_ns is not None and sorted(primary_ns) == sorted(fb_ns):
+        return primary
+    return FallbackResolver(primary, DnsPythonResolver(nameservers=fb_ns, timeout=timeout))

@@ -15,8 +15,8 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 
 | Collector / helper | Source URL(s) | Auth | Rate limits / etiquette | Last live verify | Result | Notes |
 |---|---|---|---|---|---|---|
-| `exposure.typosquat` | DNS (A/AAAA/MX/NS) via public resolvers | none | gentle concurrency (≤10); public NS `8.8.8.8` / `1.1.1.1` | 2026-12-16 | **ok** (50 events) | System DNS timed out on the verify host; harness forces public NS. |
-| `exposure.ct-stream` | `wss://certstream.calidog.io/` · fallback `https://crt.sh/?q=&output=json` | none | crt.sh: backoff on 429/502; small `crtsh_limit` | 2026-12-16 | **ok-empty** live; fixture from successful `q=hbl` | Certstream blocked/timeout → crt.sh. crt.sh flaky (404/502); fixture + parser contract kept. |
+| `exposure.typosquat` | DNS (A/AAAA/MX/NS); optional public fallback | none | concurrency ≤10; system DNS + fallback `8.8.8.8`/`1.1.1.1` on timeout | 2026-12-16 | **ok** (50 events) | `dns_nameservers` / `dns_fallback_*` are tenant/collector settings. |
+| `exposure.ct-stream` | `KOOPA_CT_CERTSTREAM_URL` (default calidog) · auto → `https://crt.sh/` | none | crt.sh: backoff on 429/502; incremental `last_id` per tenant; cap/`crtsh_limit` | 2026-12-16 | fixture **ok** (3 events); live crt.sh often 502 → **not-verified (source error)** | Default `ct_backend=auto`. Certstream timeout → crt.sh poll. Verify never reports source failure as `ok-empty`. |
 | `exposure.page-check` | Candidate lookalike URLs only (GET) | none | concurrency 2; no form submit / login; `fetch_official=false` | 2026-12-16 | **ok-empty** (5 candidates, 2 live, 0 phishing) | Only brand-containing lookalikes from typosquat; never GETs owned domains. |
 | `fraud.reports-file` | Local path (CSV/JSONL) | none | n/a | 2026-12-16 | **ok** | Verified with `store=false` sample under fixtures. |
 | `fraud.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not verified** | No credentials in `.env`. |
@@ -34,12 +34,14 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 
 - Passive only for the HBL brand: CT / typosquat DNS / RDAP / registry metadata; page-check only on discovered lookalikes.
 - `--ingest` off by default: acceptance is evaluated in-memory; nothing is written unless requested.
-- Certstream failure is not a collector failure when crt.sh (or a recorded fixture) works.
+- `ct_backend=auto`: probe certstream, else incremental crt.sh; `NotConfigured` only if both fail.
+- Verify status: `ok-empty` = source answered with zero matches; source failure = `not-verified (source error: …)`.
 - Collectors that need secrets stay **not verified** until the operator adds env vars (never paste tokens into chat).
 
 ## Known limitations
 
-- crt.sh is intermittently unavailable; verify notes the backend used.
+- crt.sh is intermittently unavailable; verify marks that **not-verified**, not ok-empty.
+- Set `KOOPA_CT_CERTSTREAM_URL` to a self-hosted certstream when the public feed is blocked.
 - Short permutation domains (`bl.com`, `ubl.com`, …) may resolve but are weak lookalikes; page-check prefers brand-containing names.
 - Hugging Face gated repos need `KOOPA_AI_HF_TOKEN`.
 - Telegram / LLM / SMTP paths are intentionally gated on credentials.

@@ -53,7 +53,8 @@ async def collect(collector, context):
 def test_collectors_registered():
     reg = registry()
     assert reg["exposure.typosquat"].schedule and reg["exposure.page-check"].schedule
-    assert reg["exposure.ct-stream"].schedule is None
+    # CT defaults to scheduled polling (auto → crt.sh when certstream is down).
+    assert reg["exposure.ct-stream"].schedule
     assert all(reg[n].module == Module.BRAND for n in reg if n.startswith("exposure."))
 
 

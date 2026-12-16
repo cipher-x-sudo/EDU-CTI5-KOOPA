@@ -4,13 +4,14 @@ import asyncio
 import logging
 import uuid
 from collections.abc import AsyncIterator, Iterable
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 
-from koopa.collectors import CollectorContext, register
+from koopa.collectors import CollectorContext, NotConfigured, register
 from koopa.config import get_settings
-from koopa.core.models import Entity, Finding
+from koopa.core.models import CollectorSchedule, Entity, Finding
 from koopa.core.models.enums import EntityType, FindingStatus, Module
 from koopa.core.pipeline.events import ObservableIn, RawEvent, RelationIn
 from koopa.core.pipeline.matcher import AssetMatcher
@@ -30,6 +31,7 @@ from koopa.modules.exposure.ct import (
     CTEntry,
     CTSource,
     LRUSet,
+    probe_certstream,
 )
 from koopa.modules.exposure.page import (
     OfficialProfile,
@@ -214,43 +216,124 @@ def lookalike_event(
 
 # ---------------------------------------------------------------- certificate transparency
 
+CRTSH_STATE_KEY = "crtsh_state"  # stored on collector_schedules.config
+
+
+async def load_crtsh_state(tenant_id: uuid.UUID, collector_name: str) -> dict[str, Any]:
+    async with tenant_session(tenant_id) as s:
+        row = (
+            await s.execute(
+                select(CollectorSchedule).where(CollectorSchedule.collector_name == collector_name)
+            )
+        ).scalar_one_or_none()
+    if row is None:
+        return {}
+    state = (row.config or {}).get(CRTSH_STATE_KEY) or {}
+    return dict(state) if isinstance(state, dict) else {}
+
+
+async def save_crtsh_state(
+    tenant_id: uuid.UUID, collector_name: str, state: dict[str, Any]
+) -> None:
+    async with tenant_session(tenant_id) as s:
+        row = (
+            await s.execute(
+                select(CollectorSchedule).where(CollectorSchedule.collector_name == collector_name)
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            return
+        cfg = dict(row.config or {})
+        cfg[CRTSH_STATE_KEY] = state
+        row.config = cfg
+
 
 @register
 class CTStreamCollector:
-    """Watch Certificate Transparency for new certificates on brand lookalike names.
+    """Watch Certificate Transparency for brand lookalike names.
 
-    Config: ``certstream_url``, ``ct_min_score``, ``ct_dedupe_size``,
-    ``ct_backend`` (``certstream`` default, or ``crtsh`` for passive crt.sh search),
-    ``ct_max_events`` (stop after N matching events; useful for verify runs),
-    ``crtsh_queries``, ``crtsh_limit``, ``certstream_max_reconnects``.
+    Default ``ct_backend=auto``: probe the certstream websocket (``KOOPA_CT_CERTSTREAM_URL``
+    / ``certstream_url``); on failure poll crt.sh incrementally from the tenant high-water
+    mark. Scheduled every 2 hours so crt.sh polling runs without a long-lived stream process.
+
+    Config: ``ct_backend`` (``auto`` | ``certstream`` | ``crtsh``), ``certstream_url``,
+    ``certstream_open_timeout``, ``certstream_listen_seconds``, ``ct_min_score``,
+    ``ct_dedupe_size``, ``ct_max_events``, ``crtsh_queries``, ``crtsh_limit``.
     """
 
     name = "exposure.ct-stream"
     module = Module.BRAND
-    schedule = None  # streaming
+    schedule = "23 */2 * * *"  # every 2h — auto falls back to crt.sh poll
 
     def __init__(self, source: CTSource | None = None):
         self.source = source
         self.stats: dict[str, int] = {"certificates": 0, "names": 0, "events": 0}
         self.notes: list[str] = []
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+        self._certstream_probe_error: str | None = None
 
-    def _default_source(self, cfg: dict[str, Any], ctx: CollectorContext) -> CTSource:
-        backend = str(cfg.get("ct_backend") or "certstream").lower()
-        if backend == "crtsh":
-            queries = list(cfg.get("crtsh_queries") or [])
-            if not queries:
-                queries = [f"%.{a['registered']}" for a in official_domains(ctx.assets)]
-                queries += [t for t in brand_terms(ctx.assets) if len(t) >= 3][:3]
-            return CrtshSource(
-                queries,
-                limit=int(cfg.get("crtsh_limit", cfg.get("ct_max_events", 50) or 50)),
-            )
-        max_reconnects = cfg.get("certstream_max_reconnects")
+    def _crtsh_queries(self, cfg: dict[str, Any], ctx: CollectorContext) -> list[str]:
+        queries = list(cfg.get("crtsh_queries") or [])
+        if queries:
+            return queries
+        queries = [f"%.{a['registered']}" for a in official_domains(ctx.assets)]
+        queries += [t for t in brand_terms(ctx.assets) if len(t) >= 3][:3]
+        return queries
+
+    def _crtsh_source(
+        self, cfg: dict[str, Any], ctx: CollectorContext, after_id: int | None
+    ) -> CrtshSource:
+        return CrtshSource(
+            self._crtsh_queries(cfg, ctx),
+            limit=int(cfg.get("crtsh_limit", cfg.get("ct_max_events", 50) or 50)),
+            timeout=float(cfg.get("crtsh_timeout", 20.0)),
+            after_id=after_id,
+        )
+
+    def _certstream_source(self, cfg: dict[str, Any]) -> CertstreamSource:
+        max_reconnects = cfg.get("certstream_max_reconnects", 0)
+        listen = cfg.get("certstream_listen_seconds")
         return CertstreamSource(
             str(cfg["certstream_url"]),
             max_reconnects=int(max_reconnects) if max_reconnects is not None else None,
-            open_timeout=float(cfg.get("certstream_open_timeout", 15.0)),
+            open_timeout=float(cfg.get("certstream_open_timeout", 8.0)),
+            listen_seconds=float(listen) if listen is not None else 90.0,
         )
+
+    async def _resolve_source(
+        self, cfg: dict[str, Any], ctx: CollectorContext
+    ) -> tuple[CTSource, str]:
+        """Pick a live source. Raises ``NotConfigured`` when nothing works."""
+        if self.source is not None:
+            self.source_ok = True
+            return self.source, "injected"
+        backend = str(cfg.get("ct_backend") or "auto").lower()
+        state = await load_crtsh_state(ctx.tenant_id, self.name)
+        after_id = state.get("last_id")
+        try:
+            after_id = int(after_id) if after_id is not None else None
+        except (TypeError, ValueError):
+            after_id = None
+
+        if backend == "crtsh":
+            src = self._crtsh_source(cfg, ctx, after_id)
+            return src, "crtsh"
+
+        if backend == "certstream":
+            return self._certstream_source(cfg), "certstream"
+
+        # auto: probe certstream, else crt.sh
+        url = str(cfg.get("certstream_url") or "")
+        probe_err = await probe_certstream(
+            url, open_timeout=float(cfg.get("certstream_open_timeout", 8.0))
+        )
+        if probe_err is None:
+            self.notes.append("ct_backend=auto→certstream")
+            return self._certstream_source(cfg), "certstream"
+        self._certstream_probe_error = probe_err
+        self.notes.append(f"ct_backend=auto→crtsh (certstream: {probe_err})")
+        return self._crtsh_source(cfg, ctx, after_id), "crtsh"
 
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         cfg = effective_config(ctx.config)
@@ -261,10 +344,10 @@ class CTStreamCollector:
         )
         if filt.empty:
             log.info("tenant %s has no brand terms; CT stream not started", ctx.tenant_id)
+            self.source_ok = True  # nothing to query; not a source failure
             return
         owned = owned_domains(ctx.assets)
-        backend = str(cfg.get("ct_backend") or "certstream").lower()
-        source = self.source or self._default_source(cfg, ctx)
+        source, backend = await self._resolve_source(cfg, ctx)
         self.notes.append(f"ct_backend={backend}")
 
         seen = LRUSet(int(cfg.get("ct_dedupe_size", 100_000)))
@@ -283,7 +366,44 @@ class CTStreamCollector:
                 self.stats["events"] += 1
                 yield ct_event(self.name, host, entry, match.as_dict())
                 if max_n is not None and self.stats["events"] >= max_n:
-                    return
+                    break
+
+        # Record source health + incremental high-water for crt.sh.
+        if isinstance(source, CrtshSource):
+            self.source_ok = bool(source.ok)
+            self.source_error = source.error
+            self.stats["crtsh_rows_seen"] = source.rows_seen
+            self.stats["crtsh_rows_new"] = source.rows_new
+            if source.high_water_id is not None and source.ok:
+                await save_crtsh_state(
+                    ctx.tenant_id,
+                    self.name,
+                    {
+                        "last_id": source.high_water_id,
+                        "updated_at": datetime.now(UTC).isoformat(),
+                    },
+                )
+            if not source.ok:
+                crt_err = source.error or "no usable response"
+                if self._certstream_probe_error:
+                    raise NotConfigured(
+                        "CT unavailable: "
+                        f"certstream failed ({self._certstream_probe_error}); "
+                        f"crt.sh failed ({crt_err})"
+                    )
+                raise NotConfigured(f"CT unavailable: crt.sh failed ({crt_err})")
+        elif isinstance(source, CertstreamSource):
+            self.source_ok = bool(source.connected)
+            self.source_error = source.error
+            if (
+                not source.connected
+                and str(cfg.get("ct_backend") or "auto").lower() == "certstream"
+            ):
+                raise NotConfigured(
+                    f"CT unavailable: certstream failed ({source.error or 'not connected'})"
+                )
+        else:
+            self.source_ok = True
 
 
 def ct_event(source: str, host: str, entry: CTEntry, match: dict[str, Any]) -> RawEvent:

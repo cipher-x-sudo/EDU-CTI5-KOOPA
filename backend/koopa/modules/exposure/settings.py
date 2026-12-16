@@ -2,6 +2,7 @@
 
 Defaults come from environment variables (prefix ``KOOPA_EXPOSURE_``); a collector run's
 ``config`` dict overrides them key by key (same names, lower case).
+``KOOPA_CT_CERTSTREAM_URL`` (global) overrides the default certstream websocket URL.
 """
 
 from functools import lru_cache
@@ -10,6 +11,9 @@ from typing import Any
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from koopa.modules.exposure.permutations import DEFAULT_DICTIONARY, DEFAULT_TLDS
+
+# Used when system / configured resolvers time out (tenant can disable via config).
+DEFAULT_DNS_FALLBACK_NAMESERVERS = ["8.8.8.8", "1.1.1.1"]
 
 
 class ExposureSettings(BaseSettings):
@@ -21,15 +25,24 @@ class ExposureSettings(BaseSettings):
     dictionary: list[str] = list(DEFAULT_DICTIONARY)
     fuzzers: list[str] | None = None  # None = all permutation types
 
-    # DNS
+    # DNS — empty nameservers = system resolver; optional public fallback on timeout
     dns_nameservers: list[str] = []
     dns_timeout: float = 3.0
     dns_concurrency: int = 50
+    dns_fallback_on_timeout: bool = True
+    dns_fallback_nameservers: list[str] = list(DEFAULT_DNS_FALLBACK_NAMESERVERS)
 
     # Certificate Transparency
+    # ct_backend: auto (try certstream, else crt.sh) | certstream | crtsh
+    ct_backend: str = "auto"
     certstream_url: str = "wss://certstream.calidog.io/"
+    certstream_open_timeout: float = 8.0
+    certstream_listen_seconds: float = 90.0
+    certstream_max_reconnects: int | None = 0  # scheduled runs: one connect attempt
     ct_min_score: float = 0.80
     ct_dedupe_size: int = 100_000
+    crtsh_limit: int = 50
+    crtsh_timeout: float = 20.0
 
     # page analysis
     http_timeout: float = 10.0
@@ -52,6 +65,12 @@ def get_exposure_settings() -> ExposureSettings:
 
 def effective_config(config: dict[str, Any] | None) -> dict[str, Any]:
     """Module settings overlaid with a run's config (unknown keys are kept as given)."""
+    from koopa.config import get_settings
+
     merged = get_exposure_settings().model_dump()
+    # Global KOOPA_CT_CERTSTREAM_URL wins over the exposure default when set.
+    global_url = (get_settings().ct_certstream_url or "").strip()
+    if global_url:
+        merged["certstream_url"] = global_url
     merged.update({k: v for k, v in (config or {}).items() if v is not None})
     return merged

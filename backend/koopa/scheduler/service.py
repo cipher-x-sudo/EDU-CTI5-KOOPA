@@ -69,6 +69,10 @@ async def ensure_schedules(session: AsyncSession, tenant_id: uuid.UUID) -> list[
     created: list[CollectorSchedule] = []
     for name, cls in registry().items():
         if name in existing:
+            row = existing[name]
+            # Collector gained a default cron (e.g. CT moved from streaming → poll): schedule it.
+            if row.next_run_at is None and row.cron is None and cls.schedule and row.enabled:
+                row.next_run_at = compute_next_run(name, None, now)
             continue
         cron_default = cls.schedule
         row = CollectorSchedule(
