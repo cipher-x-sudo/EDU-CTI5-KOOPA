@@ -1,4 +1,4 @@
-"""Alert channels, rules and delivery log (tenant-owned, RLS via migration 0004)."""
+"""Alert channels, rules and delivery log (tenant-owned, RLS via migration 0004/0005)."""
 
 from __future__ import annotations
 
@@ -70,10 +70,9 @@ class AlertDelivery(TenantMixin, Base):
     __table_args__ = (
         UniqueConstraint(
             "tenant_id",
-            "finding_id",
             "channel_id",
-            "kind",
-            name="uq_alert_deliveries_idempotent",
+            "dedupe",
+            name="uq_alert_deliveries_dedupe",
         ),
         CheckConstraint(
             "status IN ('queued', 'sent', 'failed', 'suppressed')",
@@ -93,11 +92,13 @@ class AlertDelivery(TenantMixin, Base):
         ForeignKey("alert_channels.id", ondelete="CASCADE"), index=True
     )
     kind: Mapped[str] = mapped_column(String(16))
+    dedupe: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="queued")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str | None] = mapped_column(Text)
     payload_summary: Mapped[str] = mapped_column(Text, default="")
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), default=utcnow
     )

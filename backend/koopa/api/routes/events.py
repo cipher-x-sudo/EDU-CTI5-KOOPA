@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 
 from koopa.api.deps import require
 from koopa.api.schemas import EnqueueResult
-from koopa.bus import publish_finding_change, publish_raw
+from koopa.bus import publish_changes, publish_raw
 from koopa.core.models.enums import Role
 from koopa.core.pipeline.events import ProcessResult, RawEvent
 from koopa.core.pipeline.processor import process_event
@@ -30,10 +30,7 @@ async def ingest(
         async with tenant_session(principal.tenant_id) as session:
             for ev in events[:100]:
                 results.append(await process_event(session, principal.tenant_id, ev))
-        # After commit: alert outbox for created / escalated / reopened findings.
-        for res in results:
-            if res.finding_id and res.change_kind:
-                await publish_finding_change(principal.tenant_id, res.finding_id, res.change_kind)
+        await publish_changes(principal.tenant_id, results)
         return results
     ids = [await publish_raw(principal.tenant_id, ev) for ev in events]
     return {"queued": len(ids), "ids": ids}

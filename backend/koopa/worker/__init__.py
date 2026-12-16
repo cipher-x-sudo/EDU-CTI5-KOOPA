@@ -10,7 +10,7 @@ import uuid
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
-from koopa.bus import get_redis, publish_finding, publish_finding_change
+from koopa.bus import get_redis, publish_changes, publish_finding
 from koopa.config import get_settings
 from koopa.core.pipeline.events import RawEvent
 from koopa.core.pipeline.processor import process_event
@@ -36,8 +36,7 @@ async def handle(fields: dict[str, str], redis: Redis) -> None:
     # Publish only after commit (tenant_session exited).
     if result.finding_id:
         await publish_finding(tenant_id, json.loads(result.model_dump_json()), redis)
-        if result.change_kind:
-            await publish_finding_change(tenant_id, result.finding_id, result.change_kind, redis)
+    await publish_changes(tenant_id, [result], redis)
 
 
 async def run(batch: int = 50, block_ms: int = 5000, stop: asyncio.Event | None = None) -> None:

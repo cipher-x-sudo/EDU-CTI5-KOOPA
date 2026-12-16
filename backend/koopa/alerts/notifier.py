@@ -6,18 +6,16 @@ import asyncio
 import logging
 import os
 import socket
+import time
 import uuid
 
 import httpx
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
-from sqlalchemy import select
 
-from koopa.alerts.service import process_finding_change, retry_queued
+from koopa.alerts.service import process_finding_change, retry_queued, tenants_with_due_retries
 from koopa.bus import get_redis
 from koopa.config import get_settings
-from koopa.core.models import Tenant
-from koopa.db import admin_session
 
 log = logging.getLogger("koopa.alerts.notifier")
 
@@ -52,16 +50,17 @@ async def run(batch: int = 50, block_ms: int = 5000, stop: asyncio.Event | None 
     consumer = f"{socket.gethostname()}-{os.getpid()}"
     log.info("notifier %s consuming %s group=%s", consumer, s.findings_stream, s.alerts_group)
     pending = "0"
+    last_retry = 0.0
     async with httpx.AsyncClient() as client:
         while stop is None or not stop.is_set():
-            # Periodically retry queued deliveries across tenants
-            try:
-                async with admin_session() as session:
-                    tids = (await session.execute(select(Tenant.id))).scalars().all()
-                for tid in tids:
-                    await retry_queued(tid, client)
-            except Exception:
-                log.exception("retry_queued failed")
+            now = time.monotonic()
+            if now - last_retry >= s.alerts_retry_interval_seconds:
+                last_retry = now
+                try:
+                    for tid in await tenants_with_due_retries():
+                        await retry_queued(tid, client)
+                except Exception:
+                    log.exception("retry_queued failed")
 
             resp = await redis.xreadgroup(
                 s.alerts_group,

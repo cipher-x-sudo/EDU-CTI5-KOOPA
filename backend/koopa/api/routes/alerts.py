@@ -76,11 +76,13 @@ class DeliveryOut(ORM):
     finding_id: uuid.UUID | None
     channel_id: uuid.UUID
     kind: str
+    dedupe: str
     status: str
     attempts: int
     last_error: str | None
     payload_summary: str
     sent_at: datetime | None
+    next_attempt_at: datetime | None
     created_at: datetime
 
 

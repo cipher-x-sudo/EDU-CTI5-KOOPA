@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.api.deps import get_session, require
-from koopa.bus import publish_raw
+from koopa.bus import publish_changes, publish_raw
 from koopa.core.models import Case, Finding, FindingEntity
 from koopa.core.models.enums import Role
 from koopa.core.pipeline.processor import load_matcher, process_event
@@ -215,6 +215,7 @@ async def ingest_report(
                 matcher = await load_matcher(session)
                 for ev in events:
                     results.append(await process_event(session, principal.tenant_id, ev, matcher))
+            await publish_changes(principal.tenant_id, results)
             submission = {
                 "mode": "sync",
                 "events": len(events),

@@ -37,6 +37,9 @@ def validate_webhook_url(url: str) -> str:
     if not parsed.hostname:
         raise UnsafeURL("webhook URL has no hostname")
     host = parsed.hostname
+    # Dev-only allowlist (e.g. docker compose service name); still requires ALLOW_HTTP for http.
+    if host.lower() in settings.alert_dev_allow_host_set():
+        return url.strip()
     try:
         # Literal IP in the URL
         ip = ipaddress.ip_address(host)

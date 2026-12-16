@@ -4,14 +4,16 @@ import asyncio
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.api.deps import get_session, require
+from koopa.bus import publish_changes
 from koopa.core.models.enums import Role
+from koopa.core.pipeline.events import ProcessResult
 from koopa.core.pipeline.processor import process_event
 from koopa.modules.ai_threats import analysis, injection, modelscan, names, service
 from koopa.modules.ai_threats.models import AIScan, AIWatchItem
@@ -116,15 +118,19 @@ async def _finish(
     target_type: str,
     report: dict[str, Any],
     submit: bool,
+    background: BackgroundTasks | None = None,
 ) -> dict[str, Any]:
     scan = await service.store_scan(session, principal.tenant_id, target_type, report)
     report["submitted"] = None
+    pipeline_res: ProcessResult | None = None
     if submit:
         event = service.build_event(report, source="ai_threats.api", require_match=False)
         if event is not None:
-            res = await process_event(session, principal.tenant_id, event)
-            scan.finding_id = res.finding_id
-            report["submitted"] = res.model_dump(mode="json")
+            pipeline_res = await process_event(session, principal.tenant_id, event)
+            scan.finding_id = pipeline_res.finding_id
+            report["submitted"] = pipeline_res.model_dump(mode="json")
+            if background is not None:
+                background.add_task(publish_changes, principal.tenant_id, [pipeline_res])
     if target_type in ("model", "package"):
         await service.mark_watch(
             session, report.get("ecosystem") or "", report.get("target") or "", scan.verdict
@@ -157,6 +163,7 @@ async def status_(
 @router.post("/scan/model")
 async def scan_model(
     req: ModelScanIn,
+    background: BackgroundTasks,
     hub: ModelHub = Depends(get_hub),
     settings: AIThreatSettings = Depends(get_settings),
     principal: Principal = Depends(require(Role.ANALYST)),
@@ -171,12 +178,13 @@ async def scan_model(
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
     if report["verdict"] == "not_found":
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"model repository not found: {req.repo}")
-    return await _finish(session, principal, "model", report, req.submit)
+    return await _finish(session, principal, "model", report, req.submit, background)
 
 
 @router.post("/scan/package")
 async def scan_package(
     req: PackageScanIn,
+    background: BackgroundTasks,
     registry: PackageRegistry = Depends(get_registry),
     settings: AIThreatSettings = Depends(get_settings),
     principal: Principal = Depends(require(Role.ANALYST)),
@@ -200,12 +208,13 @@ async def scan_package(
     if report["verdict"] == "not_found":
         report["scan_id"] = None
         return report
-    return await _finish(session, principal, "package", report, req.submit)
+    return await _finish(session, principal, "package", report, req.submit, background)
 
 
 @router.post("/scan/file")
 async def scan_file(
     request: Request,
+    background: BackgroundTasks,
     filename: str = Query(..., min_length=1, max_length=300),
     submit: bool = Query(False),
     settings: AIThreatSettings = Depends(get_settings),
@@ -236,7 +245,7 @@ async def scan_file(
         unknown = [f"{g.module}.{g.name}" for g in res.globals if g.risk == "unknown"][:8]
         report["reasons"] = [f"unusual imports: {', '.join(unknown)}"]
     report["iocs"] = {"hashes": [res.sha256] if res.sha256 else []}
-    return await _finish(session, principal, "file", report, submit)
+    return await _finish(session, principal, "file", report, submit, background)
 
 
 @router.post("/typosquats")

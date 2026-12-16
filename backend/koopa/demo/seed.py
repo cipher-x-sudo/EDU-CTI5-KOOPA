@@ -2,6 +2,10 @@
 
 All content is fictional (Demo Bank / demobank.com.pk). Prefer real pipeline /
 module service paths so risk scores, entities and graph edges stay consistent.
+
+Seed calls ``process_event`` directly and intentionally does **not** publish
+finding-change events (no alert deliveries during seed). Use the Alerts UI or
+API against live ingest if you need to demo notifications.
 """
 
 from __future__ import annotations

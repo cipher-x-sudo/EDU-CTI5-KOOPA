@@ -11,6 +11,8 @@ x-backend-env: &backend-env
   KOOPA_REDIS_URL: redis://redis:6379/0
   KOOPA_SECRET_KEY: ${KOOPA_SECRET_KEY:-dev-only-change-me-koopa-secret-key}
   KOOPA_PUBLIC_URL: ${KOOPA_PUBLIC_URL:-http://localhost:8000}
+  KOOPA_ALERTS_ALLOW_HTTP: ${KOOPA_ALERTS_ALLOW_HTTP:-true}
+  KOOPA_ALERTS_DEV_ALLOW_HOSTS: ${KOOPA_ALERTS_DEV_ALLOW_HOSTS:-webhook-receiver}
 
 services:
   postgres:
@@ -75,15 +77,20 @@ services:
 
   notifier:
     build: ./backend
-    environment:
-      <<: *backend-env
-      KOOPA_SECRET_KEY: ${KOOPA_SECRET_KEY:-dev-only-change-me-koopa-secret-key}
-      KOOPA_PUBLIC_URL: ${KOOPA_PUBLIC_URL:-http://localhost:8000}
-      KOOPA_ALERTS_ALLOW_HTTP: ${KOOPA_ALERTS_ALLOW_HTTP:-false}
+    environment: *backend-env
     command: ["koopa", "notifier"]
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
+      webhook-receiver: {condition: service_started}
+
+  # Dev-only alert sink for e2e (private Docker DNS; allowlisted via KOOPA_ALERTS_DEV_ALLOW_HOSTS).
+  webhook-receiver:
+    build: ./deploy/webhook-receiver
+    environment:
+      PORT: "8080"
+      KOOPA_WEBHOOK_SIGNING_SECRET: ${KOOPA_WEBHOOK_SIGNING_SECRET:-e2e-signing-secret}
+    ports: ["${KOOPA_WEBHOOK_HOST_PORT:-18080}:8080"]
 
   # Used by upcoming modules (full-text search, AI analyst retrieval, evidence storage).
   opensearch:

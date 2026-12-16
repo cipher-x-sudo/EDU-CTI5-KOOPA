@@ -19,7 +19,13 @@ MAX_STREAM_LEN = 1_000_000
 
 @lru_cache
 def get_redis() -> Redis:
-    return Redis.from_url(get_settings().redis_url, decode_responses=True)
+    # socket_timeout must exceed XREADGROUP block (workers/notifier use ~5s).
+    return Redis.from_url(
+        get_settings().redis_url,
+        decode_responses=True,
+        socket_timeout=30,
+        socket_connect_timeout=5,
+    )
 
 
 async def publish_raw(tenant_id: uuid.UUID, event: RawEvent, redis: Redis | None = None) -> str:
@@ -62,3 +68,25 @@ async def publish_finding_change(
         maxlen=MAX_STREAM_LEN,
         approximate=True,
     )
+
+
+async def publish_changes(
+    tenant_id: uuid.UUID,
+    results: list[Any],
+    redis: Redis | None = None,
+) -> int:
+    """Publish alert outbox events for process_event results that have a change_kind.
+
+    Call only after the DB transaction that wrote the findings has committed.
+    """
+    n = 0
+    for res in results:
+        finding_id = getattr(res, "finding_id", None)
+        kind = getattr(res, "change_kind", None)
+        if finding_id is None and isinstance(res, dict):
+            finding_id = res.get("finding_id")
+            kind = res.get("change_kind")
+        if finding_id and kind:
+            await publish_finding_change(tenant_id, uuid.UUID(str(finding_id)), str(kind), redis)
+            n += 1
+    return n

@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     alerts_allow_http: bool = False
     alerts_max_attempts: int = 5
     alerts_rate_limit_per_minute: int = 20
+    alerts_backoff_base_seconds: float = 30.0
+    alerts_backoff_cap_seconds: float = 900.0  # 15 min
+    alerts_retry_interval_seconds: float = 30.0
+    # Comma-separated hostnames allowed despite private DNS (dev docker e2e only).
+    alerts_dev_allow_hosts: str = ""
+
+    def alert_dev_allow_host_set(self) -> set[str]:
+        return {h.strip().lower() for h in self.alerts_dev_allow_hosts.split(",") if h.strip()}
 
 
 @lru_cache
