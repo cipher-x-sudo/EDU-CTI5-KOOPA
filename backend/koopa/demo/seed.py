@@ -481,7 +481,7 @@ async def _seed_darkweb(session, tenant_id: uuid.UUID) -> dict[str, int]:
     """Synthetic ransomware / vendor / chatter mentions (metadata only)."""
     from koopa.modules.darkweb.feed import VictimRecord
     from koopa.modules.darkweb.models import DarkwebMention
-    from koopa.modules.darkweb.service import build_event, ingest_records
+    from koopa.modules.darkweb.service import ingest_records
 
     matcher = await load_matcher(session)
     records = [
@@ -998,9 +998,9 @@ async def _counts(session) -> dict[str, int]:
     from koopa.alerts.models import AlertChannel, AlertDelivery, AlertRule
     from koopa.core.models import CollectorRun, CollectorSchedule, Entity
     from koopa.modules.ai_threats.models import AIScan, AIWatchItem
+    from koopa.modules.darkweb.models import DarkwebMention
     from koopa.modules.detection.models import DetectionCoverage, DetectionRule
     from koopa.modules.fraud.models import FraudReport
-    from koopa.modules.darkweb.models import DarkwebMention
     from koopa.modules.identity.models import IdentityAuditEvent, IdentityExposure
     from koopa.takedowns.models import TakedownRequest
 

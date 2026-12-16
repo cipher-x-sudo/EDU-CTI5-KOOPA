@@ -1,9 +1,20 @@
 """Dark-web matching precision: domain / brand / alias / near-misses."""
 
+import json
 import uuid
+from pathlib import Path
 
 from koopa.core.pipeline.matcher import AssetMatcher, AssetRef
+from koopa.modules.darkweb.feed import parse_victim_record
 from koopa.modules.darkweb.match import match_victim
+
+HBL_SEARCH_FIXTURE = (
+    Path(__file__).resolve().parents[1]
+    / "fixtures"
+    / "live"
+    / "darkweb.ransomware-feed"
+    / "searchvictims_HBL.json"
+)
 
 
 def _matcher() -> AssetMatcher:
@@ -11,6 +22,7 @@ def _matcher() -> AssetMatcher:
         [
             AssetRef(uuid.uuid4(), "brand", "HBL", 5, {"aliases": ["Habib Bank"]}),
             AssetRef(uuid.uuid4(), "domain", "hbl.com", 5, {}),
+            AssetRef(uuid.uuid4(), "domain", "hblibank.com.pk", 5, {}),
             AssetRef(uuid.uuid4(), "brand", "Demo Bank", 5, {"aliases": ["DemoBank"]}),
             AssetRef(uuid.uuid4(), "domain", "demobank.com.pk", 5, {}),
             AssetRef(
@@ -116,3 +128,72 @@ def test_alias_at_min_confidence_is_kept():
 def test_below_min_confidence_dropped():
     # Fuzzy-only without domain corroboration never reaches 0.6
     assert match_victim(_matcher(), victim_name="Demoo Bankk", min_confidence=0.6) is None
+
+
+def test_hbl_searchvictims_real_hits_rejected():
+    """Four public ransomware.live HBL search hits must not match Habib Bank assets."""
+    raw = json.loads(HBL_SEARCH_FIXTURE.read_text(encoding="utf-8"))
+    assert len(raw) == 4
+    matcher = _matcher()
+    domains = {row["domain"] for row in raw}
+    assert domains == {
+        "wshblaw.com",
+        "hblcpa.com",
+        "raumberg-gumpenstein.at",
+        "mandnmanagement.com",
+    }
+    for row in raw:
+        rec = parse_victim_record(row, source="ransomware.live", snippet_max=500)
+        assert (
+            match_victim(
+                matcher,
+                victim_name=rec.victim,
+                victim_domain=rec.domain,
+                victim_country=rec.country or None,
+                victim_activity=rec.activity or None,
+                min_confidence=0.6,
+            )
+            is None
+        ), f"false positive: {rec.victim} / {rec.domain}"
+
+
+def test_hbl_victim_domain_is_strong_match():
+    m = match_victim(
+        _matcher(),
+        victim_name="Anything",
+        victim_domain="hbl.com",
+        min_confidence=0.6,
+    )
+    assert m is not None
+    assert m.kind == "domain"
+    assert m.confidence >= 0.95
+
+
+def test_hbl_cpa_name_alone_still_rejected_without_domain():
+    # Acronym without exact-case / corroboration stays ≤ 0.5
+    assert match_victim(_matcher(), victim_name="Hbl Cpas, P.C.", victim_domain=None) is None
+
+
+def test_acronym_with_country_hint_allowed():
+    matcher = AssetMatcher(
+        [
+            AssetRef(
+                uuid.uuid4(),
+                "brand",
+                "HBL",
+                5,
+                {"aliases": ["Habib Bank"], "country": "PK", "sector": "banking"},
+            ),
+            AssetRef(uuid.uuid4(), "domain", "hbl.com", 5, {}),
+        ]
+    )
+    m = match_victim(
+        matcher,
+        victim_name="HBL Karachi branch notice",
+        victim_domain=None,
+        victim_country="PK",
+        victim_activity="Financial Services",
+        min_confidence=0.6,
+    )
+    assert m is not None
+    assert m.confidence >= 0.6

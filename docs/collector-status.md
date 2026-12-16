@@ -26,7 +26,7 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 | `identity.stealer-import` | Local path (txt/zip) | none | zip-bomb / path-traversal guards | 2026-12-17 | **ok** (fixture) | Sample under `fixtures/live/identity.stealer-import/`. |
 | `identity.hibp` | — | — | — | — | **not-configured** | Intentionally stubbed. |
 | `identity.secret-leaks` | GitHub code search API | `KOOPA_GITHUB_TOKEN` | GitHub search limits | — | **not-configured** until token | Fine-grained PAT, public repos read-only. |
-| `darkweb.ransomware-feed` | `https://api.ransomware.live/v2` | none | ≈1 req/min | 2026-12-17 | **ok-empty** | Live `recentvictims` + spaced `searchvictims/HBL` (4 hits); no tenant matches in recent 25; **never ingests**. |
+| `darkweb.ransomware-feed` | `https://api.ransomware.live/v2` | none | ≈1 req/min | 2026-12-17 | **ok-empty** | Search hits scored by matcher: `searched=N, matched=0, rejected=N (reasons)`; HBL fixture / live hits (e.g. hblcpa.com) rejected; **never ingests**. |
 | `darkweb.onion-watch` | Curated `.onion` via SOCKS | Tor SOCKS | size-capped HTML | 2026-12-17 | **not-configured** | Tor OFF (`KOOPA_DARKWEB_TOR_ENABLED=false`); fixtures offline. |
 | `darkweb.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not-configured** | Same creds as fraud.telegram. |
 | `darkweb.keyword-feed` | Local JSON/CSV path | none | n/a | 2026-12-17 | **ok-empty** (fixture) | Sample under `fixtures/live/darkweb.keyword-feed/`. |

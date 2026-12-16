@@ -473,15 +473,14 @@ async def _verify_ransomware_feed(
     t0 = time.perf_counter()
     name = "darkweb.ransomware-feed"
     try:
-        from koopa.modules.darkweb.feed import FakeRansomwareFeed, make_feed
-        from koopa.modules.darkweb.match import match_victim
+        from koopa.modules.darkweb.feed import FakeRansomwareFeed, make_feed, parse_victim_record
+        from koopa.modules.darkweb.match import match_victim, reject_reason
 
         if not opts.live:
             fixture = opts.fixtures_dir / name / "recentvictims.json"
+            search_fix = opts.fixtures_dir / name / "searchvictims_HBL.json"
             if fixture.is_file():
                 raw = json.loads(fixture.read_text(encoding="utf-8"))
-                from koopa.modules.darkweb.feed import parse_victim_record
-
                 records = [
                     parse_victim_record(x, source="ransomware.live", snippet_max=500)
                     for x in (raw if isinstance(raw, list) else [])
@@ -492,76 +491,115 @@ async def _verify_ransomware_feed(
             else:
                 feed = make_feed({"fake": True, "records": []})
                 note = "fake empty"
+            search_hits: list = []
+            if search_fix.is_file():
+                sraw = json.loads(search_fix.read_text(encoding="utf-8"))
+                search_hits = [
+                    parse_victim_record(x, source="ransomware.live", snippet_max=500)
+                    for x in (sraw if isinstance(sraw, list) else [])
+                    if isinstance(x, dict)
+                ]
+                note = f"{note}; search fixture={len(search_hits)}"
         else:
             feed = make_feed({})
             note = "live; no ingest"
+            search_hits = []
 
         recent = await feed.recent_victims(limit=25)
-        # Free API ≈ 1 req/min: one live keyword search, other counts from local filter.
-        searches: dict[str, list] = {"HBL": [], "Habib Bank": [], "hbl.com": []}
         search_note = ""
         if opts.live:
             await asyncio.sleep(61)
             try:
-                searches["HBL"] = await feed.search("HBL", limit=10)
+                search_hits = await feed.search("HBL", limit=10)
                 search_note = "live search HBL"
             except Exception as exc:  # noqa: BLE001
                 search_note = f"search soft-fail:{type(exc).__name__}"
-            pool = list(recent) + list(searches["HBL"])
-            for q in ("Habib Bank", "hbl.com"):
-                ql = q.casefold()
-                searches[q] = [
-                    r
-                    for r in pool
-                    if ql in r.victim.casefold() or (r.domain and ql in r.domain.casefold())
-                ]
-        else:
-            for q in searches:
-                searches[q] = await feed.search(q, limit=10)
-        matched = 0
+                search_hits = []
+
+        # Score search hits through the matcher — never ingest.
+        searched = len(search_hits)
+        search_matched = 0
+        reject_reasons: list[str] = []
+        for rec in search_hits:
+            hit = match_victim(
+                matcher,
+                victim_name=rec.victim,
+                victim_domain=rec.domain,
+                victim_country=rec.country or None,
+                victim_activity=rec.activity or None,
+                min_confidence=0.6,
+            )
+            if hit:
+                search_matched += 1
+            else:
+                why = reject_reason(
+                    matcher,
+                    victim_name=rec.victim,
+                    victim_domain=rec.domain,
+                    victim_country=rec.country or None,
+                    victim_activity=rec.activity or None,
+                    min_confidence=0.6,
+                )
+                label = (rec.domain or rec.victim or "?")[:48]
+                reject_reasons.append(f"{label}:{why}")
+        search_rejected = searched - search_matched
+        reason_bits = ", ".join(reject_reasons[:8])
+        match_summary = (
+            f"searched={searched}, matched={search_matched}, "
+            f"rejected={search_rejected}" + (f" ({reason_bits})" if reason_bits else "")
+        )
+
+        recent_matched = 0
         for rec in recent:
             if match_victim(
-                matcher, victim_name=rec.victim, victim_domain=rec.domain, min_confidence=0.6
+                matcher,
+                victim_name=rec.victim,
+                victim_domain=rec.domain,
+                victim_country=rec.country or None,
+                victim_activity=rec.activity or None,
+                min_confidence=0.6,
             ):
-                matched += 1
-        search_bits = ", ".join(f"{k}={len(v)}" for k, v in searches.items())
-        status, extra = classify_verify_status(events=matched, source_ok=True)
-        # Source answered even when tenant matches are zero → prefer ok-empty over error
-        if opts.live and recent is not None:
-            status = "ok" if matched else "ok-empty"
-        notes = f"{note}; recent={len(recent)}; search[{search_bits}]; tenant_matches={matched}"
+                recent_matched += 1
+        status, extra = classify_verify_status(events=search_matched, source_ok=True)
+        # Source answered; prefer ok / ok-empty from search match count (no ingest).
+        if recent is not None or search_hits is not None:
+            status = "ok" if search_matched else "ok-empty"
+        notes = f"{note}; recent={len(recent)} recent_matches={recent_matched}; {match_summary}"
         if search_note:
             notes = f"{notes}; {search_note}"
         if extra:
             notes = f"{notes}; {extra}"
-        if opts.record and opts.live and recent:
+        if opts.record and opts.live and search_hits:
             save_fixture(
                 name,
-                "recentvictims.json",
+                "searchvictims_HBL.json",
                 [
                     {
-                        "victim": "Synthetic Corp",
-                        "group": "group-a",
-                        "domain": "synthetic.example.invalid",
-                        "attackdate": "2026-01-15T00:00:00+00:00",
-                        "country": "PK",
-                        "description": "Trimmed fixture — real victim names replaced.",
+                        "victim": r.victim,
+                        "group": r.group,
+                        "domain": r.domain or "",
+                        "country": r.country or "",
+                        "activity": r.activity or "",
+                        "attackdate": r.attackdate.isoformat() if r.attackdate else None,
+                        "discovered": r.discovered.isoformat() if r.discovered else None,
+                        "description": (r.description or "")[:240],
+                        "claim_url": r.claim_url or "",
+                        "url": "",
                     }
+                    for r in search_hits[:8]
                 ],
                 opts.fixtures_dir,
             )
         return Row(
             name,
             status,
-            events=matched,
-            accepted=matched,
+            events=search_matched,
+            accepted=search_matched,
             duration_s=time.perf_counter() - t0,
-            notes=notes[:240],
+            notes=notes[:400],
         )
     except NotConfigured as exc:
-        return Row(
-            name, "not-configured", duration_s=time.perf_counter() - t0, notes=str(exc)
-        )
+        return Row(name, "not-configured", duration_s=time.perf_counter() - t0, notes=str(exc))
     except Exception as exc:  # noqa: BLE001
         return Row(
             name,

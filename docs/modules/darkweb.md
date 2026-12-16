@@ -35,9 +35,19 @@ Telegram chatter or in analyst-imported mentions — **as early as possible, met
 | Alias (word-boundary) | 0.60 | Created as **suspicious** |
 | Fuzzy alone | ≤0.40 | **Dropped** (needs domain corroboration and still ≤0.40) |
 
+Guards (false-positive control):
+
+- **Domain conflict.** If the victim lists a website/domain that does **not** match any
+  tenant/vendor domain (registrable-domain compare), name-based scores are capped at **0.40**
+  and dropped. Name matches only when the victim domain is missing or matches.
+- **Short / acronym brands** (≤4 letters, or `attributes.acronym=true`): require an
+  **exact-case** token match **and** (domain corroboration **or** a country/sector hint on
+  the asset that matches the victim record); otherwise confidence ≤ **0.50**.
+
 Default `min_confidence = 0.6`: anything below is dropped (near-misses logged in import
 summary / seed output). Prefix false-positives (`HBL`≠`HBLX`, `Demo Bank`≠`DemoBanking Solutions`)
-are rejected in code.
+are rejected in code. Real ransomware.live `searchvictims/HBL` hits such as *Hbl Cpas, P.C.*
+(`hblcpa.com`) stay rejected.
 
 Categories: `ransomware-victim`, `vendor-breach`, `data-leak-mention`, `darkweb-chatter`.
 

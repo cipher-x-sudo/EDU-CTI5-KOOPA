@@ -97,6 +97,8 @@ async def store_mention(
             matcher,
             victim_name=record.victim,
             victim_domain=record.domain,
+            victim_country=record.country or None,
+            victim_activity=record.activity or None,
             min_confidence=min_conf,
         )
     if match is None:
@@ -232,6 +234,8 @@ async def ingest_records(
                 matcher,
                 victim_name=record.victim,
                 victim_domain=record.domain,
+                victim_country=record.country or None,
+                victim_activity=record.activity or None,
                 min_confidence=0.0,  # see raw score
             )
         row, status, match = await store_mention(

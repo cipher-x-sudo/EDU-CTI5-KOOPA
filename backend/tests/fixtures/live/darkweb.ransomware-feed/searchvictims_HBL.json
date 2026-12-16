@@ -1,0 +1,50 @@
+[
+  {
+    "victim": "Wood Smith Henning & Berman LLP",
+    "group": "SilentRansomGroup",
+    "domain": "wshblaw.com",
+    "country": "US",
+    "activity": "Professional Services",
+    "attackdate": "2026-03-18T00:17:55.579030+00:00",
+    "discovered": "2026-03-18T00:17:59.159235+00:00",
+    "description": "Wood Smith Henning & Berman (WSHB) — public ransomware.live metadata only.",
+    "claim_url": "",
+    "url": "https://www.ransomware.live/id/example-wshb"
+  },
+  {
+    "victim": "Hbl Cpas, P.C.",
+    "group": "ransomhouse",
+    "domain": "hblcpa.com",
+    "country": "US",
+    "activity": "Financial Services",
+    "attackdate": "2023-11-25T00:00:00+00:00",
+    "discovered": "2024-02-06T16:19:38.667215+00:00",
+    "description": "US accounting firm HBL CPAs — public ransomware.live metadata only (not Habib Bank).",
+    "claim_url": "http://example.onion/r/synthetic",
+    "url": "https://www.ransomware.live/id/example-hblcpa"
+  },
+  {
+    "victim": "raumberg-gumpenstein.at",
+    "group": "lockbit3",
+    "domain": "raumberg-gumpenstein.at",
+    "country": "AT",
+    "activity": "Agriculture and Food Production",
+    "attackdate": "2023-11-01T22:44:00+00:00",
+    "discovered": "2023-11-01T23:27:52.608557+00:00",
+    "description": "HBLFA Raumberg-Gumpenstein — public ransomware.live metadata only.",
+    "claim_url": "http://example.onion/post/synthetic",
+    "url": "https://www.ransomware.live/id/example-raumberg"
+  },
+  {
+    "victim": "mandnmanagement.com",
+    "group": "dispossessor",
+    "domain": "mandnmanagement.com",
+    "country": "",
+    "activity": "Professional Services",
+    "attackdate": "2023-10-04T11:00:00+00:00",
+    "discovered": "2024-04-19T11:24:32.531838+00:00",
+    "description": "Public ransomware.live metadata only; listing matched keyword HBL via unrelated text.",
+    "claim_url": "https://example.invalid/blogs/296",
+    "url": "https://www.ransomware.live/id/example-mandn"
+  }
+]

@@ -61,6 +61,16 @@ See [scheduler.md](scheduler.md). For webhook / Slack / email alerts see [alerts
 cd backend
 .venv/bin/pytest -q           # unit + integration (needs PostgreSQL and Redis; uses koopa_test and Redis db 15)
 .venv/bin/ruff check koopa migrations tests && .venv/bin/ruff format --check koopa migrations tests
+
+**Before every commit**, run the quality gate from the repo root:
+
+```bash
+make check                 # or: bash scripts/check.sh
+# Windows: powershell -File scripts/check.ps1
+```
+
+That runs `ruff check . && ruff format --check . && pytest -q` inside `backend/`.
+Optional: `pip install pre-commit && pre-commit install` (see `.pre-commit-config.yaml`).
 ```
 
 ## Try it
