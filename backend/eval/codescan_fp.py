@@ -59,11 +59,7 @@ def main() -> int:
     fp_rate_suspicious = benign_fp_suspicious / benign_n if benign_n else None
     fp_rate_malicious = benign_fp_malicious / benign_n if benign_n else None
 
-    controls_hit = sum(
-        1
-        for r in control_rows
-        if r["flagged_suspicious"] or r["typosquat_matches"]
-    )
+    controls_hit = sum(1 for r in control_rows if r["flagged_suspicious"] or r["typosquat_matches"])
 
     limitations = [
         "Source snippets are synthetic stand-ins, not full package tarballs from PyPI/npm.",
