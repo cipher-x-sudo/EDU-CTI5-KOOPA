@@ -32,7 +32,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from koopa.collectors import CollectorContext, register
+from koopa.collectors import CollectorContext, NotConfigured, register
 from koopa.core.models.enums import Module
 from koopa.core.pipeline.events import RawEvent
 from koopa.core.pipeline.matcher import AssetMatcher, AssetRef
@@ -181,7 +181,7 @@ class ReportsFileCollector:
         cfg = ctx.config
         path = cfg.get("path")
         if not path:
-            raise ValueError("fraud.reports-file needs config.path")
+            raise NotConfigured("fraud.reports-file needs config.path")
         digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]
         inputs = records_to_inputs(
             read_records(path, cfg.get("format")),
@@ -255,6 +255,22 @@ class TelegramCollector:
 
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         cfg = ctx.config
+        if self._source is None:
+            import os
+
+            if cfg.get("source") == "jsonl":
+                if not cfg.get("path"):
+                    raise NotConfigured("fraud.telegram jsonl source needs config.path")
+            else:
+                api_id = cfg.get("api_id") or os.environ.get("KOOPA_TELEGRAM_API_ID")
+                api_hash = cfg.get("api_hash") or os.environ.get("KOOPA_TELEGRAM_API_HASH")
+                if not api_id or not api_hash:
+                    raise NotConfigured(
+                        "fraud.telegram needs config.api_id and config.api_hash "
+                        "(or KOOPA_TELEGRAM_API_ID / KOOPA_TELEGRAM_API_HASH)"
+                    )
+            if not cfg.get("chats"):
+                raise NotConfigured("fraud.telegram needs config.chats")
         source = self._source or self.make_source(cfg)
         chats = list(cfg.get("chats", []))
         limit = int(cfg.get("limit", 200))

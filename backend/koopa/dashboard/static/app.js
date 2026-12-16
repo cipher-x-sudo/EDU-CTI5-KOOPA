@@ -286,7 +286,7 @@ async function pageFindings(el) {
         <div class="grow"><label>Search</label><input class="grow" name="q" placeholder="domain, URL, number…" style="width:100%"></div>
         <div><label>Severity</label><select name="severity">${options(SEVERITIES, "", "All")}</select></div>
         <div><label>Status</label><select name="status">${options(FINDING_STATUSES, "", "All")}</select></div>
-        <div><label>Module</label><select name="module">${options(["brand", "fraud", "identity", "attack_surface", "dark_web", "ai_threats"], "", "All")}</select></div>
+        <div><label>Module</label><select name="module">${options(["brand", "identity", "surface", "darkweb", "fraud", "ai_threats", "core"], "", "All")}</select></div>
         <button type="submit">Filter</button>
       </form>
       <div id="flist"><div class="loading">Loading…</div></div>
@@ -985,10 +985,13 @@ async function pageAIThreats(el) {
 
 // ------------------------------------------------------------------ collectors
 
-const runStatusPill = (s) => {
+const runStatusPill = (s, err) => {
   if (!s) return '<span class="muted">—</span>';
+  if (s === "skipped") {
+    return `<span class="pill st-closed" title="${esc(err || "not configured")}">not configured</span>`;
+  }
   const cls = s === "ok" ? "sev-low" : s === "running" ? "sev-medium" : "sev-high";
-  return `<span class="pill ${cls}">${esc(s)}</span>`;
+  return `<span class="pill ${cls}" title="${esc(err || "")}">${esc(s)}</span>`;
 };
 
 async function pageCollectors(el) {
@@ -1014,7 +1017,7 @@ async function pageCollectors(el) {
         <td class="mono small">${sched}${override}</td>
         <td><label class="check"><input type="checkbox" data-en="${esc(c.name)}" ${c.enabled ? "checked" : ""} ${c.streaming ? "title=\"Streaming: scheduler skips until Run now\"" : ""}></label></td>
         <td class="muted small">${ago(c.last_run_at)}</td>
-        <td>${runStatusPill(c.last_status)}</td>
+        <td>${runStatusPill(c.last_status, c.last_error)}</td>
         <td>${c.last_event_count != null ? c.last_event_count : "—"}</td>
         <td class="row-actions">
           <button class="ghost small" data-run="${esc(c.name)}">Run now</button>

@@ -242,6 +242,27 @@ async def test_run_timeout(client, monkeypatch):
     assert lock_ttl_seconds(0.2) >= 60
 
 
+async def test_not_configured_is_skipped(client):
+    run = await execute_run(
+        client.tenant_id,
+        "fraud.reports-file",
+        config={},
+        trigger="scheduled",
+    )
+    assert run.status == "skipped"
+    assert run.error and "config.path" in run.error
+    async with tenant_session(client.tenant_id) as s:
+        sched = (
+            await s.execute(
+                select(CollectorSchedule).where(
+                    CollectorSchedule.collector_name == "fraud.reports-file"
+                )
+            )
+        ).scalar_one()
+        assert sched.last_status == "skipped"
+        assert sched.next_run_at is not None  # backed off to next cron slot
+
+
 async def test_abandon_stale_running_runs(client):
     tid = client.tenant_id
     old = datetime.now(UTC) - timedelta(hours=2)

@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.bus import get_redis
-from koopa.collectors import registry
+from koopa.collectors import NotConfigured, registry
 from koopa.collectors.runner import run_collector
 from koopa.config import get_settings
 from koopa.core.models import CollectorRun, CollectorSchedule, Tenant
@@ -288,6 +288,10 @@ async def execute_run(
         timed_out = True
         error = f"timed out after {timeout}s"
         log.warning("%s for %s timed out (lock held until TTL)", collector_name, tenant_id)
+    except NotConfigured as exc:
+        status = "skipped"
+        error = str(exc)[:2000]
+        log.info("%s for %s skipped: %s", collector_name, tenant_id, error)
     except Exception as exc:
         status = "error"
         error = str(exc)[:2000]
@@ -309,9 +313,13 @@ async def execute_run(
                 started_at=started,
             )
             session.add(run)
-        run.status = status if status != "timeout" else "timeout"
-        # schedules.last_status only allows ok/error/running — map timeout → error
-        sched_status = "ok" if status == "ok" else "error"
+        run.status = status
+        if status == "ok":
+            sched_status = "ok"
+        elif status == "skipped":
+            sched_status = "skipped"
+        else:
+            sched_status = "error"  # timeout/error → schedule last_status
         run.event_count = count
         run.error = error
         run.finished_at = finished

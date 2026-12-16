@@ -239,7 +239,7 @@ class CollectorSchedule(TenantMixin, Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "collector_name"),
         CheckConstraint(
-            "last_status IS NULL OR last_status IN ('ok', 'error', 'running')",
+            "last_status IS NULL OR last_status IN ('ok', 'error', 'running', 'skipped')",
             name="ck_collector_schedules_last_status",
         ),
     )
@@ -265,7 +265,7 @@ class CollectorRun(TenantMixin, Base):
     __tablename__ = "collector_runs"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('ok', 'error', 'running', 'timeout')",
+            "status IN ('ok', 'error', 'running', 'timeout', 'skipped')",
             name="ck_collector_runs_status",
         ),
         CheckConstraint(

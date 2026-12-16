@@ -169,7 +169,9 @@ async def test_reports_file_jsonl_without_store(tmp_path):
 
 
 async def test_reports_file_needs_path():
-    with pytest.raises(ValueError):
+    from koopa.collectors import NotConfigured
+
+    with pytest.raises(NotConfigured):
         await collect(ReportsFileCollector(), CollectorContext(tenant_id=uuid.uuid4()))
 
 

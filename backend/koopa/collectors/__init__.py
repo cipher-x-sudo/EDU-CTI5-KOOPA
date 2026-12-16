@@ -9,6 +9,13 @@ from koopa.core.models.enums import Module
 from koopa.core.pipeline.events import RawEvent
 
 
+class NotConfigured(Exception):
+    """Raised when a collector is missing required config (path, credentials, …).
+
+    The scheduler records these runs as ``skipped``, not ``error``.
+    """
+
+
 @dataclass
 class CollectorContext:
     tenant_id: uuid.UUID
