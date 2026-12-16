@@ -1,0 +1,9 @@
+[
+  {
+    "victim": "Demo Bank",
+    "group": "import-channel",
+    "domain": "demobank.com.pk",
+    "snippet": "Analyst import: Demo Bank mentioned on a forum (synthetic).",
+    "url": "https://example.invalid/thread/1"
+  }
+]

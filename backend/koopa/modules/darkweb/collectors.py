@@ -1,0 +1,226 @@
+"""Dark Web collectors."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+from koopa.collectors import CollectorContext, NotConfigured, register
+from koopa.core.models.enums import Module
+from koopa.core.pipeline.events import RawEvent
+from koopa.core.pipeline.matcher import AssetMatcher, AssetRef
+from koopa.core.pipeline.processor import load_matcher
+from koopa.db import tenant_session
+from koopa.modules.darkweb import service
+from koopa.modules.darkweb.feed import LegacyRansomwatchClient, make_feed
+from koopa.modules.darkweb.import_parse import parse_import_bytes
+from koopa.modules.darkweb.onion import load_leak_sites, make_onion_fetcher, parse_index_html
+from koopa.modules.darkweb.settings import effective_config, telegram_creds
+
+log = logging.getLogger("koopa.darkweb.collectors")
+
+
+def matcher_from_snapshot(assets: list[dict[str, Any]]) -> AssetMatcher:
+    refs = [
+        AssetRef(
+            uuid.UUID(str(a["id"])),
+            a["type"],
+            a["value"],
+            int(a.get("criticality", 3)),
+            a.get("attributes") or {},
+        )
+        for a in assets
+    ]
+    return AssetMatcher(refs)
+
+
+@register
+class RansomwareFeedCollector:
+    name = "darkweb.ransomware-feed"
+    module = Module.DARKWEB
+    schedule = "0 */6 * * *"
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        settings = effective_config(ctx.config)
+        feed = make_feed(ctx.config)
+        matcher = matcher_from_snapshot(ctx.assets)
+        limit = int(ctx.config.get("limit", 100))
+        records = await feed.recent_victims(limit=limit)
+
+        # Optional legacy ransomwatch fallback (explicitly enabled)
+        if settings.ransomwatch_enabled or ctx.config.get("ransomwatch"):
+            legacy = LegacyRansomwatchClient(settings)
+            try:
+                records.extend(await legacy.fetch_posts(limit=min(50, limit)))
+            except Exception:
+                log.warning("ransomwatch legacy fetch failed", exc_info=True)
+
+        async with tenant_session(ctx.tenant_id) as session:
+            high = await service.get_high_water(session, ctx.tenant_id, self.name)
+            if high:
+                filtered = []
+                for r in records:
+                    mark = r.discovered or r.attackdate
+                    if mark is None or mark > high:
+                        filtered.append(r)
+                records = filtered
+            stats = await service.ingest_records(
+                session, ctx.tenant_id, records, matcher, emit_events=True
+            )
+            newest = None
+            for r in records:
+                mark = r.discovered or r.attackdate
+                if mark and (newest is None or mark > newest):
+                    newest = mark
+            if newest:
+                await service.set_high_water(session, ctx.tenant_id, self.name, newest)
+            await session.commit()
+        for ev in stats.events:
+            yield ev
+
+
+@register
+class OnionWatchCollector:
+    name = "darkweb.onion-watch"
+    module = Module.DARKWEB
+    schedule = "30 4 * * *"
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        settings = effective_config(ctx.config)
+        if not settings.tor_enabled and not (ctx.config or {}).get("fake"):
+            raise NotConfigured(
+                "darkweb.onion-watch needs KOOPA_DARKWEB_TOR_ENABLED=true and a SOCKS proxy"
+            )
+        fetcher = make_onion_fetcher(ctx.config)
+        sites = load_leak_sites(ctx.config.get("sites_path") if ctx.config else None)
+        matcher = matcher_from_snapshot(ctx.assets)
+        all_records = []
+        for site in sites:
+            try:
+                html = await fetcher.fetch_index(site.onion)
+            except Exception:
+                log.warning("onion fetch failed for %s", site.name, exc_info=True)
+                continue
+            all_records.extend(
+                parse_index_html(
+                    html,
+                    group=site.name,
+                    parser=site.parser,
+                    snippet_max=settings.snippet_max_chars,
+                )
+            )
+        async with tenant_session(ctx.tenant_id) as session:
+            stats = await service.ingest_records(
+                session, ctx.tenant_id, all_records, matcher, emit_events=True
+            )
+            await session.commit()
+        for ev in stats.events:
+            yield ev
+
+
+@register
+class DarkwebTelegramCollector:
+    name = "darkweb.telegram"
+    module = Module.DARKWEB
+    schedule = "15 */4 * * *"
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        api_id, api_hash = telegram_creds(ctx.config)
+        chats = ctx.config.get("chats") or []
+        if not api_id or not api_hash:
+            raise NotConfigured(
+                "darkweb.telegram needs KOOPA_TELEGRAM_API_ID / KOOPA_TELEGRAM_API_HASH"
+            )
+        if not chats and ctx.config.get("source") != "jsonl":
+            raise NotConfigured("darkweb.telegram needs config.chats")
+
+        # Reuse fraud Telethon / jsonl sources when available
+        keywords = [
+            a["value"] for a in ctx.assets if a["type"] in ("brand", "domain", "vendor", "keyword")
+        ]
+        keywords += [
+            d
+            for a in ctx.assets
+            if a["type"] == "vendor"
+            for d in (a.get("attributes") or {}).get("domains") or []
+        ]
+        keywords = [k for k in keywords if k]
+
+        from koopa.modules.darkweb.feed import VictimRecord, truncate_snippet
+        from koopa.modules.fraud.sources import JsonlMessageSource, TelethonSource
+
+        source_kind = ctx.config.get("source", "telethon")
+        if source_kind == "jsonl":
+            path = ctx.config.get("path")
+            if not path:
+                raise NotConfigured("darkweb.telegram jsonl needs config.path")
+            msg_source = JsonlMessageSource(path)
+        else:
+            msg_source = TelethonSource(
+                api_id=int(api_id),
+                api_hash=api_hash,
+                session=ctx.config.get("session") or "koopa-darkweb",
+            )
+
+        limit = int(ctx.config.get("limit", 100))
+        records: list[VictimRecord] = []
+        async for msg in msg_source.messages(chats=list(chats), since=None, limit=limit):
+            text = msg.text or ""
+            if not text:
+                continue
+            low = text.casefold()
+            if keywords and not any(str(k).casefold() in low for k in keywords):
+                continue
+            hit = next((k for k in keywords if str(k).casefold() in low), "keyword-hit")
+            records.append(
+                VictimRecord(
+                    victim=str(hit),
+                    group=str(msg.chat or ctx.config.get("channel") or "telegram"),
+                    description=truncate_snippet(text, 500),
+                    claim_url=msg.url,
+                    source="telegram",
+                )
+            )
+
+        matcher = matcher_from_snapshot(ctx.assets)
+        async with tenant_session(ctx.tenant_id) as session:
+            stats = await service.ingest_records(
+                session, ctx.tenant_id, records, matcher, emit_events=True
+            )
+            await session.commit()
+        for ev in stats.events:
+            yield ev
+
+
+@register
+class KeywordFeedCollector:
+    name = "darkweb.keyword-feed"
+    module = Module.DARKWEB
+    schedule = "0 5 * * *"
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        path = ctx.config.get("path")
+        if not path:
+            raise NotConfigured("darkweb.keyword-feed needs config.path")
+        data = Path(path).read_bytes()
+        settings = effective_config(ctx.config)
+        records = parse_import_bytes(
+            data, filename=Path(path).name, snippet_max=settings.snippet_max_chars
+        )
+        matcher = matcher_from_snapshot(ctx.assets)
+        async with tenant_session(ctx.tenant_id) as session:
+            # Prefer DB matcher when available
+            try:
+                db_matcher = await load_matcher(session)
+                matcher = db_matcher
+            except Exception:
+                pass
+            stats = await service.ingest_records(
+                session, ctx.tenant_id, records, matcher, emit_events=True
+            )
+            await session.commit()
+        for ev in stats.events:
+            yield ev

@@ -26,6 +26,10 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 | `identity.stealer-import` | Local path (txt/zip) | none | zip-bomb / path-traversal guards | 2026-12-17 | **ok** (fixture) | Sample under `fixtures/live/identity.stealer-import/`. |
 | `identity.hibp` | — | — | — | — | **not-configured** | Intentionally stubbed. |
 | `identity.secret-leaks` | GitHub code search API | `KOOPA_GITHUB_TOKEN` | GitHub search limits | — | **not-configured** until token | Fine-grained PAT, public repos read-only. |
+| `darkweb.ransomware-feed` | `https://api.ransomware.live/v2` | none | ≈1 req/min | 2026-12-17 | **ok-empty** | Live `recentvictims` + spaced `searchvictims/HBL` (4 hits); no tenant matches in recent 25; **never ingests**. |
+| `darkweb.onion-watch` | Curated `.onion` via SOCKS | Tor SOCKS | size-capped HTML | 2026-12-17 | **not-configured** | Tor OFF (`KOOPA_DARKWEB_TOR_ENABLED=false`); fixtures offline. |
+| `darkweb.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not-configured** | Same creds as fraud.telegram. |
+| `darkweb.keyword-feed` | Local JSON/CSV path | none | n/a | 2026-12-17 | **ok-empty** (fixture) | Sample under `fixtures/live/darkweb.keyword-feed/`. |
 | `helper.rdap` | `https://rdap.org/domain/{name}` | none | short timeout | 2026-12-16 | **ok** | Abuse contact discovery for `hbl.com`. |
 | `helper.pypi` | `https://pypi.org/pypi/{name}/json` | none | — | 2026-12-16 | **ok** | Metadata probe (`requests`). |
 | `helper.npm` | `https://registry.npmjs.org/{name}` | none | — | 2026-12-16 | **ok** | Metadata probe (`lodash`). |
@@ -50,3 +54,4 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 - Hugging Face gated repos need `KOOPA_AI_HF_TOKEN`.
 - Telegram / LLM / SMTP paths are intentionally gated on credentials.
 - Identity: Hudson Rock free API returns public aggregates; HIBP stays off; GitHub secret search waits on `KOOPA_GITHUB_TOKEN`.
+- Dark Web: Tor crawler stays OFF unless explicitly enabled; live ransomware.live verify is metadata search only (no ingest of real victim rows). Matches below confidence 0.6 are dropped.

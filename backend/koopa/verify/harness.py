@@ -223,6 +223,29 @@ def _safe_configs(
             "limit": 5,
             **({} if opts.live else {"fake": True}),
         },
+        "darkweb.ransomware-feed": {
+            "limit": 25,
+            **({} if opts.live else {"fake": True, "records": []}),
+        },
+        "darkweb.onion-watch": (
+            # Live + Tor OFF → NotConfigured; offline uses HTML fixtures only.
+            {}
+            if opts.live
+            else {
+                "fake": True,
+                "pages": {
+                    "http://exampleleakaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/": (
+                        FIXTURES_ROOT / "darkweb.onion-watch" / "index.html"
+                    ).read_text(encoding="utf-8")
+                    if (FIXTURES_ROOT / "darkweb.onion-watch" / "index.html").is_file()
+                    else ""
+                },
+            }
+        ),
+        "darkweb.telegram": {},
+        "darkweb.keyword-feed": {
+            "path": str(FIXTURES_ROOT / "darkweb.keyword-feed" / "mentions.json"),
+        },
     }
 
 
@@ -441,6 +464,113 @@ async def _verify_typosquat(
         )
 
 
+async def _verify_ransomware_feed(
+    opts: VerifyOptions,
+    ctx: CollectorContext,
+    matcher: AssetMatcher,
+) -> Row:
+    """Live/offline ransomware.live check — never ingests; notes search hit counts."""
+    t0 = time.perf_counter()
+    name = "darkweb.ransomware-feed"
+    try:
+        from koopa.modules.darkweb.feed import FakeRansomwareFeed, make_feed
+        from koopa.modules.darkweb.match import match_victim
+
+        if not opts.live:
+            fixture = opts.fixtures_dir / name / "recentvictims.json"
+            if fixture.is_file():
+                raw = json.loads(fixture.read_text(encoding="utf-8"))
+                from koopa.modules.darkweb.feed import parse_victim_record
+
+                records = [
+                    parse_victim_record(x, source="ransomware.live", snippet_max=500)
+                    for x in (raw if isinstance(raw, list) else [])
+                    if isinstance(x, dict)
+                ]
+                feed: Any = FakeRansomwareFeed(records)
+                note = "fixture replay"
+            else:
+                feed = make_feed({"fake": True, "records": []})
+                note = "fake empty"
+        else:
+            feed = make_feed({})
+            note = "live; no ingest"
+
+        recent = await feed.recent_victims(limit=25)
+        # Free API ≈ 1 req/min: one live keyword search, other counts from local filter.
+        searches: dict[str, list] = {"HBL": [], "Habib Bank": [], "hbl.com": []}
+        search_note = ""
+        if opts.live:
+            await asyncio.sleep(61)
+            try:
+                searches["HBL"] = await feed.search("HBL", limit=10)
+                search_note = "live search HBL"
+            except Exception as exc:  # noqa: BLE001
+                search_note = f"search soft-fail:{type(exc).__name__}"
+            pool = list(recent) + list(searches["HBL"])
+            for q in ("Habib Bank", "hbl.com"):
+                ql = q.casefold()
+                searches[q] = [
+                    r
+                    for r in pool
+                    if ql in r.victim.casefold() or (r.domain and ql in r.domain.casefold())
+                ]
+        else:
+            for q in searches:
+                searches[q] = await feed.search(q, limit=10)
+        matched = 0
+        for rec in recent:
+            if match_victim(
+                matcher, victim_name=rec.victim, victim_domain=rec.domain, min_confidence=0.6
+            ):
+                matched += 1
+        search_bits = ", ".join(f"{k}={len(v)}" for k, v in searches.items())
+        status, extra = classify_verify_status(events=matched, source_ok=True)
+        # Source answered even when tenant matches are zero → prefer ok-empty over error
+        if opts.live and recent is not None:
+            status = "ok" if matched else "ok-empty"
+        notes = f"{note}; recent={len(recent)}; search[{search_bits}]; tenant_matches={matched}"
+        if search_note:
+            notes = f"{notes}; {search_note}"
+        if extra:
+            notes = f"{notes}; {extra}"
+        if opts.record and opts.live and recent:
+            save_fixture(
+                name,
+                "recentvictims.json",
+                [
+                    {
+                        "victim": "Synthetic Corp",
+                        "group": "group-a",
+                        "domain": "synthetic.example.invalid",
+                        "attackdate": "2026-01-15T00:00:00+00:00",
+                        "country": "PK",
+                        "description": "Trimmed fixture — real victim names replaced.",
+                    }
+                ],
+                opts.fixtures_dir,
+            )
+        return Row(
+            name,
+            status,
+            events=matched,
+            accepted=matched,
+            duration_s=time.perf_counter() - t0,
+            notes=notes[:240],
+        )
+    except NotConfigured as exc:
+        return Row(
+            name, "not-configured", duration_s=time.perf_counter() - t0, notes=str(exc)
+        )
+    except Exception as exc:  # noqa: BLE001
+        return Row(
+            name,
+            "error",
+            duration_s=time.perf_counter() - t0,
+            notes=f"{type(exc).__name__}: {exc}",
+        )
+
+
 async def _verify_named(
     name: str,
     opts: VerifyOptions,
@@ -457,6 +587,10 @@ async def _verify_named(
             "identity.stealer-import",
             "identity.hibp",
             "identity.secret-leaks",
+            "darkweb.ransomware-feed",
+            "darkweb.onion-watch",
+            "darkweb.telegram",
+            "darkweb.keyword-feed",
         }
         if not opts.live and name not in offline_runnable:
             fixture = opts.fixtures_dir / name / "events.json"
@@ -913,6 +1047,19 @@ async def run_verify(opts: VerifyOptions) -> list[Row]:
             )
         )
 
+    if include("darkweb.ransomware-feed"):
+        rows.append(
+            await _verify_ransomware_feed(
+                opts,
+                CollectorContext(
+                    tenant_id=tid,
+                    assets=assets,
+                    config=configs.get("darkweb.ransomware-feed") or {},
+                ),
+                matcher,
+            )
+        )
+
     for name in (
         "exposure.ct-stream",
         "fraud.reports-file",
@@ -923,6 +1070,9 @@ async def run_verify(opts: VerifyOptions) -> list[Row]:
         "identity.stealer-import",
         "identity.hibp",
         "identity.secret-leaks",
+        "darkweb.onion-watch",
+        "darkweb.telegram",
+        "darkweb.keyword-feed",
     ):
         if not include(name):
             continue

@@ -36,8 +36,11 @@ CATEGORY_BASE: dict[str, float] = {
     "vulnerability": 0.45,
     "misconfiguration": 0.35,
     "dark-web-mention": 0.40,
+    "darkweb-chatter": 0.35,
     "data-leak": 0.75,
+    "data-leak-mention": 0.70,
     "ransomware-victim": 0.85,
+    "vendor-breach": 0.75,
     "scam-number": 0.55,
     "scam-campaign": 0.65,
     "malicious-model": 0.60,
@@ -64,6 +67,10 @@ SIGNALS: dict[str, float] = {
     "plaintext_password": 0.10,
     "for_sale": 0.20,
     "reported_by_victims": 0.20,
+    "domain_match": 0.15,  # darkweb victim domain equals a tenant/vendor domain
+    "vendor_critical": 0.12,  # vendor asset criticality ≥ 5
+    "identity_correlated": 0.15,  # same domain has Identity exposures
+    "recent_listing": 0.10,  # leak-site claim within ~14 days
     # AI threats (malicious models / packages)
     "code_execution": 0.25,  # runs code on load / install
     "exfiltration": 0.15,  # sends secrets or data out

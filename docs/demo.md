@@ -24,8 +24,10 @@ koopa seed-demo --slug demo --reset                     # delete + recreate (slu
 
 | Area | Content |
 |---|---|
-| Assets | Official domain, brand (+ aliases), helpline, Android package, keyword, email domain |
+| Assets | Official domain, brand (+ aliases), helpline, Android package, keyword, email domain; VIP people; vendors **Demo Payments Ltd**, **Demo Cloud Hosting** (critical, `democloud.example.invalid`), **Demo Card Services** (`democards.example.invalid`) |
 | Exposure | Lookalike domains and live phishing sites; several share `198.51.100.42` (TEST-NET-2) so Campaign Graph shows a cluster. Other IPs use `192.0.2.0/24` / `203.0.113.0/24` (documentation ranges; Detection deliberately excludes them from IP rules) |
+| Identity | Masked synthetic stealer / cookie / secret exposures for demo people |
+| Dark Web | Synthetic ransomware / vendor listings (Payments + Cloud Hosting); near-miss `DemoBanking Solutions` rejected; Tor stays OFF |
 | Fraud | ~15 complaints (English / Urdu / Roman Urdu) with repeating numbers for Top scam numbers; some IBANs/wallets |
 | Cases | “Phishing wave…” and “Fraud helpline spoofing…” with findings attached |
 | Detection | Stored Sigma/YARA/KQL/SPL for the phishing case; one rule `stable`; 2 declared coverage entries |
@@ -42,9 +44,11 @@ koopa seed-demo --slug demo --reset                     # delete + recreate (slu
 3. **Cases** — Phishing wave vs fraud case; show attached findings.
 4. **Campaign Graph** — cluster of phishing sites on shared hosting IP.
 5. **Exposure** — domain assets; explain lookalikes came through the pipeline.
-6. **Fraud** — Top scam numbers ranking; paste a Roman Urdu sample into Check (optional).
-7. **AI Analyst** — Briefing (30 days, narrative off if no LLM key).
-8. **Detection** — coverage map (covered + gaps); rules list with one `stable`.
-9. **AI Threats** — watchlist; malicious `opneai` / model scan history.
-10. **Collectors** / **Assets** — schedules with last run; asset registry.
-11. **Alerts** — example channel (disabled) and high/critical rule; explain enabling a real webhook.
+6. **Identity** — masked exposures; Hudson Rock check (optional live); reveal as analyst.
+7. **Dark Web** — vendor-breach cards for Demo Payments / Demo Cloud Hosting; Tor source OFF; mention confidence ≥ 0.6.
+8. **Fraud** — Top scam numbers ranking; paste a Roman Urdu sample into Check (optional).
+9. **AI Analyst** — Briefing (30 days, narrative off if no LLM key).
+10. **Detection** — coverage map (covered + gaps); rules list with one `stable`.
+11. **AI Threats** — watchlist; malicious `opneai` / model scan history.
+12. **Collectors** / **Assets** — schedules with last run; vendor assets with domains.
+13. **Alerts** — example channel (disabled) and high/critical rule; explain enabling a real webhook.

@@ -1,0 +1,31 @@
+[
+  {
+    "victim": "Synthetic Corp",
+    "group": "group-a",
+    "domain": "synthetic.example.invalid",
+    "attackdate": "2026-01-15T00:00:00+00:00",
+    "discovered": "2026-01-15T00:00:00+00:00",
+    "country": "PK",
+    "description": "Synthetic ransomware.live-shaped fixture — real victim names replaced.",
+    "claim_url": "https://example.invalid/leak/synthetic/",
+    "activity": "Technology"
+  },
+  {
+    "victim": "Demo Payments Ltd",
+    "group": "group-a",
+    "domain": "demopayments.example.invalid",
+    "attackdate": "2026-01-10T00:00:00+00:00",
+    "discovered": "2026-01-10T00:00:00+00:00",
+    "country": "PK",
+    "description": "Synthetic vendor listing for offline matching tests.",
+    "claim_url": "https://example.invalid/leak/demopayments/"
+  },
+  {
+    "victim": "DemoBanking Solutions",
+    "group": "group-b",
+    "domain": "demobanking.example.invalid",
+    "attackdate": "2026-01-08T00:00:00+00:00",
+    "country": "PK",
+    "description": "Near-miss against Demo Bank — must not match."
+  }
+]

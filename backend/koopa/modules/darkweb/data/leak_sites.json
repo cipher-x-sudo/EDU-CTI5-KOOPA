@@ -1,0 +1,14 @@
+[
+  {
+    "name": "example-leak-a",
+    "onion": "http://exampleleakaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/",
+    "parser": "list_items",
+    "notes": "Synthetic curated entry for fixture tests only"
+  },
+  {
+    "name": "example-leak-b",
+    "onion": "http://exampleleakbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.onion/index.html",
+    "parser": "table_rows",
+    "notes": "Synthetic curated entry for fixture tests only"
+  }
+]

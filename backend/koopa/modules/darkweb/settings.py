@@ -1,0 +1,55 @@
+"""Dark Web module settings (``KOOPA_DARKWEB_`` + Tor / Telegram env)."""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from typing import Any
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class DarkwebSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="KOOPA_DARKWEB_", env_file=".env", extra="ignore")
+
+    ransomware_base: str = "https://api.ransomware.live/v2"
+    ransomwatch_posts_url: str = (
+        "https://raw.githubusercontent.com/joshhighet/ransomwatch/main/posts.json"
+    )
+    ransomwatch_enabled: bool = False  # archived / legacy; off unless explicitly enabled
+    user_agent: str = "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)"
+    http_timeout: float = 30.0
+    rate_limit: int = 30
+    rate_window_sec: float = 60.0
+    snippet_max_chars: int = 500
+    min_confidence: float = 0.6  # drop matches below this
+    recent_days: int = 30
+    # Tor onion crawler — OFF by default
+    tor_enabled: bool = False
+    tor_socks: str = "socks5h://127.0.0.1:9050"
+    tor_max_bytes: int = 512_000
+    tor_timeout: float = 45.0
+
+
+@lru_cache
+def get_darkweb_settings() -> DarkwebSettings:
+    base = DarkwebSettings()
+    # Allow KOOPA_DARKWEB_TOR_ENABLED as documented name (pydantic maps tor_enabled).
+    raw = os.environ.get("KOOPA_DARKWEB_TOR_ENABLED")
+    if raw is not None:
+        base = base.model_copy(update={"tor_enabled": raw.strip().lower() in ("1", "true", "yes")})
+    return base
+
+
+def effective_config(config: dict[str, Any] | None) -> DarkwebSettings:
+    allowed = set(DarkwebSettings.model_fields)
+    base = get_darkweb_settings().model_dump()
+    base.update({k: v for k, v in (config or {}).items() if v is not None and k in allowed})
+    return DarkwebSettings.model_validate(base)
+
+
+def telegram_creds(config: dict[str, Any] | None = None) -> tuple[str | None, str | None]:
+    cfg = config or {}
+    api_id = str(cfg.get("api_id") or os.environ.get("KOOPA_TELEGRAM_API_ID") or "") or None
+    api_hash = str(cfg.get("api_hash") or os.environ.get("KOOPA_TELEGRAM_API_HASH") or "") or None
+    return api_id, api_hash

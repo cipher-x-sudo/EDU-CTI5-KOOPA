@@ -19,11 +19,12 @@ screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`
 | Campaign Graph | Campaign clusters and an interactive entity graph (drag nodes, click to expand), entity search |
 | Exposure | Lookalike-domain generator (CSV export), suspicious-URL analysis, start a lookalike scan |
 | Identity | Masked stealer/cookie/secret exposures, people rollups, Hudson Rock domain check, stealer import, audited reveal |
+| Dark Web | Ransomware / vendor leak-site mentions (metadata only), groups, preview search; Tor OFF by default |
 | Fraud | Check an SMS/WhatsApp message (scam type, cues highlighted, extracted numbers/accounts), save it as a complaint, top scam numbers, recent complaints |
 | AI Analyst | Ask questions (needs an LLM key), threat report → IOCs/TTPs/STIX bundle, period briefing |
 | Detection | ATT&CK coverage and ranked gaps, Navigator layer download, stored rules (view, download, set status), generate Sigma/YARA/KQL/SPL from IOC lists, declare existing detections |
 | AI Threats | Scan Hugging Face repos, PyPI/npm packages and uploaded model files; typosquat candidates; prompt-injection check; AI supply-chain watchlist; scan history |
-| Assets | Add and delete the domains, brands, people (VIP), numbers and apps KOOPA protects |
+| Assets | Add and delete the domains, brands, people (VIP), vendors (with domains), numbers and apps KOOPA protects |
 | Collectors | Per-tenant schedules: enable/disable, cron override, config JSON, last run status, Run now |
 | Alerts | Channels (webhook / Slack / email), rules, delivery history; Send test per channel |
 | Sharing | TAXII URL, TLP default, STIX / MISP / IOC downloads, optional MISP push |

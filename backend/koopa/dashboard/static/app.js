@@ -98,6 +98,7 @@ const ICON = {
   graph: '<path d="M17 16a3 3 0 0 0-2.1.9l-5-2.9a3 3 0 0 0 0-1.9l5-2.9A3 3 0 1 0 14 7l-5 2.9a3 3 0 1 0 0 4.2l5 2.9A3 3 0 1 0 17 16z"/>',
   exposure: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8 8 0 0 1 0-4h3.4a16 16 0 0 0 0 4H4.3zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6A15.7 15.7 0 0 0 8.1 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.6 14.6 0 0 1 0-4h4.6a14.6 14.6 0 0 1 0 4z"/>',
   identity: '<path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/>',
+  darkweb: '<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 15h-2v-2h2zm0-4h-2V7h2z"/>',
   fraud: '<path d="M20 15.5c-1.2 0-2.4-.2-3.6-.6a1 1 0 0 0-1 .2l-2.2 2.2a15 15 0 0 1-6.6-6.6l2.2-2.2a1 1 0 0 0 .3-1A11.4 11.4 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/>',
   analyst: '<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1z"/>',
   aithreats: '<path d="M21 10.1V8h-2V6a2 2 0 0 0-2-2h-2V2h-2v2h-2V2H9v2H7a2 2 0 0 0-2 2v2H3v2h2v2H3v2h2v2a2 2 0 0 0 2 2h2v2h2v-2h2v2h2v-2h2a2 2 0 0 0 2-2v-2h2v-2h-2v-2h2zM15 15H9V9h6v6z"/>',
@@ -119,6 +120,7 @@ const PAGES = [
   { group: "Modules" },
   { id: "exposure", title: "Exposure", render: pageExposure },
   { id: "identity", title: "Identity", render: pageIdentity },
+  { id: "darkweb", title: "Dark Web", render: pageDarkWeb },
   { id: "fraud", title: "Fraud", render: pageFraud },
   { id: "analyst", title: "AI Analyst", render: pageAnalyst },
   { id: "detection", title: "Detection", render: pageDetection },
@@ -471,7 +473,7 @@ async function pageAssets(el) {
         <div><label>Type</label><select name="type">${options(ASSET_TYPES, "domain")}</select></div>
         <div class="grow"><label>Value</label><input name="value" required placeholder="demobank.com.pk" style="width:100%"></div>
         <div><label>Criticality (1–5)</label><input name="criticality" type="number" min="1" max="5" value="3" style="width:90px"></div>
-        <div class="grow"><label>Aliases (brand) / email (person)</label><input name="aliases" style="width:100%" placeholder="aliases or person email"></div>
+        <div class="grow"><label>Aliases / email / vendor domains</label><input name="aliases" style="width:100%" placeholder="brand aliases, person email, or vendor domains"></div>
         <label class="row" style="align-items:center;gap:6px"><input type="checkbox" name="vip"> VIP person</label>
         <button type="submit">Add</button>
       </form></div>
@@ -498,6 +500,7 @@ async function pageAssets(el) {
       if (aliases[0]) attributes.email = aliases[0];
       if (fd.get("vip") === "on") { attributes.vip = true; v.criticality = Math.max(Number(v.criticality) || 3, 5); }
     }
+    if (v.type === "vendor" && aliases.length) attributes.domains = aliases;
     try {
       await api("/v1/assets", { method: "POST", body: { type: v.type, value: v.value.trim(), criticality: Number(v.criticality), attributes } });
       toast("Asset added"); e.target.reset(); load();
@@ -645,6 +648,81 @@ async function pageExposure(el) {
     try { const r = await api("/v1/exposure/scan", { method: "POST", body: { mode: "async" } }); toast(`Scan queued: ${JSON.stringify(r).slice(0, 120)}`); }
     catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
   };
+}
+
+// ------------------------------------------------------------------ Dark Web
+
+async function pageDarkWeb(el) {
+  el.innerHTML = header("Dark Web", "Ransomware leak-site claims and chatter — metadata only, never dumps") + `
+    <div class="grid g4" style="margin-bottom:16px" id="dwcards"><div class="loading">Loading…</div></div>
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h2>Sources</h2><div id="dwstatus"><div class="loading">Loading…</div></div>
+        <h3 style="margin-top:12px">Preview ransomware feed</h3>
+        <form class="row" id="dwsearch"><input class="grow" name="q" placeholder="HBL / Habib Bank / domain" required>
+          <button type="submit">Search</button></form>
+        <div id="dwsearchout" style="margin-top:8px"></div></div>
+      <div class="card"><h2>Groups</h2><div id="dwgroups"><div class="loading">Loading…</div></div></div>
+    </div>
+    <div class="card"><div class="row" style="justify-content:space-between;align-items:center">
+      <h2>Mentions</h2>
+      <select id="dwcat"><option value="">All</option>
+        ${["ransomware-victim","vendor-breach","data-leak-mention","darkweb-chatter"].map((c) => `<option value="${c}">${label(c)}</option>`).join("")}
+      </select></div>
+      <div id="dwmentions"><div class="loading">Loading…</div></div></div>`;
+
+  const load = async () => {
+    const [st, mentions, groups] = await Promise.all([
+      safe(() => api("/v1/darkweb/status"), { sources: {} }),
+      api("/v1/darkweb/mentions?limit=50"),
+      safe(() => api("/v1/darkweb/groups"), { items: [] }),
+    ]);
+    const items = mentions.items || [];
+    const tenant = items.filter((m) => m.category === "ransomware-victim").length;
+    const vendors = items.filter((m) => m.category === "vendor-breach").length;
+    const recent = items.filter((m) => (Date.now() - Date.parse(m.observed_at || 0)) < 30 * 864e5).length;
+    $("#dwcards").innerHTML = [
+      ["Tenant listings", tenant],
+      ["Vendor listings", vendors],
+      ["Mentions (30d)", recent],
+      ["Active groups", (groups.items || []).length],
+    ].map(([t, n]) => `<div class="card"><div class="muted small">${esc(t)}</div><div style="font-size:28px;font-weight:700">${n}</div></div>`).join("");
+    const src = Object.entries(st.sources || {}).map(([k, v]) =>
+      `<tr><td>${label(k)}</td><td>${typeof v === "boolean" ? (v ? '<span class="pill sev-low">on</span>' : '<span class="pill sev-info">off</span>') : esc(v)}</td></tr>`).join("");
+    $("#dwstatus").innerHTML = src ? `<table><tbody>${src}</tbody></table>` : `<div class="empty">—</div>`;
+    $("#dwgroups").innerHTML = (groups.items || []).length ? `<table><thead><tr><th>Group</th><th>Mentions</th><th>Last seen</th></tr></thead><tbody>
+      ${(groups.items || []).map((g) => `<tr data-group="${esc(g.group)}"><td><b>${esc(g.group)}</b><div class="muted small">${(g.categories||[]).map(label).join(", ")}</div></td>
+        <td>${g.mentions}</td><td class="muted small">${ago(g.last_seen)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No groups yet</div>`;
+    $$("[data-group]", $("#dwgroups")).forEach((row) => row.onclick = () => {
+      $("#dwcat").value = "";
+      toast(`Group ${row.dataset.group}: open mentions filtered by group via API`);
+    });
+    const cat = $("#dwcat").value;
+    const qs = new URLSearchParams({ limit: "50" });
+    if (cat) qs.set("category", cat);
+    const page = cat ? await api(`/v1/darkweb/mentions?${qs}`) : mentions;
+    $("#dwmentions").innerHTML = page.items.length ? `<table><thead><tr><th>Category</th><th>Victim</th><th>Group</th><th>Confidence</th><th>Source</th><th>When</th></tr></thead><tbody>
+      ${page.items.map((m) => `<tr>
+        <td><span class="tag">${label(m.category)}</span>${m.suspicious ? ' <span class="pill sev-medium">suspicious</span>' : ""}</td>
+        <td>${esc(m.victim)}${m.domain ? `<div class="muted small mono">${esc(m.domain)}</div>` : ""}
+          <div class="muted small trunc" style="max-width:360px">${esc(m.snippet || "")}</div></td>
+        <td>${esc(m.group)}</td>
+        <td><span class="pill">${Math.round((m.confidence || 0) * 100)}%</span> <span class="muted small">${label(m.match_kind)}</span></td>
+        <td><span class="tag">${esc(m.source)}</span></td>
+        <td class="muted small">${ago(m.observed_at)}</td>
+      </tr>`).join("")}</tbody></table>` : `<div class="empty">No mentions — run collectors or import a keyword feed</div>`;
+  };
+  $("#dwcat").onchange = () => load();
+  $("#dwsearch").onsubmit = async (e) => {
+    e.preventDefault();
+    const q = new FormData(e.target).get("q");
+    busy(e.submitter, true);
+    try {
+      const r = await api(`/v1/darkweb/search?q=${encodeURIComponent(q)}`, { method: "POST" });
+      $("#dwsearchout").innerHTML = `<div class="banner ok">Preview only (not stored): ${r.total} hit(s)</div>
+        ${(r.items || []).slice(0, 8).map((i) => `<div class="small"><b>${esc(i.victim)}</b> · ${esc(i.group)} · <span class="mono">${esc(i.domain || "—")}</span></div>`).join("") || "<div class='muted small'>No hits</div>"}`;
+    } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
+  };
+  await load();
 }
 
 // ------------------------------------------------------------------ Identity

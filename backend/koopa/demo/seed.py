@@ -133,6 +133,24 @@ async def _seed_assets(session, tenant_id: uuid.UUID) -> int:
             "criticality": 3,
             "attributes": {"email": "bkhan@demobank.com.pk", "title": "Analyst"},
         },
+        {
+            "type": AssetType.VENDOR.value,
+            "value": "Demo Payments Ltd",
+            "criticality": 4,
+            "attributes": {"domains": ["demopayments.example.invalid"]},
+        },
+        {
+            "type": AssetType.VENDOR.value,
+            "value": "Demo Cloud Hosting",
+            "criticality": 5,
+            "attributes": {"domains": ["democloud.example.invalid"], "critical": True},
+        },
+        {
+            "type": AssetType.VENDOR.value,
+            "value": "Demo Card Services",
+            "criticality": 3,
+            "attributes": {"domains": ["democards.example.invalid"]},
+        },
     ]
     n = 0
     for spec in specs:
@@ -456,6 +474,74 @@ async def _seed_detection(session, tenant_id: uuid.UUID) -> dict[str, int]:
     return {
         "detection_rules": sum(1 for r in result.rules if r.stored),
         "coverage": cov_n,
+    }
+
+
+async def _seed_darkweb(session, tenant_id: uuid.UUID) -> dict[str, int]:
+    """Synthetic ransomware / vendor / chatter mentions (metadata only)."""
+    from koopa.modules.darkweb.feed import VictimRecord
+    from koopa.modules.darkweb.models import DarkwebMention
+    from koopa.modules.darkweb.service import build_event, ingest_records
+
+    matcher = await load_matcher(session)
+    records = [
+        VictimRecord(
+            victim="Demo Payments Ltd",
+            group="group-a",
+            domain="demopayments.example.invalid",
+            description="Synthetic vendor listing on a fictional leak site (demo only).",
+            claim_url="https://example.invalid/leak/demopayments/",
+            attackdate=_ago(3),
+            discovered=_ago(3),
+            source="ransomware.live",
+        ),
+        VictimRecord(
+            victim="Demo Cloud Hosting",
+            group="group-a",
+            domain="democloud.example.invalid",
+            description="Critical vendor listed by group-a (synthetic).",
+            claim_url="https://example.invalid/leak/democloud/",
+            attackdate=_ago(2),
+            discovered=_ago(2),
+            source="ransomware.live",
+        ),
+        # Alias-level brand mention → suspicious darkweb-chatter / data-leak
+        VictimRecord(
+            victim="DemoBank Limited notice",
+            group="telegram-leak-watch",
+            description="Chatter mentions DemoBank Limited credentials for sale (synthetic).",
+            attackdate=_ago(1),
+            discovered=_ago(1),
+            source="telegram",
+        ),
+        # Near-miss that must be rejected
+        VictimRecord(
+            victim="DemoBanking Solutions",
+            group="group-b",
+            domain="demobanking.example.invalid",
+            description="Near-miss name — must not match Demo Bank.",
+            attackdate=_ago(4),
+            discovered=_ago(4),
+            source="ransomware.live",
+        ),
+    ]
+    stats = await ingest_records(session, tenant_id, records, matcher, emit_events=True)
+    findings = 0
+    for ev in stats.events:
+        res = await process_event(session, tenant_id, ev, matcher)
+        if res.created:
+            findings += 1
+    existing = int(await session.scalar(select(func.count()).select_from(DarkwebMention)) or 0)
+    print(
+        "darkweb seed: "
+        f"created={stats.created} rejected={stats.rejected} "
+        f"near_misses={stats.rejected_near_misses}"
+    )
+    return {
+        "darkweb_mentions": existing,
+        "darkweb_created": stats.created,
+        "darkweb_rejected": stats.rejected,
+        "darkweb_findings": findings,
     }
 
 
@@ -914,6 +1000,7 @@ async def _counts(session) -> dict[str, int]:
     from koopa.modules.ai_threats.models import AIScan, AIWatchItem
     from koopa.modules.detection.models import DetectionCoverage, DetectionRule
     from koopa.modules.fraud.models import FraudReport
+    from koopa.modules.darkweb.models import DarkwebMention
     from koopa.modules.identity.models import IdentityAuditEvent, IdentityExposure
     from koopa.takedowns.models import TakedownRequest
 
@@ -928,6 +1015,7 @@ async def _counts(session) -> dict[str, int]:
         "fraud_reports": await n(FraudReport),
         "identity_exposures": await n(IdentityExposure),
         "identity_audit_events": await n(IdentityAuditEvent),
+        "darkweb_mentions": await n(DarkwebMention),
         "detection_rules": await n(DetectionRule),
         "detection_coverage": await n(DetectionCoverage),
         "ai_watchlist": await n(AIWatchItem),
@@ -969,6 +1057,7 @@ async def seed_demo(
         await _seed_exposure(session, tenant.id)
         await _seed_fraud(session, tenant.id)
         await _seed_identity(session, tenant.id)
+        await _seed_darkweb(session, tenant.id)
         await _seed_cases(session, tenant.id)
         await _seed_detection(session, tenant.id)
         await _seed_ai_threats(session, tenant.id)

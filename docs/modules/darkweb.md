@@ -1,0 +1,59 @@
+# Dark Web module
+
+Package: `backend/koopa/modules/darkweb/` · Migration: `7001` (branch label `darkweb`) · Module id: `darkweb`
+
+Tells a tenant when it, its brands or its vendors appear on ransomware leak sites, in
+Telegram chatter or in analyst-imported mentions — **as early as possible, metadata only**.
+
+## Safety and ethics (enforced)
+
+- Store only: victim name, domain, ransomware group, post date, title/description snippet
+  (≤500 chars), and the leak-site / claim URL.
+- **Never** download leaked files, archives or dumps; never follow download links; never
+  log in, purchase or post.
+- Tor fetching is **OFF** by default (`KOOPA_DARKWEB_TOR_ENABLED=false`).
+- No screenshots of leak pages; no personal data of victims' staff.
+- Live verify against ransomware.live may *search* for HBL / Habib Bank / hbl.com and
+  report hit counts; it does **not** ingest real victim rows.
+
+## Sources
+
+| Collector | Source | Notes |
+|---|---|---|
+| `darkweb.ransomware-feed` | [ransomware.live](https://api.ransomware.live/v2) free API | Primary. Incremental high-water + fingerprint dedupe. |
+| *(legacy)* ransomwatch `posts.json` | optional when `ransomwatch_enabled` | Archived; treat as stale. |
+| `darkweb.onion-watch` | Curated `.onion` index list via SOCKS | NotConfigured unless Tor enabled; fixtures for tests. |
+| `darkweb.telegram` | Telethon public channels | NotConfigured without `KOOPA_TELEGRAM_*`. |
+| `darkweb.keyword-feed` | Analyst JSON/CSV import | Same matching pipeline. |
+
+## Matching / confidence
+
+| Signal | Confidence | Finding |
+|---|---|---|
+| Exact / registrable domain (tenant or vendor) | 0.95 | Always (if ≥ min) |
+| Exact brand / vendor name (word-boundary) | 0.80 | Always |
+| Alias (word-boundary) | 0.60 | Created as **suspicious** |
+| Fuzzy alone | ≤0.40 | **Dropped** (needs domain corroboration and still ≤0.40) |
+
+Default `min_confidence = 0.6`: anything below is dropped (near-misses logged in import
+summary / seed output). Prefix false-positives (`HBL`≠`HBLX`, `Demo Bank`≠`DemoBanking Solutions`)
+are rejected in code.
+
+Categories: `ransomware-victim`, `vendor-breach`, `data-leak-mention`, `darkweb-chatter`.
+
+## Tor setup (optional)
+
+1. Run a SOCKS proxy (compose `tor` profile or local Tor Browser/daemon on `9050`).
+2. Set `KOOPA_DARKWEB_TOR_ENABLED=true` and `KOOPA_DARKWEB_TOR_SOCKS=socks5h://127.0.0.1:9050`.
+3. Only curated `.onion` index URLs from `data/leak_sites.json` are fetched (HTML/text,
+   size-capped, no JS/images).
+
+## API
+
+`/v1/darkweb/status`, `/mentions`, `/mentions/{id}`, `/groups`, `POST /search` (preview, no
+storage), `POST /import` (raw JSON/CSV body).
+
+## Cross-module
+
+When a mention's domain also has Identity exposures, the finding gets
+`identity_correlated` (risk bump) and remediation points analysts at Identity.

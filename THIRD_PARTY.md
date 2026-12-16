@@ -25,3 +25,7 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [croniter](https://github.com/kiorky/croniter) | MIT | Core: parse collector cron schedules and compute next_run_at |
 | [cryptography](https://cryptography.io/) | Apache-2.0 / BSD | Core alerts: Fernet encryption for channel secrets at rest |
 | [httpx](https://www.python-httpx.org/) | BSD-3-Clause | Core alerts: outbound webhook / Slack HTTP delivery |
+| [httpx](https://www.python-httpx.org/) | BSD-3-Clause | Dark Web: ransomware.live API + optional Tor SOCKS fetches (extra `darkweb`) |
+| [Telethon](https://github.com/LonamiWebs/Telethon) | MIT | Dark Web: optional public Telegram channel watch (shares `fraud` extra / `KOOPA_TELEGRAM_*`) |
+| [ransomware.live](https://www.ransomware.live/) public API | Terms of service (attribution) | Dark Web: victim listing metadata (names, domains, groups, dates — never dumps) |
+| [ransomwatch](https://github.com/joshhighet/ransomwatch) posts feed (optional legacy) | MIT | Dark Web: optional archived posts.json when `ransomwatch_enabled` |

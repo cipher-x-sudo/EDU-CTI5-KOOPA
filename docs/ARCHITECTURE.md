@@ -66,9 +66,10 @@ class Collector(Protocol):
 | | Live hosts and tech stack | httpx |
 | | Vulnerabilities and misconfigurations | nuclei (+ CISA KEV, EPSS) |
 | | Email security (SPF/DKIM/DMARC) | from CyberNexus `email_audit.py` |
-| **Dark web** | Ransomware leak sites | ransomwatch feed |
-| | Onion crawler | from CyberNexus `dark_watch.py` + Tor |
-| | Telegram channels | Telethon |
+| **Dark web** | Ransomware leak sites | ransomware.live v2 API (primary); optional legacy ransomwatch |
+| | Onion crawler | Curated `.onion` index list via SOCKS (`KOOPA_DARKWEB_TOR_ENABLED`, OFF by default); fixtures for tests |
+| | Telegram channels | Telethon (optional credentials) |
+| | Keyword / analyst import | JSON/CSV → same match pipeline |
 | **Fraud** | Scam numbers / spoofed helplines (complaint sites, social posts) | own scrapers |
 | | Scam campaigns on WhatsApp/Telegram/Facebook (Urdu, Roman Urdu) | Telethon + multilingual NLP |
 | | Fake banking/wallet apps | shared with Brand (androguard) |

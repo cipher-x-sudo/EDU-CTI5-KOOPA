@@ -290,7 +290,7 @@ Topic & Unified external threat intelligence: brand abuse, fraud and threat-repo
 
 Phase~1 established the problem statement, literature review and layered design for KOOPA, an open-source external threat exposure platform built around a multi-tenant CTI core. Phase~2 reports implementation and measurement: collectors can run on a schedule, analysts receive outbound alerts, abuse reports follow a structured takedown workflow, and findings can be exported under explicit Traffic Light Protocol (TLP) rules via STIX~2.1 and TAXII~2.1~\cite{ref13,ref15,ref17}.
 
-This document describes the engineering work completed in the repository (scheduler, offline demo seed, alert notifier, takedown engine, collector verification harness, Certificate Transparency honesty fixes, and intelligence sharing), presents quantitative offline evaluations---typosquat recall \textbf{1.0} / precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$---and records regression-test coverage of \textbf{417 passed, 1 skipped} from \texttt{pytest -q} after sharing fixes (commit \texttt{cea5154}), with \textbf{418} collected tests per \texttt{eval/suite\_stats.py}. These offline metrics use small controlled fixtures, not real-world benchmarks.
+This document describes the engineering work completed in the repository (scheduler, offline demo seed, alert notifier, takedown engine, collector verification harness, Certificate Transparency honesty fixes, and intelligence sharing), presents quantitative offline evaluations---typosquat recall \textbf{1.0} / precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$---and records regression-test coverage that grew through Identity and Dark Web modules to \textbf{455} collected tests (\texttt{pytest --collect-only}). Earlier Phase~2 sharing fixes stabilised at 417 passed / 1 skipped (commit \texttt{cea5154}). These offline metrics use small controlled fixtures, not real-world benchmarks.
 
 Demonstration screenshots were captured from the fictional Demo Bank tenant, which requires no external API keys. Passive live verification against the HBL brand (domains \textit{hbl.com}, \textit{hblibank.com.pk}) confirms typosquat DNS, RDAP, and several registry helpers; Telegram, optional language-model API, and SMTP paths remain unverified when credentials are absent, and \texttt{crt.sh} intermittently returns HTTP~502.
 
@@ -324,7 +324,7 @@ The Phase-2 objectives were stated implicitly in the project plan and commit his
 \end{enumerate}
 
 \subsection{Summary of Outcomes}
-Intelligence modules (Exposure, Identity, Fraud, AI Analyst, Intel-to-Detection, AI Threats) have a first working version integrated with the dashboard. Response capabilities (alerts, cases, takedowns) and the sharing plane (STIX, TAXII, MISP JSON, IOC CSV) are implemented and covered by tests. Quantitative evaluation shows typosquat recall \textbf{1.0} and precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples (7 true positives, 2 true negatives), and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$ (with 3/3 malicious controls flagged). As noted in the Abstract, these are small controlled fixtures, not real-world benchmarks.
+Intelligence modules (Exposure, Identity, Dark Web, Fraud, AI Analyst, Intel-to-Detection, AI Threats) have a first working version integrated with the dashboard. Response capabilities (alerts, cases, takedowns) and the sharing plane (STIX, TAXII, MISP JSON, IOC CSV) are implemented and covered by tests. Quantitative evaluation shows typosquat recall \textbf{1.0} and precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples (7 true positives, 2 true negatives), and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$ (with 3/3 malicious controls flagged). As noted in the Abstract, these are small controlled fixtures, not real-world benchmarks.
 
 % =====================================================================
 \reportbreak
@@ -404,10 +404,10 @@ Decoupling prevents collector scheduling from stalling when the pipeline is back
   \begin{scope}[on background layer]\node[layer=au_gold, fit=(sh1)(sh3)] (share) {};\end{scope}
   \node[layertitle=au_gold] at (share.north west) {Sharing (TLP-aware)};
   % modules
-  \foreach \t/\x [count=\i] in {Exposure/2.6,Identity/4.4,Fraud/6.2,AI Analyst/8.0,Detection/9.8,AI Threats/11.6} {
-    \node[novel, text width=1.55cm, minimum height=0.75cm] (m\i) at (\x,5.05) {\t};
+  \foreach \t/\x [count=\i] in {Exposure/2.2,Identity/3.8,Dark Web/5.5,Fraud/7.2,AI Analyst/8.9,Detection/10.6,AI Threats/12.4} {
+    \node[novel, text width=1.45cm, minimum height=0.75cm] (m\i) at (\x,5.05) {\t};
   }
-  \begin{scope}[on background layer]\node[layer=au_gold, fit=(m1)(m5)] (mdl) {};\end{scope}
+  \begin{scope}[on background layer]\node[layer=au_gold, fit=(m1)(m7)] (mdl) {};\end{scope}
   \node[layertitle=au_gold] at (mdl.north west) {Modules};
   % core
   \foreach \t/\x [count=\i] in {{Pipeline +\\matcher}/3.6,{Risk\\engine}/6.2,{Graph +\\clusters}/8.8,{Findings +\\cases}/11.4} {
@@ -451,7 +451,7 @@ Decoupling prevents collector scheduling from stalling when the pipeline is back
 Before Phase~2, collectors ran only via \texttt{koopa run-collector}. The scheduler process (\texttt{koopa scheduler}) polls every \texttt{KOOPA\_SCHEDULER\_INTERVAL\_SECONDS} (default 30), ensures per-tenant schedule rows, selects due jobs or explicit ``Run now'' requests, and executes them with bounded concurrency. A Redis lock \texttt{koopa:scheduler:lock:\{tenant\}:\{collector\}} prevents duplicate runs across replicas; timed-out runs retain the lock until TTL expires so a stuck thread cannot double-publish events. Streaming collectors remain enabled but are not cron-due until requested.
 
 \subsection{Demo Seed (\texttt{koopa seed-demo})}
-Academic demonstrations require repeatable data without live phishing ingest. \texttt{seed-demo} creates the fictional Demo Bank tenant with assets (including VIP people), clustered phishing findings on documentation IP ranges, masked identity exposures from synthetic stealer data, fraud complaints in English, Urdu, and Roman Urdu, detection rules, AI Threats scan history, disabled example alert rules, and three takedown requests in distinct states. Screenshots in Section~8 use this seed.
+Academic demonstrations require repeatable data without live phishing ingest. \texttt{seed-demo} creates the fictional Demo Bank tenant with assets (including VIP people and synthetic vendors Demo Payments Ltd, Demo Cloud Hosting, and Demo Card Services), clustered phishing findings on documentation IP ranges, masked identity exposures from synthetic stealer data, dark-web ransomware/vendor mentions (metadata only; Tor OFF), fraud complaints in English, Urdu, and Roman Urdu, detection rules, AI Threats scan history, disabled example alert rules, and three takedown requests in distinct states. Screenshots in Section~8 use this seed.
 
 \subsection{Alerts and Notifier}
 Finding changes publish to \texttt{koopa.findings} after commit. The notifier matches enabled rules (minimum severity, module/category filters, change kinds) and delivers webhook, Slack, or email messages with idempotent dedupe keys. Identical re-ingests with \texttt{change\_kind=None} do not alert; escalations and reopens generate new deliveries. Channel secrets are encrypted at rest; outbound URLs pass SSRF checks.
@@ -498,6 +498,9 @@ The Fraud module ingests complaint files, extracts Pakistani phone numbers, wall
 
 \subsection{Identity Exposure}
 The Identity module stores stealer-log credentials, session-cookie metadata, and secret-leak signals with masked identifiers at rest. Passwords are never recoverable (tenant-scoped salted SHA-256 plus strength metadata); emails and usernames use Fernet ciphers revealed only by analyst or admin roles under audit. Hudson Rock free OSINT contributes domain-level compromise aggregates (top-level \texttt{total}/\texttt{employees}/\texttt{users}/\texttt{third\_parties} and \texttt{stealerFamilies} counts) without persisting per-person URL dumps. HIBP remains NotConfigured; GitHub secret search activates when \texttt{KOOPA\_GITHUB\_TOKEN} is set.
+
+\subsection{Dark Web}
+The Dark Web module watches ransomware leak-site claims and related chatter for tenant brands and vendors, storing \textbf{metadata only} (victim name, domain, group, post date, short snippet, claim URL). It never downloads dumps, screenshots victim PII, or follows purchase links. The primary feed is the public ransomware.live~v2 API with fingerprint dedupe; Tor onion index crawling is \textbf{OFF by default} (\texttt{KOOPA\_DARKWEB\_TOR\_ENABLED=false}) and uses fixtures in tests. Matching uses domain (0.95), exact name (0.80), and alias (0.60) scores; anything below confidence~0.6 is dropped, and alias-tier hits are flagged \texttt{suspicious}. Seed vendors include critical Demo Cloud Hosting and non-critical Demo Card Services.
 
 \subsection{AI Analyst}
 The AI Analyst module provides report ingestion, IOC and TTP extraction, STIX bundle export, natural-language Q\&A with citations, and briefings. Retrieval is tenant-scoped; when no optional language-model API key is configured, narrative features degrade gracefully (for example, briefings without generated prose). Every answer is expected to cite finding and entity identifiers drawn from the database, not from model parametric knowledge.
@@ -608,6 +611,9 @@ TC-P2-14 & Detection & Critical finding IOCs & Sigma YAML validates; ATT\&CK tag
 TC-P2-15 & Tenancy & Sharing API key tenant A & Cannot read tenant B STIX objects (RLS) & Passed \\ \hline
 TC-P2-16 & Identity & Import stealer combo; list exposures & Masked email/password; reveal writes audit & Passed \\ \hline
 TC-P2-17 & Identity & Viewer calls reveal & HTTP 403 & Passed \\ \hline
+TC-P2-18 & Dark Web & Import vendor listing + near-miss & Vendor-breach stored; DemoBanking Solutions rejected & Passed \\ \hline
+TC-P2-19 & Dark Web & Onion collector with Tor OFF & NotConfigured & Passed \\ \hline
+TC-P2-20 & Dark Web & Match confidence $<$ 0.6 & No mention / finding created & Passed \\ \hline
 \end{longtable}}
 
 \begin{notebox}
@@ -630,6 +636,8 @@ The web dashboard at \texttt{/app} exposes findings, cases, campaign graph, per-
 \reportscreenshot{04-sharing.png}{Sharing settings: TLP default, TAXII discovery URL, export actions.}{fig:scr-sharing}
 
 \reportscreenshot{07-identity.png}{Identity Exposure: masked rows, Hudson Rock check, stealer import.}{fig:scr-identity}
+
+\reportscreenshot{08-darkweb.png}{Dark Web: ransomware/vendor mentions, Tor source OFF, confidence badges.}{fig:scr-darkweb}
 
 \reportscreenshot{05-collectors.png}{Collector schedules and last run status.}{fig:scr-collectors}
 
@@ -667,6 +675,10 @@ On 2026-12-16 the team ran \texttt{koopa verify-collectors --live --record --bra
 \texttt{identity.hudsonrock} & 2026-12-17 & ok (2 events) & Top-level Cavalier aggregates for HBL domains; no URL dumps \\ \hline
 \texttt{identity.hibp} & --- & not-configured & Intentionally stubbed \\ \hline
 \texttt{identity.secret-leaks} & --- & not-configured & Needs \texttt{KOOPA\_GITHUB\_TOKEN} \\ \hline
+\texttt{darkweb.ransomware-feed} & 2026-12-17 & ok-empty & Live recent=25; search HBL=4; no ingest; no Demo/HBL tenant matches in window \\ \hline
+\texttt{darkweb.onion-watch} & 2026-12-17 & not-configured & Tor OFF (\texttt{KOOPA\_DARKWEB\_TOR\_ENABLED=false}) \\ \hline
+\texttt{darkweb.telegram} & --- & not-configured & No Telethon credentials \\ \hline
+\texttt{darkweb.keyword-feed} & 2026-12-17 & ok-empty & Local JSON fixture against verify tenant assets \\ \hline
 \texttt{helper.rdap} & 2026-12-16 & ok & Abuse contact for \textit{hbl.com} via rdap.org \\ \hline
 \texttt{helper.pypi} / \texttt{npm} / \texttt{huggingface} & 2026-12-16 & ok & Metadata probes \\ \hline
 \texttt{helper.analyst-fetch} & 2026-12-16 & ok & SSRF-guarded GET to \textit{example.com} \\ \hline
@@ -694,7 +706,7 @@ Verify never promotes a source failure to \texttt{ok-empty}. Operators should se
 \end{itemize}
 
 \subsection{Ethics of Collection and Takedown}
-Passive verification against third-party brands (for example HBL) uses only public DNS, RDAP, and registry metadata; page checks target discovered lookalikes, not the brand's official sites. Abuse reports require analyst or admin approval and should remain dry-run until an authorised operator owns the brand relationship. KOOPA is defensive: it does not provide offensive scanning of arbitrary third-party assets.
+Passive verification against third-party brands (for example HBL) uses only public DNS, RDAP, and registry metadata; page checks target discovered lookalikes, not the brand's official sites. Dark-web collectors store leak-site claim metadata only and never download dumps; live ransomware.live verification may count search hits for HBL without ingesting real victim rows. Abuse reports require analyst or admin approval and should remain dry-run until an authorised operator owns the brand relationship. KOOPA is defensive: it does not provide offensive scanning of arbitrary third-party assets.
 
 % =====================================================================
 \reportbreak
@@ -741,7 +753,7 @@ Sharing & STIX/TAXII/MISP in roadmap & STIX, TAXII~2.1, MISP JSON, gated push & 
 \hline
 Identity Exposure & Architecture module & Stealer import, Hudson Rock aggregates, GitHub secrets stub, audited reveal & Live GitHub search with production PAT \\
 \hline
-Dark web & Architecture module & --- & Still future work \\
+Dark web & Architecture module & ransomware.live feed, Tor OFF+fixtures, match $\geq$0.6, vendor seed, dashboard & Live Tor onion crawl in production \\
 \hline
 \end{tabularx}
 \end{center}
@@ -760,7 +772,7 @@ Dark web & Architecture module & --- & Still future work \\
 \end{itemize}
 
 \subsection{Planned Enhancements}
-Attack-surface and dark-web collectors from the architecture roadmap (subdomain discovery, nuclei, ransomware leak sites) remain future work. Full local LLM deployment for air-gapped tenants, production Telegram ingestion with stored credentials, and non-dry-run SMTP with organisational approval are deployment tasks rather than coursework blockers.
+Attack-surface collectors from the architecture roadmap (subdomain discovery, nuclei) remain future work. Live Tor onion crawling (currently OFF with fixtures), production Telegram ingestion with stored credentials, full local LLM deployment for air-gapped tenants, and non-dry-run SMTP with organisational approval are deployment tasks rather than coursework blockers.
 
 
 % =====================================================================

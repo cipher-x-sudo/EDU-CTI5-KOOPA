@@ -50,6 +50,9 @@ detection = [
     "pyyaml>=6.0",
     "yara-python>=4.5",
 ]
+darkweb = [
+    "httpx[socks]>=0.27",
+]
 
 [project.scripts]
 koopa = "koopa.cli:main"
