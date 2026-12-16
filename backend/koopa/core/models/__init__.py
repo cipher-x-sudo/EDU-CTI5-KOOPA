@@ -23,6 +23,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from koopa.core.models.enums import (
+    TLP,
     AssetType,
     CaseStatus,
     EntityType,
@@ -50,6 +51,7 @@ __all__ = [
     "Relationship",
     "Role",
     "Severity",
+    "TLP",
     "Tenant",
     "TENANT_TABLES",
 ]
@@ -191,6 +193,7 @@ class Finding(TenantMixin, Base):
         _enum_check("module", Module),
         _enum_check("severity", Severity),
         _enum_check("status", FindingStatus),
+        _enum_check("tlp", TLP),
         CheckConstraint("risk_score BETWEEN 0 AND 100", name="ck_findings_risk_score"),
     )
 
@@ -203,6 +206,7 @@ class Finding(TenantMixin, Base):
     risk_score: Mapped[int] = mapped_column(Integer, index=True)
     confidence: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(16), default=FindingStatus.NEW, index=True)
+    tlp: Mapped[str] = mapped_column(String(16), default=TLP.AMBER.value, index=True)
     dedupe_key: Mapped[str] = mapped_column(String(128))
     asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"))
     primary_entity_id: Mapped[uuid.UUID | None] = mapped_column(

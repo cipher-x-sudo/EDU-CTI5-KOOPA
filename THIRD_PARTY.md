@@ -11,7 +11,8 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | MurmurHash3 by Austin Appleby (reimplemented in `backend/koopa/modules/exposure/hashing.py`) | Public domain | Exposure: Shodan-compatible favicon hash |
 | [Telethon](https://github.com/LonamiWebs/Telethon) | MIT | Fraud: reading public Telegram channels and groups for scam campaigns (extra `fraud`, optional, imported lazily) |
 | [anthropic](https://github.com/anthropics/anthropic-sdk-python) (Anthropic Python SDK) | Apache-2.0 | AI Analyst: Claude Messages API client (extra `analyst`) |
-| [stix2](https://github.com/oasis-open/cti-python-stix2) (OASIS) | BSD-3-Clause | AI Analyst: building and validating STIX 2.1 bundles (extra `analyst`) |
+| [stix2](https://github.com/oasis-open/cti-python-stix2) (OASIS) | BSD-3-Clause | AI Analyst + Sharing tests: STIX 2.1 parse/validate (extra `analyst` / `dev`) |
+| [taxii2-client](https://github.com/oasis-open/cti-taxii-client) (OASIS) | BSD-3-Clause | Sharing tests: TAXII 2.1 client compatibility (extra `dev`) |
 | [httpx](https://www.python-httpx.org/) | BSD-3-Clause | AI Analyst: optional fetching of threat reports by URL (extra `analyst`) |
 | [MITRE ATT&CK®](https://attack.mitre.org/) technique IDs and names (small table in `backend/koopa/modules/analyst/extract.py`) | ATT&CK Terms of Use (royalty-free, attribution) | AI Analyst: naming extracted techniques |
 | Bech32/Bech32m checksum (BIP-173/BIP-350, reimplemented from the specification) | BIP text BSD-2-Clause; reference code MIT | AI Analyst: validating Bitcoin addresses |

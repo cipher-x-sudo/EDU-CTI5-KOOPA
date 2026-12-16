@@ -25,3 +25,4 @@ screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`
 | Assets | Add and delete the domains, brands, numbers and apps KOOPA protects |
 | Collectors | Per-tenant schedules: enable/disable, cron override, config JSON, last run status, Run now |
 | Alerts | Channels (webhook / Slack / email), rules, delivery history; Send test per channel |
+| Sharing | TAXII URL, TLP default, STIX / MISP / IOC downloads, optional MISP push |

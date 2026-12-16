@@ -144,6 +144,7 @@ Weighted connected components and community detection (Louvain) group findings i
 - *confidence*: matcher score and number of corroborating pivots
 
 ### 3.5 Response
+- **Sharing.** STIX 2.1 bundles, TAXII 2.1 (read-only), MISP JSON / optional push, IOC CSV — see [docs/sharing.md](sharing.md). TLP:RED never leaves KOOPA.
 - **Alerts.** Rule-based (severity ≥ X, VIP involved, new actor cluster) to email, Slack/Teams or webhook.
 - **Cases.** Group findings, assign an analyst, comments, audit trail.
 - **Takedown engine.** Implemented as `draft → approved → submitted → acknowledged →

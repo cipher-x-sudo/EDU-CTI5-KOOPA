@@ -50,6 +50,7 @@ class FindingOut(ORM):
     risk_score: int
     confidence: float
     status: str
+    tlp: str = "amber"
     asset_id: uuid.UUID | None
     primary_entity_id: uuid.UUID | None
     case_id: uuid.UUID | None
@@ -68,6 +69,7 @@ class FindingDetail(FindingOut):
 class FindingUpdate(BaseModel):
     status: FindingStatus | None = None
     case_id: uuid.UUID | None = None
+    tlp: str | None = None
 
 
 class CaseIn(BaseModel):

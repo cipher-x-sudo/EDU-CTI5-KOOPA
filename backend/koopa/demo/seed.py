@@ -19,7 +19,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from koopa.core.models import ApiKey, Asset, Case, Finding, Tenant
-from koopa.core.models.enums import AssetType, CaseStatus, EntityType, Module, Role, Severity
+from koopa.core.models.enums import TLP, AssetType, CaseStatus, EntityType, Module, Role, Severity
 from koopa.core.pipeline.events import ObservableIn, RawEvent, RelationIn
 from koopa.core.pipeline.processor import load_matcher, process_event
 from koopa.db import admin_session, tenant_session
@@ -821,13 +821,17 @@ async def seed_demo(
     if reset:
         await reset_demo_tenant(slug)
     tenant = await _ensure_tenant(name, slug)
-    # Per-tenant sender identity for takedown reports (platform settings are the fallback).
+    # Per-tenant sender identity + sharing defaults (MISP push stays off).
     async with admin_session() as s:
         row = await s.get(Tenant, tenant.id)
         if row is not None:
             settings = dict(row.settings or {})
             settings.setdefault("contact_name", f"{DEMO_BRAND} Abuse Desk")
             settings.setdefault("contact_email", "abuse@demobank.example.invalid")
+            sharing = dict(settings.get("sharing") or {})
+            sharing.setdefault("default_tlp", TLP.AMBER.value)
+            sharing.setdefault("misp_push_enabled", False)
+            settings["sharing"] = sharing
             row.settings = settings
     async with tenant_session(tenant.id) as session:
         await _seed_assets(session, tenant.id)
@@ -839,6 +843,7 @@ async def seed_demo(
         await _seed_collectors(session, tenant.id)
         await _seed_alerts(session, tenant.id)
         await _seed_takedowns(session, tenant.id)
+        await _seed_sharing_tlp(session)
         counts = await _counts(session)
     api_key = await _mint_api_key(tenant.id)
     return SeedSummary(
@@ -848,3 +853,20 @@ async def seed_demo(
         api_key=api_key,
         counts=counts,
     )
+
+
+async def _seed_sharing_tlp(session) -> None:
+    """Stamp TLP on demo findings so Sharing / TAXII demos show amber + a RED holdback."""
+    findings = (
+        (await session.execute(select(Finding).order_by(Finding.risk_score.desc()).limit(8)))
+        .scalars()
+        .all()
+    )
+    if not findings:
+        return
+    # Highest-risk finding stays internal (TLP:RED — never exported).
+    findings[0].tlp = TLP.RED.value
+    for f in findings[1:4]:
+        f.tlp = TLP.AMBER.value
+    for f in findings[4:]:
+        f.tlp = TLP.GREEN.value

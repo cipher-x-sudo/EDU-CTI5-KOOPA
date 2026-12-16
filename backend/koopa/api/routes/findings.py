@@ -89,6 +89,11 @@ async def update_finding(
     data = body.model_dump(exclude_unset=True)
     if data.get("case_id") and await session.get(Case, data["case_id"]) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "case not found")
+    if "tlp" in data and data["tlp"] is not None:
+        allowed = {"clear", "green", "amber", "amber+strict", "red"}
+        if str(data["tlp"]).lower() not in allowed:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid tlp")
+        data["tlp"] = str(data["tlp"]).lower()
     for k, v in data.items():
         setattr(finding, k, v.value if hasattr(v, "value") else v)
     await session.flush()

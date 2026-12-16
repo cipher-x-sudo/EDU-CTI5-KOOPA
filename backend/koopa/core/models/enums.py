@@ -82,6 +82,16 @@ class FindingStatus(StrEnum):
     FALSE_POSITIVE = "false_positive"
 
 
+class TLP(StrEnum):
+    """Traffic Light Protocol 2.0 labels used on findings and exports."""
+
+    CLEAR = "clear"
+    GREEN = "green"
+    AMBER = "amber"
+    AMBER_STRICT = "amber+strict"
+    RED = "red"  # never exported (TAXII / STIX / MISP / CSV)
+
+
 class CaseStatus(StrEnum):
     OPEN = "open"
     IN_PROGRESS = "in_progress"

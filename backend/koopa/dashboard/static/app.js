@@ -104,6 +104,7 @@ const ICON = {
   collectors: '<path d="M12 2a4 4 0 0 1 4 4v1h2a2 2 0 0 1 2 2v3h-2.1a5 5 0 0 0-9.8 0H6V9a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4zm-5 10a3 3 0 0 1 5.8-1H20v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7h3.2A3 3 0 0 1 7 12z"/>',
   alerts: '<path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 1 0-12 0v5l-2 2v1h16v-1l-2-2z"/>',
   takedowns: '<path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6z"/>',
+  sharing: '<path d="M18 16.1a3 3 0 0 0-2.1.9l-7.1-4.1A3.1 3.1 0 0 0 9 12a3.1 3.1 0 0 0-.2-.9l7.1-4.1A3 3 0 1 0 15 5a3 3 0 0 0 .2.9L8.1 10a3 3 0 1 0 0 4l7.1 4.1a3 3 0 1 0 2.8-2z"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="currentColor">${ICON[n]}</svg>`;
 
@@ -124,6 +125,7 @@ const PAGES = [
   { id: "assets", title: "Assets", render: pageAssets },
   { id: "collectors", title: "Collectors", render: pageCollectors },
   { id: "alerts", title: "Alerts", render: pageAlerts },
+  { id: "sharing", title: "Sharing", render: pageSharing },
 ];
 
 // ------------------------------------------------------------------ shell & routing
@@ -1373,6 +1375,123 @@ async function pageCollectors(el) {
   }
 
   try { await load(); } catch (err) { $("#clist", el).innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
+}
+
+// ------------------------------------------------------------------ sharing
+
+async function pageSharing(el) {
+  el.innerHTML = header("Sharing", "Export findings as STIX 2.1, MISP JSON or IOC CSV; TAXII 2.1 for TIP/SIEM") +
+    `<div class="grid two">
+      <div class="card" id="sh-config"><div class="loading">Loading…</div></div>
+      <div class="card" id="sh-export">
+        <h3>Download</h3>
+        <p class="muted small">TLP:RED findings are never exported. Default marking is tenant TLP.</p>
+        <div class="row gap" style="flex-wrap:wrap;margin-top:1rem">
+          <label class="small">Collection
+            <select id="sh-coll"><option value="all">koopa-all</option><option value="indicators">koopa-indicators</option></select>
+          </label>
+          <button id="sh-stix">STIX bundle</button>
+          <button id="sh-misp">MISP JSON</button>
+          <button id="sh-csv">IOC CSV</button>
+        </div>
+        <pre class="mono small" id="sh-meta" style="margin-top:1rem;max-height:12rem;overflow:auto"></pre>
+      </div>
+    </div>`;
+
+  const cfgBox = $("#sh-config", el);
+  const meta = $("#sh-meta", el);
+
+  async function loadCfg() {
+    const c = await api("/v1/sharing/config");
+    cfgBox.innerHTML = `
+      <h3>TAXII 2.1</h3>
+      <p class="muted small">Auth: ${esc(c.taxii_auth)}</p>
+      <label class="small">Discovery URL
+        <div class="row gap"><input class="mono" id="sh-taxii" readonly value="${esc(c.taxii_discovery_url)}">
+        <button type="button" class="ghost" id="sh-copy">Copy</button></div>
+      </label>
+      <ul class="small muted">${(c.collections || []).map((x) => `<li><span class="mono">${esc(x.id)}</span> — ${esc(x.url)}</li>`).join("")}</ul>
+      <h3 style="margin-top:1.25rem">TLP default</h3>
+      <form id="sh-form" class="stack">
+        <select name="default_tlp">
+          ${["clear","green","amber","amber+strict"].map((t) =>
+            `<option value="${t}" ${c.default_tlp === t ? "selected" : ""}>TLP:${t.toUpperCase()}</option>`).join("")}
+        </select>
+        <p class="muted small">TLP:RED cannot be the default and is never exported.</p>
+        <h3>MISP target</h3>
+        <p class="muted small">Push is off unless the server flag <span class="mono">KOOPA_SHARING_MISP_PUSH_ENABLED</span> is set.</p>
+        <label class="check"><input type="checkbox" name="misp_push_enabled" ${c.misp_push_enabled ? "checked" : ""}> Enable push for this tenant</label>
+        <input name="misp_url" placeholder="https://misp.example" value="${esc(c.misp_url || "")}">
+        <input name="misp_api_key" type="password" placeholder="${c.misp_key_set ? "(key set — leave blank to keep)" : "MISP API key"}" autocomplete="off">
+        <label class="check"><input type="checkbox" name="misp_verify_ssl" ${c.misp_verify_ssl ? "checked" : ""}> Verify TLS</label>
+        <div class="row gap">
+          <button type="submit">Save</button>
+          <button type="button" class="ghost" id="sh-push" ${c.misp_push_enabled ? "" : "disabled"}>Push now</button>
+        </div>
+      </form>`;
+    $("#sh-copy", cfgBox).onclick = async () => {
+      try { await navigator.clipboard.writeText(c.taxii_discovery_url); toast("Copied"); }
+      catch { toast("Copy failed", true); }
+    };
+    $("#sh-form", cfgBox).onsubmit = async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(ev.target);
+      const body = {
+        default_tlp: String(fd.get("default_tlp")),
+        misp_push_enabled: fd.get("misp_push_enabled") === "on",
+        misp_url: String(fd.get("misp_url") || ""),
+        misp_verify_ssl: fd.get("misp_verify_ssl") === "on",
+      };
+      const key = String(fd.get("misp_api_key") || "");
+      if (key) body.misp_api_key = key;
+      try { await api("/v1/sharing/config", { method: "PUT", body }); toast("Saved"); loadCfg(); }
+      catch (err) { toast(err.message, true); }
+    };
+    $("#sh-push", cfgBox).onclick = async () => {
+      try {
+        const r = await api("/v1/sharing/misp/push", { method: "POST" });
+        toast(`MISP ${r.action}: ${r.uuid}`);
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+
+  const coll = () => $("#sh-coll", el).value;
+  $("#sh-stix", el).onclick = async () => {
+    try {
+      const b = await api(`/v1/sharing/stix/bundle?collection=${coll()}`);
+      download("koopa-stix-bundle.json", b);
+      meta.textContent = JSON.stringify(b.x_koopa_meta || objectCounts(b), null, 2);
+    } catch (err) { toast(err.message, true); }
+  };
+  $("#sh-misp", el).onclick = async () => {
+    try {
+      const e = await api(`/v1/sharing/misp/event?collection=${coll()}`);
+      download("koopa-misp-event.json", e);
+      meta.textContent = JSON.stringify(e.x_koopa_meta || {}, null, 2);
+    } catch (err) { toast(err.message, true); }
+  };
+  $("#sh-csv", el).onclick = async () => {
+    try {
+      const key = localStorage.getItem(KEY_STORE);
+      const r = await fetch(`/v1/sharing/iocs.csv?collection=${coll()}`, { headers: { "X-API-Key": key } });
+      if (!r.ok) throw new Error(await r.text());
+      const text = await r.text();
+      const blob = new Blob([text], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "koopa-iocs.csv";
+      a.click();
+      meta.textContent = `${text.trim().split("\n").length - 1} IOC rows`;
+    } catch (err) { toast(err.message, true); }
+  };
+
+  function objectCounts(b) {
+    const c = {};
+    (b.objects || []).forEach((o) => { c[o.type] = (c[o.type] || 0) + 1; });
+    return c;
+  }
+
+  try { await loadCfg(); } catch (err) { cfgBox.innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
 }
 
 // ------------------------------------------------------------------ boot
