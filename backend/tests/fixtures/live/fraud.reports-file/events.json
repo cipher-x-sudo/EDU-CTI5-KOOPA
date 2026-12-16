@@ -1,0 +1,194 @@
+{
+  "recorded_at": "2026-12-16T13:00:30.774827+00:00",
+  "stats": {},
+  "notes": [],
+  "events": [
+    {
+      "source": "fraud.reports-file",
+      "module": "fraud",
+      "category": "scam-number",
+      "observables": [
+        {
+          "type": "x-koopa-phone-number",
+          "value": "+923001112233",
+          "attributes": {
+            "phone_kind": "mobile",
+            "country": "PK",
+            "operator": "Jazz",
+            "caller_id": true
+          }
+        }
+      ],
+      "relations": [],
+      "title": "Scam number +923001112233 impersonating HBL (reported-scam)",
+      "description": "Someone called claiming to be HBL support and asked for OTP",
+      "evidence": {
+        "scam_label": null,
+        "scam_score": 0.288,
+        "language": "en",
+        "channel": "call",
+        "cues": [
+          "otp.mention",
+          "indicator.phone"
+        ],
+        "sample": "Someone called claiming to be HBL support and asked for OTP",
+        "impersonated_asset": {
+          "asset_id": "e5a71cd8-355f-496a-bacd-0f55dff517d3",
+          "asset_type": "brand",
+          "asset_value": "HBL",
+          "kind": "keyword",
+          "score": 0.6,
+          "keyword": "hbl",
+          "via": "text"
+        },
+        "report_count": 1,
+        "phone_kind": "mobile"
+      },
+      "signals": {
+        "reported_by_victims": true,
+        "scam_label": null,
+        "scam_score": 0.288,
+        "report_count": 1
+      },
+      "confidence": 0.409,
+      "asset_id": "e5a71cd8-355f-496a-bacd-0f55dff517d3",
+      "require_match": false,
+      "observed_at": "2026-01-10T10:00:00Z"
+    },
+    {
+      "source": "fraud.reports-file",
+      "module": "fraud",
+      "category": "scam-number",
+      "observables": [
+        {
+          "type": "x-koopa-phone-number",
+          "value": "+923004445566",
+          "attributes": {
+            "phone_kind": "mobile",
+            "country": "PK",
+            "operator": "Jazz",
+            "caller_id": true
+          }
+        },
+        {
+          "type": "url",
+          "value": "http://hbl-secure-login.com/",
+          "attributes": {
+            "defanged": false
+          }
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "x-koopa-promotes",
+          "weight": 0.6
+        }
+      ],
+      "title": "Scam number +923004445566 impersonating HBL (otp-theft)",
+      "description": "SMS from fake HBL link hbl-secure-login.com asking password",
+      "evidence": {
+        "scam_label": "otp-theft",
+        "scam_score": 0.509,
+        "language": "en",
+        "channel": "sms",
+        "cues": [
+          "otp.mention",
+          "generic.credentials",
+          "generic.click",
+          "indicator.phone",
+          "indicator.url"
+        ],
+        "sample": "SMS from fake HBL link hbl-secure-login.com asking password",
+        "impersonated_asset": {
+          "asset_id": "e5a71cd8-355f-496a-bacd-0f55dff517d3",
+          "asset_type": "brand",
+          "asset_value": "HBL",
+          "kind": "combosquat",
+          "score": 0.88,
+          "brand_term": "hbl",
+          "via": "url:http://hbl-secure-login.com/"
+        },
+        "report_count": 1,
+        "phone_kind": "mobile"
+      },
+      "signals": {
+        "reported_by_victims": true,
+        "scam_label": "otp-theft",
+        "scam_score": 0.509,
+        "report_count": 1
+      },
+      "confidence": 0.526,
+      "asset_id": "e5a71cd8-355f-496a-bacd-0f55dff517d3",
+      "require_match": false,
+      "observed_at": "2026-01-11T11:00:00Z"
+    },
+    {
+      "source": "fraud.reports-file",
+      "module": "fraud",
+      "category": "scam-campaign",
+      "observables": [
+        {
+          "type": "url",
+          "value": "http://hbl-secure-login.com/",
+          "attributes": {
+            "defanged": false
+          }
+        },
+        {
+          "type": "x-koopa-phone-number",
+          "value": "+923004445566",
+          "attributes": {
+            "phone_kind": "mobile",
+            "country": "PK",
+            "operator": "Jazz",
+            "caller_id": true
+          }
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "x-koopa-same-campaign",
+          "weight": 0.6
+        }
+      ],
+      "title": "Scam campaign http://hbl-secure-login.com/ impersonating HBL (otp-theft)",
+      "description": "SMS from fake HBL link hbl-secure-login.com asking password",
+      "evidence": {
+        "scam_label": "otp-theft",
+        "scam_score": 0.509,
+        "language": "en",
+        "channel": "sms",
+        "cues": [
+          "otp.mention",
+          "generic.credentials",
+          "generic.click",
+          "indicator.phone",
+          "indicator.url"
+        ],
+        "sample": "SMS from fake HBL link hbl-secure-login.com asking password",
+        "impersonated_asset": {
+          "asset_id": "e5a71cd8-355f-496a-bacd-0f55dff517d3",
+          "asset_type": "brand",
+          "asset_value": "HBL",
+          "kind": "combosquat",
+          "score": 0.88,
+          "brand_term": "hbl",
+          "via": "url:http://hbl-secure-login.com/"
+        }
+      },
+      "signals": {
+        "reported_by_victims": true,
+        "scam_label": "otp-theft",
+        "scam_score": 0.509
+      },
+      "confidence": 0.526,
+      "asset_id": "e5a71cd8-355f-496a-bacd-0f55dff517d3",
+      "require_match": false,
+      "observed_at": "2026-01-11T11:00:00Z"
+    }
+  ]
+}

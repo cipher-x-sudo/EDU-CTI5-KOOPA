@@ -1,0 +1,90 @@
+[
+  {
+    "issuer_ca_id": 286244,
+    "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+    "common_name": "hbl-mietkauf-backend--hbl-mietkauf.europe-west4.hosted.app",
+    "name_value": "*.hbl-mietkauf-backend--hbl-mietkauf.europe-west4.hosted.app\nhbl-mietkauf-backend--hbl-mietkauf.europe-west4.hosted.app",
+    "id": 30048517426,
+    "not_before": "2026-10-06T23:15:43",
+    "not_after": "2027-01-05T00:11:37",
+    "serial_number": "00d8fc2dab790fedec09c17e164bcd10c5",
+    "result_count": 3
+  },
+  {
+    "issuer_ca_id": 286244,
+    "issuer_name": "C=US, O=Google Trust Services, CN=WR3",
+    "common_name": "hbl-mietkauf-backend--hbl-mietkauf.europe-west4.hosted.app",
+    "name_value": "*.hbl-mietkauf-backend--hbl-mietkauf.europe-west4.hosted.app\nhbl-mietkauf-backend--hbl-mietkauf.europe-west4.hosted.app",
+    "id": 29924545027,
+    "not_before": "2026-10-06T23:15:43",
+    "not_after": "2027-01-05T00:11:37",
+    "serial_number": "00d8fc2dab790fedec09c17e164bcd10c5",
+    "result_count": 3
+  },
+  {
+    "issuer_ca_id": 432476,
+    "issuer_name": "C=US, O=Let's Encrypt, CN=YR1",
+    "common_name": "hbl.wildixin.com",
+    "name_value": "hbl--vpn.wildixin.com\n*.hbl.wildixin.com\nhbl.wildixin.com",
+    "id": 29430093839,
+    "not_before": "2026-09-07T14:10:31",
+    "not_after": "2026-12-06T14:10:30",
+    "serial_number": "05ebbe6645e73133037820c035f944f57286",
+    "result_count": 4
+  },
+  {
+    "issuer_ca_id": 185752,
+    "issuer_name": "C=US, O=DigiCert Inc, CN=DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+    "common_name": "hblamcfin.hblasset.com",
+    "name_value": "hblamcfin.hblasset.com\nHBL Asset Management Limited\nwww.hblamcfin.hblasset.com",
+    "id": 29267786404,
+    "not_before": "2026-09-07T00:00:00",
+    "not_after": "2027-03-10T23:59:59",
+    "serial_number": "0c55fa137401cfbe16cbf9f80a7269bc",
+    "result_count": 4
+  },
+  {
+    "issuer_ca_id": 185752,
+    "issuer_name": "C=US, O=DigiCert Inc, CN=DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+    "common_name": "*.hblasset.com",
+    "name_value": "*.hblasset.com\nhblasset.com\nHBL Asset Management Limited\nwww.hblasset.com",
+    "id": 29288906943,
+    "not_before": "2026-09-07T00:00:00",
+    "not_after": "2027-03-24T23:59:59",
+    "serial_number": "04a87495e6bf0c29b753e2170c4b8691",
+    "result_count": 5
+  },
+  {
+    "issuer_ca_id": 185752,
+    "issuer_name": "C=US, O=DigiCert Inc, CN=DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+    "common_name": "*.hblasset.com",
+    "name_value": "*.hblasset.com\nhblasset.com\nHBL Asset Management Limited\nwww.hblasset.com",
+    "id": 29288973667,
+    "not_before": "2026-09-07T00:00:00",
+    "not_after": "2027-03-24T23:59:59",
+    "serial_number": "0c65e10540aa9ed2859a2dc19c41f6db",
+    "result_count": 5
+  },
+  {
+    "issuer_ca_id": 176211,
+    "issuer_name": "C=US, O=DigiCert Inc, CN=DigiCert EV RSA CA G2",
+    "common_name": "ab.hblmfb.com",
+    "name_value": "ab.hblmfb.com\nHBL MICROFINANCE BANK LIMITED\nwww.ab.hblmfb.com",
+    "id": 29185920109,
+    "not_before": "2026-08-31T00:00:00",
+    "not_after": "2027-03-17T23:59:59",
+    "serial_number": "0616cd3450b291bd13da54c6fcfd80ba",
+    "result_count": 4
+  },
+  {
+    "issuer_ca_id": 176211,
+    "issuer_name": "C=US, O=DigiCert Inc, CN=DigiCert EV RSA CA G2",
+    "common_name": "bb.hblmfb.com",
+    "name_value": "bb.hblmfb.com\nHBL MICROFINANCE BANK LIMITED\nwww.bb.hblmfb.com",
+    "id": 29185920347,
+    "not_before": "2026-08-31T00:00:00",
+    "not_after": "2027-03-17T23:59:59",
+    "serial_number": "0a14ec6433c6081bfde24f97b6d24e60",
+    "result_count": 4
+  }
+]

@@ -23,7 +23,14 @@ from koopa.modules.exposure.assets import (
     owned_domains,
     registered_domain,
 )
-from koopa.modules.exposure.ct import BrandFilter, CertstreamSource, CTEntry, CTSource, LRUSet
+from koopa.modules.exposure.ct import (
+    BrandFilter,
+    CertstreamSource,
+    CrtshSource,
+    CTEntry,
+    CTSource,
+    LRUSet,
+)
 from koopa.modules.exposure.page import (
     OfficialProfile,
     PageAnalysis,
@@ -212,7 +219,10 @@ def lookalike_event(
 class CTStreamCollector:
     """Watch Certificate Transparency for new certificates on brand lookalike names.
 
-    Config: ``certstream_url``, ``ct_min_score``, ``ct_dedupe_size``.
+    Config: ``certstream_url``, ``ct_min_score``, ``ct_dedupe_size``,
+    ``ct_backend`` (``certstream`` default, or ``crtsh`` for passive crt.sh search),
+    ``ct_max_events`` (stop after N matching events; useful for verify runs),
+    ``crtsh_queries``, ``crtsh_limit``, ``certstream_max_reconnects``.
     """
 
     name = "exposure.ct-stream"
@@ -222,6 +232,25 @@ class CTStreamCollector:
     def __init__(self, source: CTSource | None = None):
         self.source = source
         self.stats: dict[str, int] = {"certificates": 0, "names": 0, "events": 0}
+        self.notes: list[str] = []
+
+    def _default_source(self, cfg: dict[str, Any], ctx: CollectorContext) -> CTSource:
+        backend = str(cfg.get("ct_backend") or "certstream").lower()
+        if backend == "crtsh":
+            queries = list(cfg.get("crtsh_queries") or [])
+            if not queries:
+                queries = [f"%.{a['registered']}" for a in official_domains(ctx.assets)]
+                queries += [t for t in brand_terms(ctx.assets) if len(t) >= 3][:3]
+            return CrtshSource(
+                queries,
+                limit=int(cfg.get("crtsh_limit", cfg.get("ct_max_events", 50) or 50)),
+            )
+        max_reconnects = cfg.get("certstream_max_reconnects")
+        return CertstreamSource(
+            str(cfg["certstream_url"]),
+            max_reconnects=int(max_reconnects) if max_reconnects is not None else None,
+            open_timeout=float(cfg.get("certstream_open_timeout", 15.0)),
+        )
 
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         cfg = effective_config(ctx.config)
@@ -234,8 +263,13 @@ class CTStreamCollector:
             log.info("tenant %s has no brand terms; CT stream not started", ctx.tenant_id)
             return
         owned = owned_domains(ctx.assets)
-        source = self.source or CertstreamSource(str(cfg["certstream_url"]))
+        backend = str(cfg.get("ct_backend") or "certstream").lower()
+        source = self.source or self._default_source(cfg, ctx)
+        self.notes.append(f"ct_backend={backend}")
+
         seen = LRUSet(int(cfg.get("ct_dedupe_size", 100_000)))
+        max_events = cfg.get("ct_max_events")
+        max_n = int(max_events) if max_events is not None else None
         async for entry in source.entries():
             self.stats["certificates"] += 1
             for name in dict.fromkeys(entry.domains[:500]):
@@ -248,6 +282,8 @@ class CTStreamCollector:
                     continue
                 self.stats["events"] += 1
                 yield ct_event(self.name, host, entry, match.as_dict())
+                if max_n is not None and self.stats["events"] >= max_n:
+                    return
 
 
 def ct_event(source: str, host: str, entry: CTEntry, match: dict[str, Any]) -> RawEvent:

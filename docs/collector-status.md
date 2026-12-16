@@ -1,0 +1,45 @@
+# Collector status
+
+Live verification matrix for KOOPA collectors and the network helpers they depend on.
+Re-run with:
+
+```bash
+koopa verify-collectors --live --record --brand HBL --domains hbl.com,hblibank.com.pk
+```
+
+Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract tests:
+`backend/tests/test_verify_collectors.py`.
+
+**Test brand (2026-12-16):** HBL — domains `hbl.com`, `hblibank.com.pk` (not owned; passive checks only).
+**User-Agent:** `KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)`.
+
+| Collector / helper | Source URL(s) | Auth | Rate limits / etiquette | Last live verify | Result | Notes |
+|---|---|---|---|---|---|---|
+| `exposure.typosquat` | DNS (A/AAAA/MX/NS) via public resolvers | none | gentle concurrency (≤10); public NS `8.8.8.8` / `1.1.1.1` | 2026-12-16 | **ok** (50 events) | System DNS timed out on the verify host; harness forces public NS. |
+| `exposure.ct-stream` | `wss://certstream.calidog.io/` · fallback `https://crt.sh/?q=&output=json` | none | crt.sh: backoff on 429/502; small `crtsh_limit` | 2026-12-16 | **ok-empty** live; fixture from successful `q=hbl` | Certstream blocked/timeout → crt.sh. crt.sh flaky (404/502); fixture + parser contract kept. |
+| `exposure.page-check` | Candidate lookalike URLs only (GET) | none | concurrency 2; no form submit / login; `fetch_official=false` | 2026-12-16 | **ok-empty** (5 candidates, 2 live, 0 phishing) | Only brand-containing lookalikes from typosquat; never GETs owned domains. |
+| `fraud.reports-file` | Local path (CSV/JSONL) | none | n/a | 2026-12-16 | **ok** | Verified with `store=false` sample under fixtures. |
+| `fraud.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not verified** | No credentials in `.env`. |
+| `ai_threats.model-watch` | `https://huggingface.co/api/models` | optional `KOOPA_AI_HF_TOKEN` | Hub fair-use; small `brand_search_limit` | 2026-12-16 | **ok-empty** | Public search works without token; no malicious HBL-named models this run. |
+| `ai_threats.package-watch` | `https://pypi.org` · `https://registry.npmjs.org` | none | low concurrency; no bulk download | 2026-12-16 | **ok-empty** | Brand probes ran; no malicious verdicts. |
+| `helper.rdap` | `https://rdap.org/domain/{name}` | none | short timeout | 2026-12-16 | **ok** | Abuse contact discovery for `hbl.com`. |
+| `helper.pypi` | `https://pypi.org/pypi/{name}/json` | none | — | 2026-12-16 | **ok** | Metadata probe (`requests`). |
+| `helper.npm` | `https://registry.npmjs.org/{name}` | none | — | 2026-12-16 | **ok** | Metadata probe (`lodash`). |
+| `helper.huggingface` | `https://huggingface.co/api/models?search=` | optional token | — | 2026-12-16 | **ok** | Public search for `hbl`. |
+| `helper.analyst-fetch` | Arbitrary public URL (SSRF-guarded in product) | none | — | 2026-12-16 | **ok** | Probe GET `example.com`. |
+| `helper.analyst-llm` | Anthropic API | `KOOPA_ANTHROPIC_API_KEY` | provider limits | — | **not verified** | No API key. |
+| `helper.smtp` | Tenant SMTP / takedown mail | `KOOPA_TAKEDOWN_SMTP_*` | — | — | **not verified** | No SMTP host configured. |
+
+## Decisions
+
+- Passive only for the HBL brand: CT / typosquat DNS / RDAP / registry metadata; page-check only on discovered lookalikes.
+- `--ingest` off by default: acceptance is evaluated in-memory; nothing is written unless requested.
+- Certstream failure is not a collector failure when crt.sh (or a recorded fixture) works.
+- Collectors that need secrets stay **not verified** until the operator adds env vars (never paste tokens into chat).
+
+## Known limitations
+
+- crt.sh is intermittently unavailable; verify notes the backend used.
+- Short permutation domains (`bl.com`, `ubl.com`, …) may resolve but are weak lookalikes; page-check prefers brand-containing names.
+- Hugging Face gated repos need `KOOPA_AI_HF_TOKEN`.
+- Telegram / LLM / SMTP paths are intentionally gated on credentials.

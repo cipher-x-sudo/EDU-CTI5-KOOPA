@@ -1,0 +1,12 @@
+{
+  "recorded_at": "2026-12-16T13:00:00+00:00",
+  "stats": {
+    "candidates": 5,
+    "live": 2,
+    "phishing": 0
+  },
+  "notes": [
+    "lookalike GET only; 0 phishing"
+  ],
+  "events": []
+}

@@ -17,7 +17,7 @@ import httpx
 from koopa.modules.ai_threats.modelscan import ScanLimitExceeded
 from koopa.modules.ai_threats.settings import AIThreatSettings
 
-USER_AGENT = "KOOPA-ai-threats/0.1 (+threat-intelligence scanner)"
+USER_AGENT = "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)"
 
 
 class TooLarge(Exception):

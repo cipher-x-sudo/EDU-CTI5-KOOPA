@@ -115,6 +115,20 @@ def _best_match(event: RawEvent, obs: list[_Obs], matcher: AssetMatcher) -> Matc
     return best
 
 
+def evaluate_acceptance(event: RawEvent, matcher: AssetMatcher) -> ProcessResult:
+    """Dry-run the accept/reject gates without writing entities or findings."""
+    try:
+        obs, _rels = _normalise(event)
+    except InvalidObservable as exc:
+        return ProcessResult(accepted=False, reason=f"invalid primary observable: {exc}")
+    match = _best_match(event, obs, matcher)
+    if match and match.is_official and event.category in ABUSE_CATEGORIES:
+        return ProcessResult(accepted=False, reason="official asset, not abuse")
+    if match is None and event.require_match:
+        return ProcessResult(accepted=False, reason="no matching asset")
+    return ProcessResult(accepted=True, reason="would-accept")
+
+
 def dedupe_key(event: RawEvent, primary: _Obs, asset_id: uuid.UUID | None) -> str:
     raw = f"{event.module}|{event.category}|{primary.type}|{primary.key}|{asset_id or '-'}"
     return hashlib.sha256(raw.encode()).hexdigest()

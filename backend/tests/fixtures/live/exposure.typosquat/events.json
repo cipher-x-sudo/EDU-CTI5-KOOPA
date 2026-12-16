@@ -1,0 +1,1094 @@
+{
+  "recorded_at": "2026-12-16T12:58:56.967822+00:00",
+  "lookalikes": [
+    "h-bl.com",
+    "hbl.net",
+    "hbl-bank.com",
+    "hbla.com",
+    "hb-l.com",
+    "hbl.org",
+    "hblb.com",
+    "hbl.info",
+    "hblbank.com",
+    "hblc.com",
+    "hbl.biz",
+    "bankhbl.com",
+    "hbld.com",
+    "hbl.co",
+    "hble.com",
+    "hbl.io",
+    "hbl.me",
+    "hblg.com",
+    "hbl.app",
+    "hblh.com"
+  ],
+  "stats": {
+    "domains": 1,
+    "candidates": 116,
+    "registered": 50,
+    "events": 50
+  },
+  "events": [
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "bl.com",
+          "attributes": {
+            "permutation": "omission",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "113.44.239.184",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain bl.com (omission of hbl.com)",
+      "description": "bl.com is a registered omission permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "omission",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "113.44.239.184"
+          ],
+          "AAAA": [],
+          "MX": [
+            "mx1.feishu.cn",
+            "mx2.feishu.cn",
+            "mx3.feishu.cn"
+          ],
+          "NS": [
+            "cns1.zdnscloud.net",
+            "dns1.zdnscloud.info",
+            "ins1.zdnscloud.com",
+            "vns1.zdnscloud.biz"
+          ]
+        }
+      },
+      "signals": {
+        "live": true,
+        "mx_configured": true
+      },
+      "confidence": 0.8,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.233942Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "bhl.com",
+          "attributes": {
+            "permutation": "transposition",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "208.91.197.27",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain bhl.com (transposition of hbl.com)",
+      "description": "bhl.com is a registered transposition permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "transposition",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "208.91.197.27"
+          ],
+          "AAAA": [],
+          "MX": [
+            "bhl-com.mail.protection.outlook.com"
+          ],
+          "NS": [
+            "ns79.worldnic.com",
+            "ns80.worldnic.com"
+          ]
+        }
+      },
+      "signals": {
+        "live": true,
+        "mx_configured": true
+      },
+      "confidence": 0.85,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.234217Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "ubl.com",
+          "attributes": {
+            "permutation": "replacement",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "166.117.53.61",
+          "attributes": {}
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "99.83.224.181",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 2,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain ubl.com (replacement of hbl.com)",
+      "description": "ubl.com is a registered replacement permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "replacement",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "166.117.53.61",
+            "99.83.224.181"
+          ],
+          "AAAA": [],
+          "MX": [
+            ""
+          ],
+          "NS": [
+            "ns1.afternic.com",
+            "ns2.afternic.com"
+          ]
+        }
+      },
+      "signals": {
+        "live": true,
+        "mx_configured": true,
+        "parked": true
+      },
+      "confidence": 0.8,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.234378Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "h-bl.com",
+          "attributes": {
+            "permutation": "hyphenation",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "3.165.206.106",
+          "attributes": {}
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "3.165.206.116",
+          "attributes": {}
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "3.165.206.27",
+          "attributes": {}
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "3.165.206.50",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2600:9000:2046:5200:11:b962:7480:93a1",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2600:9000:2046:5a00:11:b962:7480:93a1",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2600:9000:2046:7200:11:b962:7480:93a1",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2600:9000:2046:8000:11:b962:7480:93a1",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2600:9000:2046:8400:11:b962:7480:93a1",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2600:9000:2046:9600:11:b962:7480:93a1",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2600:9000:2046:d600:11:b962:7480:93a1",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2600:9000:2046:e00:11:b962:7480:93a1",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 2,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 3,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 4,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 5,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 6,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 7,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 8,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 9,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 10,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 11,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 12,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain h-bl.com (hyphenation of hbl.com)",
+      "description": "h-bl.com is a registered hyphenation permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "hyphenation",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "3.165.206.106",
+            "3.165.206.116",
+            "3.165.206.27",
+            "3.165.206.50"
+          ],
+          "AAAA": [
+            "2600:9000:2046:5200:11:b962:7480:93a1",
+            "2600:9000:2046:5a00:11:b962:7480:93a1",
+            "2600:9000:2046:7200:11:b962:7480:93a1",
+            "2600:9000:2046:8000:11:b962:7480:93a1",
+            "2600:9000:2046:8400:11:b962:7480:93a1",
+            "2600:9000:2046:9600:11:b962:7480:93a1",
+            "2600:9000:2046:d600:11:b962:7480:93a1",
+            "2600:9000:2046:e00:11:b962:7480:93a1"
+          ],
+          "MX": [
+            "eu-smtp-inbound-1.mimecast.com",
+            "eu-smtp-inbound-2.mimecast.com"
+          ],
+          "NS": [
+            "ns-1509.awsdns-60.org",
+            "ns-1787.awsdns-31.co.uk",
+            "ns-363.awsdns-45.com",
+            "ns-978.awsdns-58.net"
+          ]
+        }
+      },
+      "signals": {
+        "live": true,
+        "mx_configured": true
+      },
+      "confidence": 0.85,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.234592Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hbl.net",
+          "attributes": {
+            "permutation": "tld-swap",
+            "original_domain": "hbl.com"
+          }
+        }
+      ],
+      "relations": [],
+      "title": "Lookalike domain hbl.net (tld-swap of hbl.com)",
+      "description": "hbl.net is a registered tld-swap permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "tld-swap",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [],
+          "AAAA": [],
+          "MX": [
+            "hbl-net.mail.protection.outlook.com"
+          ],
+          "NS": [
+            "dns1.stabletransit.com",
+            "dns2.stabletransit.com"
+          ]
+        }
+      },
+      "signals": {
+        "mx_configured": true
+      },
+      "confidence": 0.7,
+      "asset_id": null,
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.234773Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hbl-bank.com",
+          "attributes": {
+            "permutation": "dictionary",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "86.105.245.69",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain hbl-bank.com (dictionary of hbl.com)",
+      "description": "hbl-bank.com is a registered dictionary permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "dictionary",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "86.105.245.69"
+          ],
+          "AAAA": [],
+          "MX": [],
+          "NS": [
+            "ns1.eftydns.com",
+            "ns2.eftydns.com"
+          ]
+        }
+      },
+      "signals": {
+        "live": true
+      },
+      "confidence": 0.85,
+      "asset_id": null,
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.235035Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hbla.com",
+          "attributes": {
+            "permutation": "addition",
+            "original_domain": "hbl.com"
+          }
+        }
+      ],
+      "relations": [],
+      "title": "Lookalike domain hbla.com (addition of hbl.com)",
+      "description": "hbla.com is a registered addition permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "addition",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [],
+          "AAAA": [],
+          "MX": [
+            "us-smtp-inbound-1.mimecast.com",
+            "us-smtp-inbound-2.mimecast.com"
+          ],
+          "NS": [
+            "austin.ns.cloudflare.com",
+            "grannbo.ns.cloudflare.com"
+          ]
+        }
+      },
+      "signals": {
+        "mx_configured": true
+      },
+      "confidence": 0.7,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.235253Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hl.com",
+          "attributes": {
+            "permutation": "omission",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "45.223.18.96",
+          "attributes": {}
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "45.223.28.96",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 2,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain hl.com (omission of hbl.com)",
+      "description": "hl.com is a registered omission permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "omission",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "45.223.18.96",
+            "45.223.28.96"
+          ],
+          "AAAA": [],
+          "MX": [
+            "us-smtp-inbound-1.mimecast.com",
+            "us-smtp-inbound-2.mimecast.com"
+          ],
+          "NS": [
+            "pdns09.domaincontrol.com",
+            "pdns10.domaincontrol.com"
+          ]
+        }
+      },
+      "signals": {
+        "live": true,
+        "mx_configured": true
+      },
+      "confidence": 0.8,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.235484Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hlb.com",
+          "attributes": {
+            "permutation": "transposition",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "192.64.119.232",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain hlb.com (transposition of hbl.com)",
+      "description": "hlb.com is a registered transposition permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "transposition",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "192.64.119.232"
+          ],
+          "AAAA": [],
+          "MX": [],
+          "NS": [
+            "dns1.registrar-servers.com",
+            "dns2.registrar-servers.com"
+          ]
+        }
+      },
+      "signals": {
+        "live": true
+      },
+      "confidence": 0.85,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.235841Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "jbl.com",
+          "attributes": {
+            "permutation": "replacement",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "199.27.116.77",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain jbl.com (replacement of hbl.com)",
+      "description": "jbl.com is a registered replacement permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "replacement",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "199.27.116.77"
+          ],
+          "AAAA": [],
+          "MX": [],
+          "NS": [
+            "ns-1505.awsdns-60.org",
+            "ns-1644.awsdns-13.co.uk",
+            "ns-246.awsdns-30.com",
+            "ns-956.awsdns-55.net"
+          ]
+        }
+      },
+      "signals": {
+        "live": true
+      },
+      "confidence": 0.8,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.236113Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hb-l.com",
+          "attributes": {
+            "permutation": "hyphenation",
+            "original_domain": "hbl.com"
+          }
+        }
+      ],
+      "relations": [],
+      "title": "Lookalike domain hb-l.com (hyphenation of hbl.com)",
+      "description": "hb-l.com is a registered hyphenation permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "hyphenation",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [],
+          "AAAA": [],
+          "MX": [
+            "hbl-com0e.mail.protection.outlook.com"
+          ],
+          "NS": [
+            "ns1.bdm.microsoftonline.com",
+            "ns2.bdm.microsoftonline.com",
+            "ns3.bdm.microsoftonline.com",
+            "ns4.bdm.microsoftonline.com"
+          ]
+        }
+      },
+      "signals": {
+        "mx_configured": true
+      },
+      "confidence": 0.85,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.236361Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hbl.org",
+          "attributes": {
+            "permutation": "tld-swap",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "35.197.103.138",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain hbl.org (tld-swap of hbl.com)",
+      "description": "hbl.org is a registered tld-swap permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "tld-swap",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "35.197.103.138"
+          ],
+          "AAAA": [],
+          "MX": [
+            "alt1.aspmx.l.google.com",
+            "alt2.aspmx.l.google.com",
+            "alt3.aspmx.l.google.com",
+            "alt4.aspmx.l.google.com",
+            "aspmx.l.google.com"
+          ],
+          "NS": [
+            "ns-cloud-a1.googledomains.com",
+            "ns-cloud-a2.googledomains.com",
+            "ns-cloud-a3.googledomains.com",
+            "ns-cloud-a4.googledomains.com"
+          ]
+        }
+      },
+      "signals": {
+        "live": true,
+        "mx_configured": true
+      },
+      "confidence": 0.7,
+      "asset_id": null,
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.236581Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hblb.com",
+          "attributes": {
+            "permutation": "addition",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "208.91.197.27",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain hblb.com (addition of hbl.com)",
+      "description": "hblb.com is a registered addition permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "addition",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "208.91.197.27"
+          ],
+          "AAAA": [],
+          "MX": [],
+          "NS": [
+            "ns21.worldnic.com",
+            "ns22.worldnic.com"
+          ]
+        }
+      },
+      "signals": {
+        "live": true
+      },
+      "confidence": 0.7,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.236818Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hb.com",
+          "attributes": {
+            "permutation": "omission",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "188.114.96.6",
+          "attributes": {}
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "188.114.97.6",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2606:4700:3030::ac43:912b",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2606:4700:3034::6815:2774",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 2,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 3,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 4,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain hb.com (omission of hbl.com)",
+      "description": "hb.com is a registered omission permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "omission",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "188.114.96.6",
+            "188.114.97.6"
+          ],
+          "AAAA": [
+            "2606:4700:3030::ac43:912b",
+            "2606:4700:3034::6815:2774"
+          ],
+          "MX": [
+            ""
+          ],
+          "NS": [
+            "coby.ns.cloudflare.com",
+            "leah.ns.cloudflare.com"
+          ]
+        }
+      },
+      "signals": {
+        "live": true,
+        "mx_configured": true
+      },
+      "confidence": 0.8,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.237022Z"
+    },
+    {
+      "source": "exposure.typosquat",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "nbl.com",
+          "attributes": {
+            "permutation": "replacement",
+            "original_domain": "hbl.com"
+          }
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "195.149.84.100",
+          "attributes": {}
+        },
+        {
+          "type": "ipv4-addr",
+          "value": "195.149.84.101",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2001:67c:38c::64",
+          "attributes": {}
+        },
+        {
+          "type": "ipv6-addr",
+          "value": "2001:67c:38c::65",
+          "attributes": {}
+        }
+      ],
+      "relations": [
+        {
+          "source": 0,
+          "target": 1,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 2,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 3,
+          "type": "resolves-to",
+          "weight": 0.5
+        },
+        {
+          "source": 0,
+          "target": 4,
+          "type": "resolves-to",
+          "weight": 0.5
+        }
+      ],
+      "title": "Lookalike domain nbl.com (replacement of hbl.com)",
+      "description": "nbl.com is a registered replacement permutation of the official domain hbl.com.",
+      "evidence": {
+        "permutation": {
+          "type": "replacement",
+          "original_domain": "hbl.com",
+          "unicode": null
+        },
+        "dns": {
+          "A": [
+            "195.149.84.100",
+            "195.149.84.101"
+          ],
+          "AAAA": [
+            "2001:67c:38c::64",
+            "2001:67c:38c::65"
+          ],
+          "MX": [],
+          "NS": [
+            "redbusprimarydns.nbl.com",
+            "redbussecondarydns.nbl.com"
+          ]
+        }
+      },
+      "signals": {
+        "live": true
+      },
+      "confidence": 0.8,
+      "asset_id": "35b13186-cfa4-4b66-a455-0fb5e88df8f4",
+      "require_match": true,
+      "observed_at": "2026-12-16T12:58:35.237327Z"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "lodash",
+  "description": "Lodash modular utilities.",
+  "dist-tags": {
+    "latest": "4.18.1"
+  },
+  "versions_count": 117,
+  "homepage": "https://lodash.com/"
+}

@@ -142,6 +142,123 @@ class CertstreamSource:
             delay = min(delay * 2, self.max_backoff)
 
 
+def parse_crtsh_row(row: dict[str, Any]) -> CTEntry | None:
+    """Parse one crt.sh JSON row into a CTEntry."""
+    names: list[str] = []
+    for key in ("common_name", "name_value"):
+        raw = row.get(key)
+        if not raw:
+            continue
+        for part in str(raw).replace(",", "\n").splitlines():
+            part = part.strip().lower().removeprefix("*.")
+            if part and part not in names:
+                names.append(part)
+    if not names:
+        return None
+    # crt.sh may not always return a sha256; derive a stable id from the row.
+    import hashlib
+
+    fp = str(row.get("sha256") or "").replace(":", "").lower()
+    if not fp:
+        material = f"{row.get('id')}:{row.get('serial_number')}:{names[0]}"
+        fp = hashlib.sha256(material.encode()).hexdigest()
+    nb = row.get("not_before")
+    na = row.get("not_after")
+    not_before = None
+    not_after = None
+    if nb:
+        with contextlib.suppress(ValueError):
+            not_before = datetime.fromisoformat(str(nb).replace("Z", "+00:00"))
+            if not_before.tzinfo is None:
+                not_before = not_before.replace(tzinfo=UTC)
+    if na:
+        with contextlib.suppress(ValueError):
+            not_after = datetime.fromisoformat(str(na).replace("Z", "+00:00"))
+            if not_after.tzinfo is None:
+                not_after = not_after.replace(tzinfo=UTC)
+    return CTEntry(
+        domains=names,
+        fingerprint=fp,
+        issuer=str(row.get("issuer_name") or ""),
+        not_before=not_before,
+        not_after=not_after,
+        seen=not_before,
+        log="crt.sh",
+        extra={"crtsh_id": row.get("id")},
+    )
+
+
+class CrtshSource:
+    """Passive CT via crt.sh JSON search (fallback when certstream is unavailable).
+
+    Queries are crt.sh ``q=`` values (e.g. ``%.example.com``). Results are capped and
+    rate-limit friendly (single request per query, short timeout, backoff on 429).
+    """
+
+    def __init__(
+        self,
+        queries: list[str],
+        *,
+        limit: int = 50,
+        timeout: float = 20.0,
+        user_agent: str = "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)",
+        base_url: str = "https://crt.sh/",
+    ):
+        self.queries = [q for q in queries if q]
+        self.limit = max(1, limit)
+        self.timeout = timeout
+        self.user_agent = user_agent
+        self.base_url = base_url.rstrip("/") + "/"
+
+    async def entries(self) -> AsyncIterator[CTEntry]:
+        import httpx
+
+        yielded = 0
+        seen_fp: set[str] = set()
+        async with httpx.AsyncClient(
+            timeout=self.timeout,
+            headers={"User-Agent": self.user_agent, "Accept": "application/json"},
+            follow_redirects=True,
+        ) as client:
+            for q in self.queries:
+                if yielded >= self.limit:
+                    break
+                delay = 1.0
+                for attempt in range(4):
+                    try:
+                        resp = await client.get(self.base_url, params={"q": q, "output": "json"})
+                        if resp.status_code in (429, 502, 503):
+                            await asyncio.sleep(delay)
+                            delay = min(delay * 2, 30.0)
+                            continue
+                        if resp.status_code == 404:
+                            break  # no results for this query
+                        resp.raise_for_status()
+                        # crt.sh sometimes returns HTML error bodies with 200
+                        ctype = resp.headers.get("content-type", "")
+                        if "json" not in ctype and not resp.text.lstrip().startswith(("[", "{")):
+                            raise ValueError(f"non-JSON response ({ctype or 'unknown'})")
+                        rows = resp.json()
+                        if not isinstance(rows, list):
+                            break
+                        for row in rows:
+                            if not isinstance(row, dict):
+                                continue
+                            entry = parse_crtsh_row(row)
+                            if entry is None or entry.fingerprint in seen_fp:
+                                continue
+                            seen_fp.add(entry.fingerprint)
+                            yielded += 1
+                            yield entry
+                            if yielded >= self.limit:
+                                return
+                        break
+                    except Exception as exc:
+                        log.warning("crt.sh query %r failed (attempt %s): %s", q, attempt + 1, exc)
+                        await asyncio.sleep(delay)
+                        delay = min(delay * 2, 30.0)
+
+
 class LRUSet:
     """Bounded set of recently seen keys (certificates are logged to many CT logs)."""
 

@@ -67,9 +67,12 @@ async def _watch(ctx: CollectorContext, ecosystems: tuple[str, ...]) -> list[AIW
 async def _record(
     ctx: CollectorContext, report: dict[str, Any], source: str, require_match: bool
 ) -> RawEvent | None:
-    async with tenant_session(ctx.tenant_id) as s:
-        await service.store_scan(s, ctx.tenant_id, report["type"], report, origin=source)
-        await service.mark_watch(s, report["ecosystem"], report["target"], report["verdict"])
+    """Persist a scan (unless ``persist_scans=false``) and optionally emit a pipeline event."""
+    persist = bool(ctx.config.get("persist_scans", True))
+    if persist:
+        async with tenant_session(ctx.tenant_id) as s:
+            await service.store_scan(s, ctx.tenant_id, report["type"], report, origin=source)
+            await service.mark_watch(s, report["ecosystem"], report["target"], report["verdict"])
     return service.build_event(report, source=source, require_match=require_match)
 
 

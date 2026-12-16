@@ -37,6 +37,7 @@ Open the web dashboard at <http://localhost:8000/app> and sign in with the print
 - [Collector scheduler](docs/scheduler.md)
 - [Web dashboard](docs/dashboard.md)
 - [Alerts](docs/alerts.md) · [Takedowns](docs/takedowns.md)
+- [Collector status](docs/collector-status.md) (live verification matrix)
 - Modules: [Exposure](docs/modules/exposure.md) · [Fraud](docs/modules/fraud.md) · [AI Analyst](docs/modules/analyst.md) · [Detection](docs/modules/detection.md) · [AI Threats](docs/modules/ai_threats.md)
 
 ## Status

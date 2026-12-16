@@ -94,6 +94,30 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help='delete and recreate the tenant (slug must start with "demo")',
     )
+    vc = sub.add_parser(
+        "verify-collectors",
+        help="verify collectors against live sources or recorded fixtures",
+    )
+    vc.add_argument("--tenant", default="verify-hbl", help="tenant slug")
+    vc.add_argument("--brand", default="HBL", help="test brand name")
+    vc.add_argument(
+        "--domains",
+        default="hbl.com,hblibank.com.pk",
+        help="comma-separated official domains",
+    )
+    vc.add_argument("--only", action="append", default=None, help="collector or helper name")
+    vc.add_argument("--live", action="store_true", help="hit real network sources")
+    vc.add_argument("--record", action="store_true", help="save trimmed fixtures")
+    vc.add_argument(
+        "--ingest",
+        action="store_true",
+        help="persist findings (default: dry-run acceptance only)",
+    )
+    vc.add_argument(
+        "--output",
+        default="scratch/verify-collectors",
+        help="directory for JSON/text report",
+    )
     args = p.parse_args(argv)
 
     if args.cmd == "migrate":
@@ -147,6 +171,23 @@ def main(argv: list[str] | None = None) -> None:
         print("API key (shown once, store it safely):", file=sys.stderr)
         print(summary.api_key)
         print("Dashboard: http://localhost:8000/app", file=sys.stderr)
+    elif args.cmd == "verify-collectors":
+        from koopa.verify import VerifyOptions, run_verify
+        from koopa.verify.harness import format_table
+
+        opts = VerifyOptions(
+            tenant=args.tenant,
+            brand=args.brand,
+            domains=[d.strip() for d in args.domains.split(",") if d.strip()],
+            only=args.only,
+            live=args.live,
+            record=args.record,
+            ingest=args.ingest,
+            output_dir=Path(args.output),
+        )
+        rows = asyncio.run(run_verify(opts))
+        print(format_table(rows))
+        print(f"\nreport: {opts.output_dir / 'report.json'}", file=sys.stderr)
 
 
 if __name__ == "__main__":

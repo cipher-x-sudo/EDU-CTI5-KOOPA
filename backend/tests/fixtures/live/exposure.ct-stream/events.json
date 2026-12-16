@@ -1,0 +1,193 @@
+{
+  "recorded_at": "2026-12-16T13:10:00+00:00",
+  "stats": {
+    "certificates": 8,
+    "names": 19,
+    "events": 3
+  },
+  "notes": [
+    "ct_backend=crtsh",
+    "recorded from crt.sh hbl query (certstream blocked)"
+  ],
+  "events": [
+    {
+      "source": "exposure.ct-stream",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hbl-mietkauf-backend--hbl-mietkauf.europe-west4.hosted.app",
+          "attributes": {}
+        },
+        {
+          "type": "x509-certificate",
+          "value": "1bd2458ead90304cce914a14acc06bd2f19136db061f425a640fde8bf6f91474",
+          "attributes": {
+            "issuer": "C=US, O=Google Trust Services, CN=WR3",
+            "not_before": "2026-10-06T23:15:43+00:00",
+            "not_after": "2027-01-05T00:11:37+00:00"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "source": 1,
+          "target": 0,
+          "type": "x-koopa-certificate-for",
+          "weight": 0.9
+        }
+      ],
+      "title": "New TLS certificate for lookalike domain hbl-mietkauf-backend--hbl-mietkauf.europe-west4.hosted.app",
+      "description": "",
+      "evidence": {
+        "ct": {
+          "fingerprint": "1bd2458ead90304cce914a14acc06bd2f19136db061f425a640fde8bf6f91474",
+          "issuer": "C=US, O=Google Trust Services, CN=WR3",
+          "not_before": "2026-10-06T23:15:43+00:00",
+          "not_after": "2027-01-05T00:11:37+00:00",
+          "log": "crt.sh",
+          "all_domains": [
+            "hbl-mietkauf-backend--hbl-mietkauf.europe-west4.hosted.app"
+          ]
+        },
+        "ct_match": {
+          "asset_id": "a5601e6e-ef9d-425e-8ce5-e40d0a78b996",
+          "asset_type": "brand",
+          "asset_value": "HBL",
+          "kind": "combosquat",
+          "score": 0.88,
+          "brand_term": "hbl"
+        }
+      },
+      "signals": {
+        "valid_tls": true,
+        "created_at": "2026-10-06T23:15:43+00:00"
+      },
+      "confidence": 0.85,
+      "asset_id": null,
+      "require_match": true,
+      "observed_at": "2026-10-06T23:15:43Z"
+    },
+    {
+      "source": "exposure.ct-stream",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hbl.wildixin.com",
+          "attributes": {}
+        },
+        {
+          "type": "x509-certificate",
+          "value": "f6aa77985f1a48dc7a5f136b808031662cad3b24a85c08dcc56f49a2e2ffc4c7",
+          "attributes": {
+            "issuer": "C=US, O=Let's Encrypt, CN=YR1",
+            "not_before": "2026-09-07T14:10:31+00:00",
+            "not_after": "2026-12-06T14:10:30+00:00"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "source": 1,
+          "target": 0,
+          "type": "x-koopa-certificate-for",
+          "weight": 0.9
+        }
+      ],
+      "title": "New TLS certificate for lookalike domain hbl.wildixin.com",
+      "description": "",
+      "evidence": {
+        "ct": {
+          "fingerprint": "f6aa77985f1a48dc7a5f136b808031662cad3b24a85c08dcc56f49a2e2ffc4c7",
+          "issuer": "C=US, O=Let's Encrypt, CN=YR1",
+          "not_before": "2026-09-07T14:10:31+00:00",
+          "not_after": "2026-12-06T14:10:30+00:00",
+          "log": "crt.sh",
+          "all_domains": [
+            "hbl.wildixin.com",
+            "hbl--vpn.wildixin.com"
+          ]
+        },
+        "ct_match": {
+          "asset_id": "a5601e6e-ef9d-425e-8ce5-e40d0a78b996",
+          "asset_type": "brand",
+          "asset_value": "HBL",
+          "kind": "combosquat",
+          "score": 0.88,
+          "brand_term": "hbl"
+        }
+      },
+      "signals": {
+        "valid_tls": true,
+        "created_at": "2026-09-07T14:10:31+00:00"
+      },
+      "confidence": 0.85,
+      "asset_id": null,
+      "require_match": true,
+      "observed_at": "2026-09-07T14:10:31Z"
+    },
+    {
+      "source": "exposure.ct-stream",
+      "module": "brand",
+      "category": "lookalike-domain",
+      "observables": [
+        {
+          "type": "domain-name",
+          "value": "hbl--vpn.wildixin.com",
+          "attributes": {}
+        },
+        {
+          "type": "x509-certificate",
+          "value": "f6aa77985f1a48dc7a5f136b808031662cad3b24a85c08dcc56f49a2e2ffc4c7",
+          "attributes": {
+            "issuer": "C=US, O=Let's Encrypt, CN=YR1",
+            "not_before": "2026-09-07T14:10:31+00:00",
+            "not_after": "2026-12-06T14:10:30+00:00"
+          }
+        }
+      ],
+      "relations": [
+        {
+          "source": 1,
+          "target": 0,
+          "type": "x-koopa-certificate-for",
+          "weight": 0.9
+        }
+      ],
+      "title": "New TLS certificate for lookalike domain hbl--vpn.wildixin.com",
+      "description": "",
+      "evidence": {
+        "ct": {
+          "fingerprint": "f6aa77985f1a48dc7a5f136b808031662cad3b24a85c08dcc56f49a2e2ffc4c7",
+          "issuer": "C=US, O=Let's Encrypt, CN=YR1",
+          "not_before": "2026-09-07T14:10:31+00:00",
+          "not_after": "2026-12-06T14:10:30+00:00",
+          "log": "crt.sh",
+          "all_domains": [
+            "hbl.wildixin.com",
+            "hbl--vpn.wildixin.com"
+          ]
+        },
+        "ct_match": {
+          "asset_id": "a5601e6e-ef9d-425e-8ce5-e40d0a78b996",
+          "asset_type": "brand",
+          "asset_value": "HBL",
+          "kind": "combosquat",
+          "score": 0.88,
+          "brand_term": "hbl"
+        }
+      },
+      "signals": {
+        "valid_tls": true,
+        "created_at": "2026-09-07T14:10:31+00:00"
+      },
+      "confidence": 0.85,
+      "asset_id": null,
+      "require_match": true,
+      "observed_at": "2026-09-07T14:10:31Z"
+    }
+  ]
+}
