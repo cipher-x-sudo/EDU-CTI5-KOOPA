@@ -22,7 +22,7 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 | `fraud.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not verified** | No credentials in `.env`. |
 | `ai_threats.model-watch` | `https://huggingface.co/api/models` | optional `KOOPA_AI_HF_TOKEN` | Hub fair-use; small `brand_search_limit` | 2026-12-16 | **ok-empty** | Public search works without token; no malicious HBL-named models this run. |
 | `ai_threats.package-watch` | `https://pypi.org` · `https://registry.npmjs.org` | none | low concurrency; no bulk download | 2026-12-16 | **ok-empty** | Brand probes ran; no malicious verdicts. |
-| `identity.hudsonrock` | `https://cavalier.hudsonrock.com/api/json/v2/osint-tools` | none | gentle rate limit in module | 2026-12-17 | **ok-empty** (0 events) | Live HBL domains answered; aggregates below min_total. No `--ingest` / no per-person rows. |
+| `identity.hudsonrock` | `https://cavalier.hudsonrock.com/api/json/v2/osint-tools` | none | gentle rate limit in module | 2026-12-17 | **ok** (2 events, 2 accepted) | Top-level Cavalier counts + `stealerFamilies` dict; URL lists → counts/masked examples only. No `--ingest`. |
 | `identity.stealer-import` | Local path (txt/zip) | none | zip-bomb / path-traversal guards | 2026-12-17 | **ok** (fixture) | Sample under `fixtures/live/identity.stealer-import/`. |
 | `identity.hibp` | — | — | — | — | **not-configured** | Intentionally stubbed. |
 | `identity.secret-leaks` | GitHub code search API | `KOOPA_GITHUB_TOKEN` | GitHub search limits | — | **not-configured** until token | Fine-grained PAT, public repos read-only. |

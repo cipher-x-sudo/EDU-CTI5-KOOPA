@@ -236,10 +236,4 @@ async def check_hudsonrock(
 ) -> dict[str, Any]:
     client = make_client({})
     agg = await client.search_by_domain(domain)
-    return {
-        "domain": agg.domain,
-        "total_compromised": agg.total,
-        "employees": agg.employees,
-        "third_party": agg.third_party,
-        "stealer_families": agg.stealer_families,
-    }
+    return agg.as_evidence()

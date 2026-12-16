@@ -83,15 +83,7 @@ class HudsonRockCollector:
             m = matcher.match(EntityType.DOMAIN, domain, {})
             if m is None:
                 continue
-            evidence = {
-                "hudsonrock": {
-                    "domain": agg.domain,
-                    "total_compromised": agg.total,
-                    "employees": agg.employees,
-                    "third_party": agg.third_party,
-                    "stealer_families": agg.stealer_families,
-                }
-            }
+            evidence = {"hudsonrock": agg.as_evidence()}
             signals: dict[str, Any] = {"recent_infection": True}
             if agg.employees > 0:
                 signals["vip"] = False

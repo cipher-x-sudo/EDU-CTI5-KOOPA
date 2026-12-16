@@ -1,0 +1,61 @@
+{
+  "message": "Search by domain results",
+  "total": 42,
+  "employees": 7,
+  "users": 22,
+  "third_parties": 13,
+  "totalUrls": 9,
+  "last_employee_compromised": "2024-11-02T14:22:00.000Z",
+  "last_user_compromised": "2025-03-18T09:01:00.000Z",
+  "stealerFamilies": {
+    "total": 42,
+    "RedLine": 18,
+    "Lumma": 12,
+    "Raccoon": 8,
+    "Vidar": 4
+  },
+  "data": {
+    "employees_urls": [
+      "https://vpn.example-bank.test/adfs/ls",
+      "https://mail.example-bank.test/owa",
+      "https://hr.example-bank.test/portal/login"
+    ],
+    "clients_urls": [
+      "https://ib.example-bank.test/login",
+      "https://mobile.example-bank.test/auth"
+    ],
+    "all_urls": [
+      "https://vpn.example-bank.test/adfs/ls",
+      "https://mail.example-bank.test/owa",
+      "https://ib.example-bank.test/login",
+      "https://extra.example-bank.test/admin"
+    ]
+  },
+  "stats": {
+    "totalEmployees": 7,
+    "totalUsers": 22,
+    "totalThirdParties": 13
+  },
+  "employeePasswords": {
+    "EasyToGuess": 2,
+    "SomewhatEasyToGuess": 3,
+    "HardToGuess": 2
+  },
+  "userPasswords": {
+    "EasyToGuess": 8,
+    "SomewhatEasyToGuess": 9,
+    "HardToGuess": 5
+  },
+  "antiviruses": {
+    "Windows Defender": 15,
+    "None": 5
+  },
+  "applications": {
+    "Chrome": 30,
+    "Edge": 10
+  },
+  "thirdPartyDomains": {
+    "microsoftonline.com": 4,
+    "okta.com": 2
+  }
+}

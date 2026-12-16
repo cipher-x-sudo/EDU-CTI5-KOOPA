@@ -497,7 +497,7 @@ The Exposure module combines permutation generation (homoglyph, combosquat, TLD-
 The Fraud module ingests complaint files, extracts Pakistani phone numbers, wallets, and IBANs, classifies English, Urdu, and Roman Urdu text, and tracks repeat scam numbers. Sensitive fields such as CNIC and OTP values are masked before persistence. Findings correlate with exposure data when scam messages reference the same infrastructure.
 
 \subsection{Identity Exposure}
-The Identity module stores stealer-log credentials, session-cookie metadata, and secret-leak signals with masked identifiers at rest. Passwords are never recoverable (tenant-scoped salted SHA-256 plus strength metadata); emails and usernames use Fernet ciphers revealed only by analyst or admin roles under audit. Hudson Rock free OSINT contributes domain-level compromise aggregates without persisting per-person rows. HIBP remains NotConfigured; GitHub secret search activates when \texttt{KOOPA\_GITHUB\_TOKEN} is set.
+The Identity module stores stealer-log credentials, session-cookie metadata, and secret-leak signals with masked identifiers at rest. Passwords are never recoverable (tenant-scoped salted SHA-256 plus strength metadata); emails and usernames use Fernet ciphers revealed only by analyst or admin roles under audit. Hudson Rock free OSINT contributes domain-level compromise aggregates (top-level \texttt{total}/\texttt{employees}/\texttt{users}/\texttt{third\_parties} and \texttt{stealerFamilies} counts) without persisting per-person URL dumps. HIBP remains NotConfigured; GitHub secret search activates when \texttt{KOOPA\_GITHUB\_TOKEN} is set.
 
 \subsection{AI Analyst}
 The AI Analyst module provides report ingestion, IOC and TTP extraction, STIX bundle export, natural-language Q\&A with citations, and briefings. Retrieval is tenant-scoped; when no optional language-model API key is configured, narrative features degrade gracefully (for example, briefings without generated prose). Every answer is expected to cite finding and entity identifiers drawn from the database, not from model parametric knowledge.
@@ -664,6 +664,9 @@ On 2026-12-16 the team ran \texttt{koopa verify-collectors --live --record --bra
 \texttt{fraud.telegram} & --- & not verified & No Telethon credentials in environment \\ \hline
 \texttt{ai\_threats.model-watch} & 2026-12-16 & ok-empty & Public Hugging Face search; no malicious HBL models \\ \hline
 \texttt{ai\_threats.package-watch} & 2026-12-16 & ok-empty & PyPI/npm probes; no malicious verdicts \\ \hline
+\texttt{identity.hudsonrock} & 2026-12-17 & ok (2 events) & Top-level Cavalier aggregates for HBL domains; no URL dumps \\ \hline
+\texttt{identity.hibp} & --- & not-configured & Intentionally stubbed \\ \hline
+\texttt{identity.secret-leaks} & --- & not-configured & Needs \texttt{KOOPA\_GITHUB\_TOKEN} \\ \hline
 \texttt{helper.rdap} & 2026-12-16 & ok & Abuse contact for \textit{hbl.com} via rdap.org \\ \hline
 \texttt{helper.pypi} / \texttt{npm} / \texttt{huggingface} & 2026-12-16 & ok & Metadata probes \\ \hline
 \texttt{helper.analyst-fetch} & 2026-12-16 & ok & SSRF-guarded GET to \textit{example.com} \\ \hline

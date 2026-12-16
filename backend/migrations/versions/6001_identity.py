@@ -71,9 +71,13 @@ def upgrade() -> None:
     )
     op.create_index("ix_identity_exposures_tenant_id", EXPOSURES, ["tenant_id"])
     op.create_index("ix_identity_exposures_tenant_category", EXPOSURES, ["tenant_id", "category"])
-    op.create_index("ix_identity_exposures_tenant_observed", EXPOSURES, ["tenant_id", "observed_at"])
+    op.create_index(
+        "ix_identity_exposures_tenant_observed", EXPOSURES, ["tenant_id", "observed_at"]
+    )
     op.create_index("ix_identity_exposures_person_key", EXPOSURES, ["tenant_id", "person_key"])
-    op.create_index("ix_identity_exposures_password_hash", EXPOSURES, ["tenant_id", "password_hash"])
+    op.create_index(
+        "ix_identity_exposures_password_hash", EXPOSURES, ["tenant_id", "password_hash"]
+    )
 
     op.create_table(
         AUDIT,

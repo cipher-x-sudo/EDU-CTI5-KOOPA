@@ -402,20 +402,23 @@ async def store_and_process(
 
 
 def hudsonrock_domain_draft(aggregate: Any, source: str) -> ExposureDraft:
+    evidence = (
+        aggregate.as_evidence()
+        if hasattr(aggregate, "as_evidence")
+        else {
+            "domain": getattr(aggregate, "domain", ""),
+            "total_compromised": getattr(aggregate, "total", 0),
+            "employees": getattr(aggregate, "employees", 0),
+            "third_party": getattr(aggregate, "third_party", 0),
+            "stealer_families": getattr(aggregate, "stealer_families", []),
+        }
+    )
     return ExposureDraft(
         category="infostealer-infection",
         source=source,
         require_match=True,
         observed_at=datetime.now(UTC),
-        evidence={
-            "hudsonrock": {
-                "domain": aggregate.domain,
-                "total_compromised": aggregate.total,
-                "employees": aggregate.employees,
-                "third_party": aggregate.third_party,
-                "stealer_families": aggregate.stealer_families,
-            }
-        },
+        evidence={"hudsonrock": evidence},
     )
 
 
