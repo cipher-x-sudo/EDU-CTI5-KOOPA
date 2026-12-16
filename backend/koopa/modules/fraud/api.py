@@ -4,12 +4,12 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 from sqlalchemy import func, null, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.api.deps import get_session, require
-from koopa.bus import publish_changes, publish_raw
+from koopa.bus import commit_and_publish_changes, publish_raw
 from koopa.core.models.enums import Role
 from koopa.core.pipeline.normalize import InvalidObservable, normalize_phone
 from koopa.core.pipeline.processor import load_matcher, process_event
@@ -46,7 +46,6 @@ def _canonical_number(raw: str) -> str:
 
 @router.post("/reports", response_model=SubmitResult, status_code=status.HTTP_201_CREATED)
 async def submit_reports(
-    background: BackgroundTasks,
     reports: list[ReportIn] = Body(..., max_length=MAX_BATCH),
     mode: Literal["auto", "sync", "async"] = Query(
         "auto", description="sync: process events inline; async: queue them; auto: by size"
@@ -91,7 +90,8 @@ async def submit_reports(
                 queued += 1
         results.append({**row, "findings": findings})
     if sync_results:
-        background.add_task(publish_changes, principal.tenant_id, sync_results)
+        # Commit before publish (cannot defer: FastAPI background tasks run before teardown).
+        await commit_and_publish_changes(session, principal.tenant_id, sync_results)
     return {
         "mode": "sync" if run_sync else "async",
         "stored": sum(1 for o in outcomes if not o.duplicate),

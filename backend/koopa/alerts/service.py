@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
@@ -163,81 +164,113 @@ async def process_finding_change(
     *,
     http_client: httpx.AsyncClient | None = None,
 ) -> list[AlertDelivery]:
-    """Match rules and deliver (HTTP outside the DB transaction)."""
+    """Match rules and deliver (HTTP outside the DB transaction).
+
+    If the finding is not visible yet (publish raced ahead of commit), retry a few
+    times with short backoff instead of dropping the event.
+    """
     settings = get_settings()
     own_client = http_client is None
     client = http_client or httpx.AsyncClient()
     pending: list[_PendingSend] = []
     suppressed_ids: list[uuid.UUID] = []
     summary_pending: list[_PendingSend] = []
+    attempts = max(1, settings.alerts_finding_ready_attempts)
+    delay = settings.alerts_finding_ready_delay_seconds
     try:
-        async with tenant_session(tenant_id) as session:
-            bundle = await _finding_bundle(session, finding_id)
-            if bundle is None:
-                return []
-            snap, asset, finding = bundle
-            channel_ids = await matching_channel_ids(session, snap, kind)
-            if not channel_ids:
-                return []
-            last_seen = finding.last_seen.isoformat() if finding.last_seen else ""
-            dedupe = delivery_dedupe(
-                finding.id, kind, severity=finding.severity, last_seen=last_seen
-            )
-            msg = build_message(
-                title=finding.title,
-                severity=finding.severity,
-                risk_score=finding.risk_score,
-                module=finding.module,
-                category=finding.category,
-                asset=asset,
-                first_seen=finding.first_seen.isoformat() if finding.first_seen else None,
-                last_seen=finding.last_seen.isoformat() if finding.last_seen else None,
-                finding_id=str(finding.id),
-                kind=kind,
-            )
-            channels = {
-                c.id: c
-                for c in (
-                    await session.execute(
-                        select(AlertChannel).where(
-                            AlertChannel.id.in_(channel_ids), AlertChannel.enabled.is_(True)
+        ready = False
+        for attempt in range(attempts):
+            async with tenant_session(tenant_id) as session:
+                bundle = await _finding_bundle(session, finding_id)
+                if bundle is None:
+                    pass  # retry below
+                else:
+                    ready = True
+                    snap, asset, finding = bundle
+                    channel_ids = await matching_channel_ids(session, snap, kind)
+                    if not channel_ids:
+                        return []
+                    last_seen = finding.last_seen.isoformat() if finding.last_seen else ""
+                    dedupe = delivery_dedupe(
+                        finding.id, kind, severity=finding.severity, last_seen=last_seen
+                    )
+                    msg = build_message(
+                        title=finding.title,
+                        severity=finding.severity,
+                        risk_score=finding.risk_score,
+                        module=finding.module,
+                        category=finding.category,
+                        asset=asset,
+                        first_seen=(finding.first_seen.isoformat() if finding.first_seen else None),
+                        last_seen=(finding.last_seen.isoformat() if finding.last_seen else None),
+                        finding_id=str(finding.id),
+                        kind=kind,
+                    )
+                    channels = {
+                        c.id: c
+                        for c in (
+                            await session.execute(
+                                select(AlertChannel).where(
+                                    AlertChannel.id.in_(channel_ids),
+                                    AlertChannel.enabled.is_(True),
+                                )
+                            )
                         )
-                    )
-                )
-                .scalars()
-                .all()
-            }
-            overflow: list[tuple[AlertChannel, str]] = []  # channel, title for summary
-            for cid in channel_ids:
-                channel = channels.get(cid)
-                if channel is None:
-                    continue
-                if await rate_limited(session, cid):
-                    row = await ensure_delivery_row(
-                        session,
-                        tenant_id,
-                        finding.id,
-                        cid,
-                        kind,
-                        dedupe,
-                        msg.text[:500],
-                        status="suppressed",
-                    )
-                    if row is not None:
-                        suppressed_ids.append(row.id)
-                        overflow.append((channel, finding.title))
-                    continue
-                row = await ensure_delivery_row(
-                    session, tenant_id, finding.id, cid, kind, dedupe, msg.text[:500]
-                )
-                if row is None:
-                    continue
-                pending.append(_PendingSend(row.id, _detach_channel(channel), msg))
+                        .scalars()
+                        .all()
+                    }
+                    overflow: list[tuple[AlertChannel, str]] = []
+                    for cid in channel_ids:
+                        channel = channels.get(cid)
+                        if channel is None:
+                            continue
+                        if await rate_limited(session, cid):
+                            row = await ensure_delivery_row(
+                                session,
+                                tenant_id,
+                                finding.id,
+                                cid,
+                                kind,
+                                dedupe,
+                                msg.text[:500],
+                                status="suppressed",
+                            )
+                            if row is not None:
+                                suppressed_ids.append(row.id)
+                                overflow.append((channel, finding.title))
+                            continue
+                        row = await ensure_delivery_row(
+                            session,
+                            tenant_id,
+                            finding.id,
+                            cid,
+                            kind,
+                            dedupe,
+                            msg.text[:500],
+                        )
+                        if row is None:
+                            continue
+                        pending.append(_PendingSend(row.id, _detach_channel(channel), msg))
 
-            if overflow:
-                summary_pending.extend(
-                    await _queue_rate_limit_summaries(session, tenant_id, overflow, kind, msg)
-                )
+                    if overflow:
+                        summary_pending.extend(
+                            await _queue_rate_limit_summaries(
+                                session, tenant_id, overflow, kind, msg
+                            )
+                        )
+            if ready:
+                break
+            if attempt + 1 < attempts:
+                await asyncio.sleep(delay * (2**attempt))
+
+        if not ready:
+            log.warning(
+                "finding %s not visible after %s attempts; dropping change %s",
+                finding_id,
+                attempts,
+                kind,
+            )
+            return []
 
         # HTTP outside the DB transaction
         results: list[AlertDelivery] = []

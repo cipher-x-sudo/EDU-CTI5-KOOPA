@@ -544,11 +544,12 @@ async def test_sync_events_publishes_change(client, monkeypatch):
 async def test_fraud_sync_publishes_changes(client, monkeypatch):
     published: list = []
 
-    async def fake_changes(tenant_id, results, redis=None):
+    async def fake_commit_publish(session, tenant_id, results, redis=None):
         published.extend(list(results))
+        await session.commit()
         return len([r for r in results if getattr(r, "change_kind", None)])
 
-    monkeypatch.setattr("koopa.modules.fraud.api.publish_changes", fake_changes)
+    monkeypatch.setattr("koopa.modules.fraud.api.commit_and_publish_changes", fake_commit_publish)
     r = await client.post(
         "/v1/fraud/reports?mode=sync",
         json=[
@@ -561,7 +562,7 @@ async def test_fraud_sync_publishes_changes(client, monkeypatch):
     )
     assert r.status_code == 201, r.text
     assert r.json()["mode"] == "sync"
-    assert published, "fraud sync must schedule publish_changes"
+    assert published, "fraud sync must commit_and_publish_changes"
 
 
 async def test_analyst_sync_publishes_changes(client, monkeypatch):
@@ -588,15 +589,11 @@ async def test_analyst_sync_publishes_changes(client, monkeypatch):
         assert published
 
 
-async def test_ai_threats_finish_schedules_publish(monkeypatch):
-    """_finish registers publish_changes on BackgroundTasks when submit yields a result."""
+async def test_ai_threats_finish_commits_then_publishes(monkeypatch):
+    """_finish commits then publishes (not via BackgroundTasks)."""
     from koopa.modules.ai_threats import api as ai_api
 
-    scheduled: list = []
-
-    class FakeBG:
-        def add_task(self, fn, *args, **kwargs):
-            scheduled.append((fn, args))
+    called: list = []
 
     class FakeScan:
         finding_id = None
@@ -617,10 +614,15 @@ async def test_ai_threats_finish_schedules_publish(monkeypatch):
     async def fake_mark(*a, **k):
         return None
 
+    async def fake_cap(session, tenant_id, results, redis=None):
+        called.append((tenant_id, results))
+        return 1
+
     monkeypatch.setattr(ai_api.service, "store_scan", fake_store)
     monkeypatch.setattr(ai_api.service, "build_event", lambda *a, **k: object())
     monkeypatch.setattr(ai_api, "process_event", fake_process)
     monkeypatch.setattr(ai_api.service, "mark_watch", fake_mark)
+    monkeypatch.setattr(ai_api, "commit_and_publish_changes", fake_cap)
 
     class FakeSession:
         pass
@@ -628,11 +630,8 @@ async def test_ai_threats_finish_schedules_publish(monkeypatch):
     class FakePrincipal:
         tenant_id = uuid.uuid4()
 
-    bg = FakeBG()
-    await ai_api._finish(
-        FakeSession(), FakePrincipal(), "package", {"verdict": "malicious"}, True, bg
-    )
-    assert scheduled and scheduled[0][0] is ai_api.publish_changes
+    await ai_api._finish(FakeSession(), FakePrincipal(), "package", {"verdict": "malicious"}, True)
+    assert called and called[0][1][0].change_kind == "created"
 
 
 async def test_publish_changes_helper_skips_none(monkeypatch):
@@ -659,3 +658,70 @@ async def test_publish_changes_helper_skips_none(monkeypatch):
     )
     assert n == 0
     assert called == []
+
+
+async def test_commit_and_publish_finding_visible_in_other_session(client, monkeypatch):
+    """Regression: publish must run only after commit (visible from a new session).
+
+    The old BackgroundTasks pattern published before get_session teardown committed,
+    so a concurrent session could not see the finding.
+    """
+    from koopa.bus import commit_and_publish_changes
+    from koopa.core.pipeline.events import RawEvent
+    from koopa.core.pipeline.processor import process_event
+
+    await setup_assets(client)
+    seen_at_publish: list[bool] = []
+
+    async def spy_publish(tenant_id, results, redis=None):
+        for res in results:
+            if not res.finding_id:
+                continue
+            async with tenant_session(tenant_id) as other:
+                row = await other.get(Finding, res.finding_id)
+                seen_at_publish.append(row is not None)
+        return len(seen_at_publish)
+
+    monkeypatch.setattr("koopa.bus.publish_changes", spy_publish)
+
+    async with tenant_session(client.tenant_id) as session:
+        ev = RawEvent.model_validate(phishing_event("meezan-commit-pub.top"))
+        res = await process_event(session, client.tenant_id, ev)
+        assert res.finding_id and res.change_kind == "created"
+        # Still uncommitted: another session must not see the row yet.
+        async with tenant_session(client.tenant_id) as other:
+            assert await other.get(Finding, res.finding_id) is None
+        await commit_and_publish_changes(session, client.tenant_id, [res])
+
+    assert seen_at_publish == [True]
+
+
+async def test_process_finding_change_retries_until_visible(client, monkeypatch):
+    monkeypatch.setenv("KOOPA_ALERTS_FINDING_READY_ATTEMPTS", "4")
+    monkeypatch.setenv("KOOPA_ALERTS_FINDING_READY_DELAY_SECONDS", "0.01")
+    get_settings.cache_clear()
+
+    missing = uuid.uuid4()
+    rows = await process_finding_change(client.tenant_id, missing, "created")
+    assert rows == []
+
+    await setup_assets(client)
+    await _channel_and_rule(client)
+    [res] = await ingest(client, phishing_event("meezan-ready-retry.top"))
+
+    # First call with a fake "not found then found" is covered by real finding existing.
+    captured: list = []
+
+    def ok(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(200)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(ok)) as http:
+        out = await process_finding_change(
+            client.tenant_id,
+            uuid.UUID(res["finding_id"]),
+            "created",
+            http_client=http,
+        )
+    assert any(r.status == "sent" for r in out)
+    assert captured

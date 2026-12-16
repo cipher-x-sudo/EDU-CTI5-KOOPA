@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     alerts_backoff_base_seconds: float = 30.0
     alerts_backoff_cap_seconds: float = 900.0  # 15 min
     alerts_retry_interval_seconds: float = 30.0
+    # Notifier: retries when a finding-change arrives before the row is visible.
+    alerts_finding_ready_attempts: int = 5
+    alerts_finding_ready_delay_seconds: float = 0.05
     # Comma-separated hostnames allowed despite private DNS (dev docker e2e only).
     alerts_dev_allow_hosts: str = ""
 

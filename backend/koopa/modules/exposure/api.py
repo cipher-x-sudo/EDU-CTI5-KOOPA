@@ -3,13 +3,13 @@
 from collections import Counter
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.api.deps import get_session, require
-from koopa.bus import publish_changes, publish_raw
+from koopa.bus import commit_and_publish_changes, publish_changes, publish_raw
 from koopa.collectors.runner import build_context
 from koopa.core.models import Asset
 from koopa.core.models.enums import Role
@@ -182,7 +182,6 @@ async def scan(
 @router.post("/analyze-url", response_model=AnalyzeResponse)
 async def analyze_url(
     req: AnalyzeRequest,
-    background: BackgroundTasks,
     principal: Principal = Depends(require(Role.ANALYST)),
     session: AsyncSession = Depends(get_session),
     fetcher: PageFetcher = Depends(get_page_fetcher),
@@ -206,7 +205,8 @@ async def analyze_url(
     if req.submit and res.is_phishing:
         event = phishing_event(PageCheckCollector.name, res, req.url)
         submitted = await process_event(session, principal.tenant_id, event)
-        background.add_task(publish_changes, principal.tenant_id, [submitted])
+        # Commit before publish (cannot defer: FastAPI background tasks run before teardown).
+        await commit_and_publish_changes(session, principal.tenant_id, [submitted])
     return AnalyzeResponse(
         url=req.url,
         is_phishing=res.is_phishing,

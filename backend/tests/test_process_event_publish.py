@@ -13,9 +13,11 @@ EXEMPT = {
     ROOT / "core" / "pipeline" / "processor.py",  # definition, not a caller
 }
 
-# Files that call process_event and must also reference publish_changes
-# (or publish_finding_change for legacy single-call sites — prefer publish_changes).
-REQUIRED_PUBLISH = "publish_changes"
+# Callers must publish after commit via one of these helpers.
+REQUIRED_PUBLISH = ("publish_changes", "commit_and_publish_changes")
+
+# Depends(get_session) routes must not defer publish via BackgroundTasks.
+BANNED_PATTERNS = ("background.add_task(publish_changes", "BackgroundTasks")
 
 
 def _py_files() -> list[Path]:
@@ -40,16 +42,34 @@ def test_process_event_callers_publish_changes():
         if path in EXEMPT or not _calls_process_event(path):
             continue
         text = path.read_text(encoding="utf-8")
-        if REQUIRED_PUBLISH not in text:
+        if not any(token in text for token in REQUIRED_PUBLISH):
             offenders.append(str(path.relative_to(ROOT.parent)))
     assert not offenders, (
-        "process_event callers must call publish_changes after commit "
-        f"(or be listed in EXEMPT): {offenders}"
+        "process_event callers must call publish_changes / commit_and_publish_changes "
+        f"after commit (or be listed in EXEMPT): {offenders}"
     )
+
+
+def test_no_background_task_publish_on_get_session_paths():
+    """FastAPI runs background tasks before yield-dependency teardown — forbidden here."""
+    paths = [
+        ROOT / "modules" / "fraud" / "api.py",
+        ROOT / "modules" / "ai_threats" / "api.py",
+        ROOT / "modules" / "exposure" / "api.py",
+    ]
+    bad: list[str] = []
+    for path in paths:
+        text = path.read_text(encoding="utf-8")
+        if "background.add_task" in text:
+            bad.append(str(path.relative_to(ROOT.parent)))
+        if "import BackgroundTasks" in text or "BackgroundTasks," in text:
+            bad.append(f"{path.relative_to(ROOT.parent)}:import")
+    assert not bad, f"publish must not use BackgroundTasks with get_session: {bad}"
 
 
 def test_seed_is_exempt_and_documents_no_alerts():
     seed = (ROOT / "demo" / "seed.py").read_text(encoding="utf-8")
     assert "process_event" in seed
     assert "publish_changes" not in seed
+    assert "commit_and_publish_changes" not in seed
     assert "does **not** publish" in seed or "intentionally does **not** publish" in seed

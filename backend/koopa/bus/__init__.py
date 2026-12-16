@@ -90,3 +90,19 @@ async def publish_changes(
             await publish_finding_change(tenant_id, uuid.UUID(str(finding_id)), str(kind), redis)
             n += 1
     return n
+
+
+async def commit_and_publish_changes(
+    session: Any,
+    tenant_id: uuid.UUID,
+    results: list[Any],
+    redis: Redis | None = None,
+) -> int:
+    """Commit ``session`` first, then publish finding-change events.
+
+    FastAPI runs BackgroundTasks *before* yield-dependency teardown (session commit).
+    Routes that use ``Depends(get_session)`` must call this instead of deferring
+    ``publish_changes`` to a background task.
+    """
+    await session.commit()
+    return await publish_changes(tenant_id, results, redis)

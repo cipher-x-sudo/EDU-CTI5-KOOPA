@@ -54,6 +54,12 @@ most one `rate_limit` summary is sent per channel per minute bucket.
 
 Outbound HTTP runs **outside** the DB transaction that inserts the delivery row.
 
+Sync API paths that use ``Depends(get_session)`` must call ``commit_and_publish_changes``
+(commit, then publish). FastAPI runs BackgroundTasks *before* yield-dependency teardown,
+so deferring publish to a background task races the commit. The notifier also retries
+briefly if a finding-change arrives before the row is visible
+(``KOOPA_ALERTS_FINDING_READY_ATTEMPTS`` / ``_DELAY_SECONDS``).
+
 ## Configuration
 
 | Env | Default | Meaning |
