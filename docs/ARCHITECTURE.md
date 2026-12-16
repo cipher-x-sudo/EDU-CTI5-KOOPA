@@ -59,8 +59,9 @@ class Collector(Protocol):
 | | Phishing page capture (screenshot, HTML, favicon, HAR) | Playwright (sandboxed) |
 | | Fake app finder (third-party APK stores) | androguard, apkleaks |
 | | Social impersonation | maigret / sherlock |
-| **Identity** | Stealer-log intel | Hudson Rock API, own log parser |
-| | Breach lookups | HIBP API, h8mail |
+| **Identity** | Stealer-log intel | Hudson Rock free OSINT (aggregates), own log/zip parser |
+| | Secret leaks | GitHub code search (`KOOPA_GITHUB_TOKEN`) |
+| | Breach lookups | HIBP stub (NotConfigured in v0.1) |
 | **Surface** | Subdomain discovery | subfinder, amass |
 | | Live hosts and tech stack | httpx |
 | | Vulnerabilities and misconfigurations | nuclei (+ CISA KEV, EPSS) |

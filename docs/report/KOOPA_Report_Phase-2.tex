@@ -324,7 +324,7 @@ The Phase-2 objectives were stated implicitly in the project plan and commit his
 \end{enumerate}
 
 \subsection{Summary of Outcomes}
-All five intelligence modules (Exposure, Fraud, AI Analyst, Intel-to-Detection, AI Threats) have a first working version integrated with the dashboard. Response capabilities (alerts, cases, takedowns) and the sharing plane (STIX, TAXII, MISP JSON, IOC CSV) are implemented and covered by tests. Quantitative evaluation shows typosquat recall \textbf{1.0} and precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples (7 true positives, 2 true negatives), and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$ (with 3/3 malicious controls flagged). As noted in the Abstract, these are small controlled fixtures, not real-world benchmarks.
+Intelligence modules (Exposure, Identity, Fraud, AI Analyst, Intel-to-Detection, AI Threats) have a first working version integrated with the dashboard. Response capabilities (alerts, cases, takedowns) and the sharing plane (STIX, TAXII, MISP JSON, IOC CSV) are implemented and covered by tests. Quantitative evaluation shows typosquat recall \textbf{1.0} and precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples (7 true positives, 2 true negatives), and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$ (with 3/3 malicious controls flagged). As noted in the Abstract, these are small controlled fixtures, not real-world benchmarks.
 
 % =====================================================================
 \reportbreak
@@ -404,7 +404,7 @@ Decoupling prevents collector scheduling from stalling when the pipeline is back
   \begin{scope}[on background layer]\node[layer=au_gold, fit=(sh1)(sh3)] (share) {};\end{scope}
   \node[layertitle=au_gold] at (share.north west) {Sharing (TLP-aware)};
   % modules
-  \foreach \t/\x [count=\i] in {Exposure/3.4,Fraud/5.5,AI Analyst/7.6,Detection/9.7,AI Threats/11.8} {
+  \foreach \t/\x [count=\i] in {Exposure/2.6,Identity/4.4,Fraud/6.2,AI Analyst/8.0,Detection/9.8,AI Threats/11.6} {
     \node[novel, text width=1.55cm, minimum height=0.75cm] (m\i) at (\x,5.05) {\t};
   }
   \begin{scope}[on background layer]\node[layer=au_gold, fit=(m1)(m5)] (mdl) {};\end{scope}
@@ -451,7 +451,7 @@ Decoupling prevents collector scheduling from stalling when the pipeline is back
 Before Phase~2, collectors ran only via \texttt{koopa run-collector}. The scheduler process (\texttt{koopa scheduler}) polls every \texttt{KOOPA\_SCHEDULER\_INTERVAL\_SECONDS} (default 30), ensures per-tenant schedule rows, selects due jobs or explicit ``Run now'' requests, and executes them with bounded concurrency. A Redis lock \texttt{koopa:scheduler:lock:\{tenant\}:\{collector\}} prevents duplicate runs across replicas; timed-out runs retain the lock until TTL expires so a stuck thread cannot double-publish events. Streaming collectors remain enabled but are not cron-due until requested.
 
 \subsection{Demo Seed (\texttt{koopa seed-demo})}
-Academic demonstrations require repeatable data without live phishing ingest. \texttt{seed-demo} creates the fictional Demo Bank tenant with assets, clustered phishing findings on documentation IP ranges, fraud complaints in English, Urdu, and Roman Urdu, detection rules, AI Threats scan history, disabled example alert rules, and three takedown requests in distinct states. Screenshots in Section~8 use this seed.
+Academic demonstrations require repeatable data without live phishing ingest. \texttt{seed-demo} creates the fictional Demo Bank tenant with assets (including VIP people), clustered phishing findings on documentation IP ranges, masked identity exposures from synthetic stealer data, fraud complaints in English, Urdu, and Roman Urdu, detection rules, AI Threats scan history, disabled example alert rules, and three takedown requests in distinct states. Screenshots in Section~8 use this seed.
 
 \subsection{Alerts and Notifier}
 Finding changes publish to \texttt{koopa.findings} after commit. The notifier matches enabled rules (minimum severity, module/category filters, change kinds) and delivers webhook, Slack, or email messages with idempotent dedupe keys. Identical re-ingests with \texttt{change\_kind=None} do not alert; escalations and reopens generate new deliveries. Channel secrets are encrypted at rest; outbound URLs pass SSRF checks.
@@ -495,6 +495,9 @@ The Exposure module combines permutation generation (homoglyph, combosquat, TLD-
 
 \subsection{Fraud Intelligence}
 The Fraud module ingests complaint files, extracts Pakistani phone numbers, wallets, and IBANs, classifies English, Urdu, and Roman Urdu text, and tracks repeat scam numbers. Sensitive fields such as CNIC and OTP values are masked before persistence. Findings correlate with exposure data when scam messages reference the same infrastructure.
+
+\subsection{Identity Exposure}
+The Identity module stores stealer-log credentials, session-cookie metadata, and secret-leak signals with masked identifiers at rest. Passwords are never recoverable (tenant-scoped salted SHA-256 plus strength metadata); emails and usernames use Fernet ciphers revealed only by analyst or admin roles under audit. Hudson Rock free OSINT contributes domain-level compromise aggregates without persisting per-person rows. HIBP remains NotConfigured; GitHub secret search activates when \texttt{KOOPA\_GITHUB\_TOKEN} is set.
 
 \subsection{AI Analyst}
 The AI Analyst module provides report ingestion, IOC and TTP extraction, STIX bundle export, natural-language Q\&A with citations, and briefings. Retrieval is tenant-scoped; when no optional language-model API key is configured, narrative features degrade gracefully (for example, briefings without generated prose). Every answer is expected to cite finding and entity identifiers drawn from the database, not from model parametric knowledge.
@@ -603,6 +606,8 @@ TC-P2-12 & Exposure CT & \texttt{ct\_backend=auto} & Certstream failure triggers
 TC-P2-13 & AI Threats & Evil pickle bytes & Verdict malicious without executing pickle & Passed \\ \hline
 TC-P2-14 & Detection & Critical finding IOCs & Sigma YAML validates; ATT\&CK tags present & Passed \\ \hline
 TC-P2-15 & Tenancy & Sharing API key tenant A & Cannot read tenant B STIX objects (RLS) & Passed \\ \hline
+TC-P2-16 & Identity & Import stealer combo; list exposures & Masked email/password; reveal writes audit & Passed \\ \hline
+TC-P2-17 & Identity & Viewer calls reveal & HTTP 403 & Passed \\ \hline
 \end{longtable}}
 
 \begin{notebox}
@@ -623,6 +628,8 @@ The web dashboard at \texttt{/app} exposes findings, cases, campaign graph, per-
 \reportscreenshot{03-takedowns.png}{Takedown requests with status and SLA indicators.}{fig:scr-takedowns}
 
 \reportscreenshot{04-sharing.png}{Sharing settings: TLP default, TAXII discovery URL, export actions.}{fig:scr-sharing}
+
+\reportscreenshot{07-identity.png}{Identity Exposure: masked rows, Hudson Rock check, stealer import.}{fig:scr-identity}
 
 \reportscreenshot{05-collectors.png}{Collector schedules and last run status.}{fig:scr-collectors}
 
@@ -729,7 +736,9 @@ Takedowns & Mentioned & RDAP, approval, SLA, liveness, dry-run & Production SMTP
 \hline
 Sharing & STIX/TAXII/MISP in roadmap & STIX, TAXII~2.1, MISP JSON, gated push & Always-on live MISP sync \\
 \hline
-Identity / dark web & Architecture modules & --- & Still future work \\
+Identity Exposure & Architecture module & Stealer import, Hudson Rock aggregates, GitHub secrets stub, audited reveal & Live GitHub search with production PAT \\
+\hline
+Dark web & Architecture module & --- & Still future work \\
 \hline
 \end{tabularx}
 \end{center}
@@ -748,7 +757,7 @@ Identity / dark web & Architecture modules & --- & Still future work \\
 \end{itemize}
 
 \subsection{Planned Enhancements}
-Identity and attack-surface collectors from the architecture roadmap (subdomain discovery, nuclei, stealer-log intel) remain future work. Full local LLM deployment for air-gapped tenants, production Telegram ingestion with stored credentials, and non-dry-run SMTP with organisational approval are deployment tasks rather than coursework blockers.
+Attack-surface and dark-web collectors from the architecture roadmap (subdomain discovery, nuclei, ransomware leak sites) remain future work. Full local LLM deployment for air-gapped tenants, production Telegram ingestion with stored credentials, and non-dry-run SMTP with organisational approval are deployment tasks rather than coursework blockers.
 
 
 % =====================================================================

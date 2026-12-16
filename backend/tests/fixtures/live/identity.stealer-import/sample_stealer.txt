@@ -1,0 +1,4 @@
+﻿# Synthetic stealer combo lines for verify / offline tests
+https://portal.demobank.com.pk/login:alice.khan@demobank.com.pk:DemoPass!2024
+https://vpn.demobank.com.pk/adfs/:bkhan:ReuseSame!99
+https://login.microsoftonline.com/:carol@demobank.com.pk:CorpSso#1

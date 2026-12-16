@@ -41,6 +41,19 @@ def test_freshness():
     assert fresh.score > old.score
 
 
+def test_identity_live_cookie_and_vip_raise_score():
+    base = score("leaked-credential", {}, 3, 0.85, 0.85)
+    hot = score(
+        "session-cookie-exposure",
+        {"live_session_cookie": True, "vip": True, "recent_infection": True},
+        5,
+        0.9,
+        0.9,
+    )
+    assert hot.score > base.score
+    assert hot.factors["signals"]["live_session_cookie"] == 0.25
+
+
 def test_bounds():
     r = score(
         "ransomware-victim",

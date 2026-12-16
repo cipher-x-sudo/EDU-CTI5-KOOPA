@@ -18,6 +18,7 @@ PAGES = [
     ("sharing", "04-sharing.png"),
     ("collectors", "05-collectors.png"),
     ("graph", "06-graph.png"),
+    ("identity", "07-identity.png"),
 ]
 
 

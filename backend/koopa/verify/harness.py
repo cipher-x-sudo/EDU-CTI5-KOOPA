@@ -210,6 +210,19 @@ def _safe_configs(
             "http_timeout": 20.0,
             "max_archive_mb": 2,
         },
+        "identity.hudsonrock": {
+            "min_total": 1,
+            **({} if opts.live else {"fake": True}),
+        },
+        "identity.stealer-import": {
+            "path": str(FIXTURES_ROOT / "identity.stealer-import" / "sample_stealer.txt"),
+            "require_match": False,
+        },
+        "identity.hibp": {},
+        "identity.secret-leaks": {
+            "limit": 5,
+            **({} if opts.live else {"fake": True}),
+        },
     }
 
 
@@ -438,7 +451,14 @@ async def _verify_named(
     source_ok: bool | None = True
     source_error: str | None = None
     try:
-        if not opts.live and name != "fraud.reports-file":
+        offline_runnable = {
+            "fraud.reports-file",
+            "identity.hudsonrock",
+            "identity.stealer-import",
+            "identity.hibp",
+            "identity.secret-leaks",
+        }
+        if not opts.live and name not in offline_runnable:
             fixture = opts.fixtures_dir / name / "events.json"
             if not fixture.is_file():
                 return Row(
@@ -463,6 +483,17 @@ async def _verify_named(
                         duration_s=time.perf_counter() - t0,
                         notes="missing KOOPA_TELEGRAM_API_ID / KOOPA_TELEGRAM_API_HASH",
                     )
+            if (
+                name == "identity.secret-leaks"
+                and opts.live
+                and not os.environ.get("KOOPA_GITHUB_TOKEN")
+            ):
+                return Row(
+                    name,
+                    "not-configured",
+                    duration_s=time.perf_counter() - t0,
+                    notes="missing KOOPA_GITHUB_TOKEN",
+                )
             events, stats, extra_notes, source_ok, source_error = await _run_collector(name, ctx)
             note = ""
             if opts.record and opts.live:
@@ -888,6 +919,10 @@ async def run_verify(opts: VerifyOptions) -> list[Row]:
         "fraud.telegram",
         "ai_threats.model-watch",
         "ai_threats.package-watch",
+        "identity.hudsonrock",
+        "identity.stealer-import",
+        "identity.hibp",
+        "identity.secret-leaks",
     ):
         if not include(name):
             continue

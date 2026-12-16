@@ -97,6 +97,7 @@ const ICON = {
   assets: '<path d="M12 1 3 5v6c0 5.6 3.8 10.7 9 12 5.2-1.3 9-6.4 9-12V5l-9-4z"/>',
   graph: '<path d="M17 16a3 3 0 0 0-2.1.9l-5-2.9a3 3 0 0 0 0-1.9l5-2.9A3 3 0 1 0 14 7l-5 2.9a3 3 0 1 0 0 4.2l5 2.9A3 3 0 1 0 17 16z"/>',
   exposure: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8 8 0 0 1 0-4h3.4a16 16 0 0 0 0 4H4.3zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6A15.7 15.7 0 0 0 8.1 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.6 14.6 0 0 1 0-4h4.6a14.6 14.6 0 0 1 0 4z"/>',
+  identity: '<path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/>',
   fraud: '<path d="M20 15.5c-1.2 0-2.4-.2-3.6-.6a1 1 0 0 0-1 .2l-2.2 2.2a15 15 0 0 1-6.6-6.6l2.2-2.2a1 1 0 0 0 .3-1A11.4 11.4 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/>',
   analyst: '<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1z"/>',
   aithreats: '<path d="M21 10.1V8h-2V6a2 2 0 0 0-2-2h-2V2h-2v2h-2V2H9v2H7a2 2 0 0 0-2 2v2H3v2h2v2H3v2h2v2a2 2 0 0 0 2 2h2v2h2v-2h2v2h2v-2h2a2 2 0 0 0 2-2v-2h2v-2h-2v-2h2zM15 15H9V9h6v6z"/>',
@@ -117,6 +118,7 @@ const PAGES = [
   { id: "graph", title: "Campaign Graph", render: pageGraph },
   { group: "Modules" },
   { id: "exposure", title: "Exposure", render: pageExposure },
+  { id: "identity", title: "Identity", render: pageIdentity },
   { id: "fraud", title: "Fraud", render: pageFraud },
   { id: "analyst", title: "AI Analyst", render: pageAnalyst },
   { id: "detection", title: "Detection", render: pageDetection },
@@ -463,13 +465,14 @@ async function showCase(c, reload) {
 // ------------------------------------------------------------------ Assets
 
 async function pageAssets(el) {
-  el.innerHTML = header("Assets", "What KOOPA protects: your domains, brands, helplines and apps") + `
+  el.innerHTML = header("Assets", "What KOOPA protects: your domains, brands, people, helplines and apps") + `
     <div class="card" style="margin-bottom:16px"><h2>Add an asset</h2>
       <form class="row" id="af">
         <div><label>Type</label><select name="type">${options(ASSET_TYPES, "domain")}</select></div>
         <div class="grow"><label>Value</label><input name="value" required placeholder="demobank.com.pk" style="width:100%"></div>
         <div><label>Criticality (1–5)</label><input name="criticality" type="number" min="1" max="5" value="3" style="width:90px"></div>
-        <div class="grow"><label>Aliases (brand only, comma separated)</label><input name="aliases" style="width:100%"></div>
+        <div class="grow"><label>Aliases (brand) / email (person)</label><input name="aliases" style="width:100%" placeholder="aliases or person email"></div>
+        <label class="row" style="align-items:center;gap:6px"><input type="checkbox" name="vip"> VIP person</label>
         <button type="submit">Add</button>
       </form></div>
     <div class="card" id="alist"><div class="loading">Loading…</div></div>`;
@@ -486,9 +489,15 @@ async function pageAssets(el) {
   };
   $("#af").onsubmit = async (e) => {
     e.preventDefault();
-    const v = Object.fromEntries(new FormData(e.target));
+    const fd = new FormData(e.target);
+    const v = Object.fromEntries(fd);
+    const attributes = {};
     const aliases = (v.aliases || "").split(",").map((s) => s.trim()).filter(Boolean);
-    const attributes = aliases.length ? { aliases } : {};
+    if (v.type === "brand" && aliases.length) attributes.aliases = aliases;
+    if (v.type === "person") {
+      if (aliases[0]) attributes.email = aliases[0];
+      if (fd.get("vip") === "on") { attributes.vip = true; v.criticality = Math.max(Number(v.criticality) || 3, 5); }
+    }
     try {
       await api("/v1/assets", { method: "POST", body: { type: v.type, value: v.value.trim(), criticality: Number(v.criticality), attributes } });
       toast("Asset added"); e.target.reset(); load();
@@ -636,6 +645,115 @@ async function pageExposure(el) {
     try { const r = await api("/v1/exposure/scan", { method: "POST", body: { mode: "async" } }); toast(`Scan queued: ${JSON.stringify(r).slice(0, 120)}`); }
     catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
   };
+}
+
+// ------------------------------------------------------------------ Identity
+
+async function pageIdentity(el) {
+  el.innerHTML = header("Identity Exposure", "Stealer logs, session cookies and secret leaks — identities stay masked until an analyst reveals them") + `
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h2>Sources</h2><div id="istatus"><div class="loading">Loading…</div></div>
+        <h3 style="margin-top:12px">Hudson Rock domain check</h3>
+        <form class="row" id="ihr"><input class="grow" name="domain" placeholder="demobank.com.pk" required>
+          <button type="submit">Check</button></form>
+        <div id="ihrout" style="margin-top:8px"></div></div>
+      <div class="card"><h2>Import stealer log</h2>
+        <p class="muted small">Upload a combo list or Passwords.txt zip. Plaintext never appears in list views.</p>
+        <form id="iimp"><input type="file" name="file" required>
+          <label class="row" style="margin-top:8px;align-items:center;gap:6px"><input type="checkbox" name="require_match" checked> Require asset match</label>
+          <button type="submit" style="margin-top:8px">Import</button></form>
+        <div id="iimpout" style="margin-top:8px"></div></div>
+    </div>
+    <div class="card" style="margin-bottom:16px"><h2>Exposed people</h2><div id="ipeople"><div class="loading">Loading…</div></div></div>
+    <div class="card"><div class="row" style="justify-content:space-between;align-items:center">
+      <h2>Exposures</h2>
+      <select id="icat"><option value="">All categories</option>
+        ${["leaked-credential","infostealer-infection","session-cookie-exposure","breach-exposure","secret-leak","vip-exposure"].map((c) => `<option value="${c}">${label(c)}</option>`).join("")}
+      </select></div>
+      <div id="iexps"><div class="loading">Loading…</div></div></div>`;
+
+  const statusBox = $("#istatus");
+  const peopleBox = $("#ipeople");
+  const expsBox = $("#iexps");
+
+  const loadStatus = async () => {
+    const s = await safe(() => api("/v1/identity/status"), { sources: {} });
+    const rows = Object.entries(s.sources || {}).map(([k, v]) =>
+      `<tr><td>${label(k)}</td><td>${v ? '<span class="pill sev-low">configured</span>' : '<span class="pill sev-info">not configured</span>'}</td></tr>`).join("");
+    statusBox.innerHTML = rows ? `<table><tbody>${rows}</tbody></table>` : `<div class="empty">No sources</div>`;
+  };
+
+  const loadPeople = async () => {
+    const page = await safe(() => api("/v1/identity/people?limit=20"), { items: [], total: 0 });
+    peopleBox.innerHTML = page.items.length ? `<table><thead><tr><th>Identity</th><th>Exposures</th><th>Live cookie</th><th>Last seen</th></tr></thead><tbody>
+      ${page.items.map((p) => `<tr><td class="mono">${esc(p.display || p.person_key.slice(0, 12) + "…")}</td><td>${p.exposures}</td>
+        <td>${p.has_live_cookie ? '<span class="pill sev-high">yes</span>' : "—"}</td><td class="muted small">${ago(p.last_seen)}</td></tr>`).join("")}
+      </tbody></table>` : `<div class="empty">No people rollups yet</div>`;
+  };
+
+  const loadExposures = async () => {
+    const cat = $("#icat").value;
+    const qs = new URLSearchParams({ limit: "50" });
+    if (cat) qs.set("category", cat);
+    const page = await api(`/v1/identity/exposures?${qs}`);
+    expsBox.innerHTML = page.items.length ? `<table><thead><tr><th>Category</th><th>Identity</th><th>Service</th><th>Signals</th><th>When</th><th></th></tr></thead><tbody>
+      ${page.items.map((x) => `<tr>
+        <td><span class="tag">${label(x.category)}</span></td>
+        <td class="mono">${esc(x.email || x.username || "—")}${x.password ? `<div class="muted small">pwd ${esc(x.password)}</div>` : ""}</td>
+        <td class="small trunc" style="max-width:220px">${esc(x.service_domain || x.service_url || "—")}</td>
+        <td class="small">${Object.keys(x.signals || {}).filter((k) => x.signals[k]).map((k) => `<span class="tag">${label(k)}</span>`).join(" ") || "—"}</td>
+        <td class="muted small">${ago(x.observed_at)}</td>
+        <td><button class="ghost small" data-reveal="${esc(x.id)}">Reveal</button>
+          ${x.finding_id ? `<a class="small" href="#/findings/${esc(x.finding_id)}">Finding</a>` : ""}</td>
+      </tr>`).join("")}</tbody></table>` : `<div class="empty">No exposures yet — import a stealer log or run collectors</div>`;
+    $$("[data-reveal]", expsBox).forEach((b) => b.onclick = async () => {
+      try {
+        const r = await api(`/v1/identity/exposures/${b.dataset.reveal}/reveal`, { method: "POST" });
+        toast(`Revealed (audited): ${r.email || r.username || "—"}`);
+      } catch (err) { toast(err.message, true); }
+    });
+  };
+
+  $("#icat").onchange = () => loadExposures();
+  $("#ihr").onsubmit = async (e) => {
+    e.preventDefault();
+    const domain = new FormData(e.target).get("domain");
+    busy(e.submitter, true);
+    try {
+      const r = await api(`/v1/identity/check/hudsonrock?domain=${encodeURIComponent(domain)}`, { method: "POST" });
+      $("#ihrout").innerHTML = `<dl class="kv"><dt>Total</dt><dd>${r.total_compromised}</dd>
+        <dt>Employees</dt><dd>${r.employees}</dd><dt>Third party</dt><dd>${r.third_party}</dd>
+        <dt>Families</dt><dd>${(r.stealer_families || []).map((f) => `<span class="tag">${esc(f)}</span>`).join(" ") || "—"}</dd></dl>
+        <p class="muted small">Aggregates only — no per-person rows stored from this check.</p>`;
+    } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
+  };
+  $("#iimp").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const file = fd.get("file");
+    if (!file || !file.size) { toast("Choose a file", true); return; }
+    const qs = new URLSearchParams({
+      filename: file.name || "upload.txt",
+      require_match: fd.get("require_match") === "on" ? "true" : "false",
+      process: "true",
+    });
+    busy(e.submitter, true);
+    try {
+      const key = localStorage.getItem(KEY_STORE);
+      const res = await fetch(`/v1/identity/import?${qs}`, {
+        method: "POST",
+        headers: { "X-API-Key": key, "Content-Type": "application/octet-stream" },
+        body: file,
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.detail || res.statusText);
+      $("#iimpout").innerHTML = `<div class="banner ok">Matched ${body.matched}, created ${body.exposures_created}, duplicates ${body.duplicates}, ignored ${body.ignored}</div>`;
+      toast("Import complete");
+      await Promise.all([loadPeople(), loadExposures()]);
+    } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
+  };
+
+  await Promise.all([loadStatus(), loadPeople(), loadExposures()]);
 }
 
 // ------------------------------------------------------------------ Fraud

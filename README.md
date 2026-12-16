@@ -1,6 +1,6 @@
 # KOOPA
 
-**AI-powered unified threat intelligence.** Exposure, fraud, detection and AI threats on one platform.
+**AI-powered unified threat intelligence.** Exposure, identity, fraud, detection and AI threats on one platform.
 
 ![KOOPA architecture](docs/img/architecture.svg)
 
@@ -39,9 +39,9 @@ Open the web dashboard at <http://localhost:8000/app> and sign in with the print
 - [Alerts](docs/alerts.md) · [Takedowns](docs/takedowns.md)
 - [Collector status](docs/collector-status.md) (live verification matrix)
 - [Sharing (STIX / TAXII / MISP)](docs/sharing.md)
-- Modules: [Exposure](docs/modules/exposure.md) · [Fraud](docs/modules/fraud.md) · [AI Analyst](docs/modules/analyst.md) · [Detection](docs/modules/detection.md) · [AI Threats](docs/modules/ai_threats.md)
+- Modules: [Exposure](docs/modules/exposure.md) · [Identity](docs/modules/identity.md) · [Fraud](docs/modules/fraud.md) · [AI Analyst](docs/modules/analyst.md) · [Detection](docs/modules/detection.md) · [AI Threats](docs/modules/ai_threats.md)
 
 ## Status
-CTI Core v0.1: data model, multi-tenant API with row-level security, processing pipeline (normalise → match → score → graph), event bus, worker, **collector scheduler**, graph analytics. All five modules (Exposure, Fraud, AI Analyst, Detection, AI Threats) have a first working version, plus the web dashboard.
+CTI Core v0.1: data model, multi-tenant API with row-level security, processing pipeline (normalise → match → score → graph), event bus, worker, **collector scheduler**, graph analytics. Modules with a first working version: Exposure, Identity, Fraud, AI Analyst, Detection, AI Threats, plus the web dashboard.
 
 Private until release. License: [AGPL-3.0](LICENSE).

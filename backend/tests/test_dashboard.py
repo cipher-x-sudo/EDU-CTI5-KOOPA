@@ -14,4 +14,6 @@ async def test_dashboard_assets_served(client):
     js = await client.get("/app/app.js")
     assert js.status_code == 200
     assert "X-API-Key" in js.text
+    assert 'id: "identity"' in js.text
+    assert "pageIdentity" in js.text
     assert (await client.get("/app/app.css")).status_code == 200

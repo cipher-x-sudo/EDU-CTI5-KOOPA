@@ -28,6 +28,10 @@ CATEGORY_BASE: dict[str, float] = {
     "social-impersonation": 0.45,
     "leaked-credential": 0.60,
     "infostealer-infection": 0.80,
+    "session-cookie-exposure": 0.85,
+    "breach-exposure": 0.50,
+    "secret-leak": 0.70,
+    "vip-exposure": 0.75,
     "exposed-service": 0.40,
     "vulnerability": 0.45,
     "misconfiguration": 0.35,
@@ -51,6 +55,12 @@ SIGNALS: dict[str, float] = {
     "valid_tls": 0.05,
     "active_exploitation": 0.30,  # e.g. in CISA KEV
     "session_cookies": 0.20,
+    "live_session_cookie": 0.25,  # unexpired cookie for a tenant domain
+    "recent_infection": 0.15,  # infection < 30 days
+    "corporate_sso_url": 0.12,  # SSO / VPN / admin login URL
+    "password_reused": 0.15,  # same salted hash across records
+    "vip": 0.20,  # person asset marked VIP / criticality 5
+    "old_breach": -0.10,  # aged breach without fresh infection
     "plaintext_password": 0.10,
     "for_sale": 0.20,
     "reported_by_victims": 0.20,

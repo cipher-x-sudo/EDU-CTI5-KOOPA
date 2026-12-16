@@ -121,6 +121,18 @@ async def _seed_assets(session, tenant_id: uuid.UUID) -> int:
             "criticality": 4,
             "attributes": {},
         },
+        {
+            "type": AssetType.PERSON.value,
+            "value": "Ayesha Malik",
+            "criticality": 5,
+            "attributes": {"vip": True, "email": "ayesha.malik@demobank.com.pk", "title": "CISO"},
+        },
+        {
+            "type": AssetType.PERSON.value,
+            "value": "Bilal Khan",
+            "criticality": 3,
+            "attributes": {"email": "bkhan@demobank.com.pk", "title": "Analyst"},
+        },
     ]
     n = 0
     for spec in specs:
@@ -444,6 +456,122 @@ async def _seed_detection(session, tenant_id: uuid.UUID) -> dict[str, int]:
     return {
         "detection_rules": sum(1 for r in result.rules if r.stored),
         "coverage": cov_n,
+    }
+
+
+async def _seed_identity(session, tenant_id: uuid.UUID) -> dict[str, int]:
+    """Synthetic stealer / cookie / secret exposures (masked at rest)."""
+    from koopa.modules.identity.models import IdentityExposure
+    from koopa.modules.identity.service import ExposureDraft, build_event, store_exposure
+
+    matcher = await load_matcher(session)
+    drafts = [
+        ExposureDraft(
+            category="infostealer-infection",
+            source=SOURCE,
+            email="alice.khan@demobank.com.pk",
+            password="DemoPass!2024",
+            service_url="https://portal.demobank.com.pk/login",
+            malware_family="RedLine",
+            observed_at=_ago(2),
+            evidence={"malware_family": "RedLine"},
+            require_match=True,
+        ),
+        ExposureDraft(
+            category="leaked-credential",
+            source=SOURCE,
+            username="bkhan",
+            password="ReuseSame!99",
+            service_url="https://vpn.demobank.com.pk/adfs/",
+            observed_at=_ago(5),
+            require_match=True,
+        ),
+        ExposureDraft(
+            category="leaked-credential",
+            source=SOURCE,
+            email="carol@demobank.com.pk",
+            password="ReuseSame!99",
+            service_url="https://webmail.demobank.com.pk/",
+            observed_at=_ago(4),
+            require_match=True,
+        ),
+        ExposureDraft(
+            category="session-cookie-exposure",
+            source=SOURCE,
+            email="ayesha.malik@demobank.com.pk",
+            service_url="https://portal.demobank.com.pk/",
+            cookies=[
+                {
+                    "name": "SESSION",
+                    "domain": ".demobank.com.pk",
+                    "expires_at": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
+                }
+            ],
+            observed_at=_ago(1),
+            require_match=True,
+        ),
+        ExposureDraft(
+            category="secret-leak",
+            source=SOURCE,
+            service_url="https://github.com/example/corp-config/blob/main/config.yaml",
+            observed_at=_ago(3),
+            evidence={
+                "github": {"repository": "example/corp-config", "pattern": "generic_api_key"}
+            },
+            require_match=False,
+        ),
+        ExposureDraft(
+            category="breach-exposure",
+            source=SOURCE,
+            email="legacy@demobank.com.pk",
+            password="OldBreach1",
+            service_url="https://old.demobank.com.pk/",
+            observed_at=_ago(400),
+            require_match=True,
+        ),
+    ]
+    created = 0
+    findings = 0
+    for draft in drafts:
+        row, status = await store_exposure(session, tenant_id, draft, matcher)
+        if status != "created" or row is None:
+            continue
+        created += 1
+        result = await process_event(session, tenant_id, build_event(row), matcher)
+        if result.finding_id:
+            row.finding_id = result.finding_id
+        if result.created:
+            findings += 1
+    # Hudson Rock-style aggregate finding (no per-person rows).
+    agg = RawEvent(
+        source=SOURCE,
+        module=Module.IDENTITY,
+        category="infostealer-infection",
+        observables=[ObservableIn(type=EntityType.DOMAIN, value=DEMO_DOMAIN)],
+        title=f"Infostealer exposure aggregate: {DEMO_DOMAIN}",
+        description="Demo aggregate counts only (Hudson Rock style)",
+        evidence={
+            "hudsonrock": {
+                "domain": DEMO_DOMAIN,
+                "total_compromised": 12,
+                "employees": 4,
+                "third_party": 8,
+                "stealer_families": ["RedLine", "Raccoon"],
+            }
+        },
+        signals={"recent_infection": True},
+        confidence=0.75,
+        observed_at=_ago(1),
+        require_match=True,
+    )
+    r = await process_event(session, tenant_id, agg, matcher)
+    if r.created:
+        findings += 1
+    existing = int(await session.scalar(select(func.count()).select_from(IdentityExposure)) or 0)
+    return {
+        "identity_exposures": existing,
+        "identity_seed_created": created,
+        "identity_findings": findings,
     }
 
 
@@ -786,6 +914,7 @@ async def _counts(session) -> dict[str, int]:
     from koopa.modules.ai_threats.models import AIScan, AIWatchItem
     from koopa.modules.detection.models import DetectionCoverage, DetectionRule
     from koopa.modules.fraud.models import FraudReport
+    from koopa.modules.identity.models import IdentityAuditEvent, IdentityExposure
     from koopa.takedowns.models import TakedownRequest
 
     async def n(model) -> int:
@@ -797,6 +926,8 @@ async def _counts(session) -> dict[str, int]:
         "entities": await n(Entity),
         "cases": await n(Case),
         "fraud_reports": await n(FraudReport),
+        "identity_exposures": await n(IdentityExposure),
+        "identity_audit_events": await n(IdentityAuditEvent),
         "detection_rules": await n(DetectionRule),
         "detection_coverage": await n(DetectionCoverage),
         "ai_watchlist": await n(AIWatchItem),
@@ -837,6 +968,7 @@ async def seed_demo(
         await _seed_assets(session, tenant.id)
         await _seed_exposure(session, tenant.id)
         await _seed_fraud(session, tenant.id)
+        await _seed_identity(session, tenant.id)
         await _seed_cases(session, tenant.id)
         await _seed_detection(session, tenant.id)
         await _seed_ai_threats(session, tenant.id)
