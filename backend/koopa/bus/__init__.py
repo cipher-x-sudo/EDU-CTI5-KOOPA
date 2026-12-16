@@ -42,3 +42,23 @@ async def publish_finding(
         maxlen=MAX_STREAM_LEN,
         approximate=True,
     )
+
+
+async def publish_finding_change(
+    tenant_id: uuid.UUID,
+    finding_id: uuid.UUID,
+    kind: str,
+    redis: Redis | None = None,
+) -> str:
+    """Outbox event for the alert notifier (call only after the DB transaction commits)."""
+    redis = redis or get_redis()
+    return await redis.xadd(
+        get_settings().findings_stream,
+        {
+            "tenant_id": str(tenant_id),
+            "finding_id": str(finding_id),
+            "kind": kind,
+        },
+        maxlen=MAX_STREAM_LEN,
+        approximate=True,
+    )

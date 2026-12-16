@@ -41,10 +41,12 @@ uv venv && uv pip install -e ".[dev]"
 .venv/bin/uvicorn koopa.main:app --reload     # API
 .venv/bin/koopa worker                        # pipeline worker (separate shell)
 .venv/bin/koopa scheduler                     # collector scheduler (separate shell)
+.venv/bin/koopa notifier                      # alert notifier (separate shell)
 ```
 
 Set `KOOPA_SCHEDULER_ENABLED=false` to keep the scheduler process idle in development.
-See [scheduler.md](scheduler.md).
+See [scheduler.md](scheduler.md). For webhook / Slack / email alerts see [alerts.md](alerts.md)
+(`KOOPA_SECRET_KEY`, `KOOPA_PUBLIC_URL`, optional `KOOPA_ALERTS_ALLOW_HTTP` for local http receivers).
 
 
 ## Two database roles

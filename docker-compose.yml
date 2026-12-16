@@ -9,6 +9,8 @@ x-backend-env: &backend-env
   KOOPA_DATABASE_URL: postgresql+asyncpg://koopa_app:koopa_app@postgres:5432/koopa
   KOOPA_DATABASE_ADMIN_URL: postgresql+asyncpg://koopa:koopa@postgres:5432/koopa
   KOOPA_REDIS_URL: redis://redis:6379/0
+  KOOPA_SECRET_KEY: ${KOOPA_SECRET_KEY:-dev-only-change-me-koopa-secret-key}
+  KOOPA_PUBLIC_URL: ${KOOPA_PUBLIC_URL:-http://localhost:8000}
 
 services:
   postgres:
@@ -67,6 +69,18 @@ services:
       <<: *backend-env
       KOOPA_SCHEDULER_ENABLED: "true"
     command: ["koopa", "scheduler"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  notifier:
+    build: ./backend
+    environment:
+      <<: *backend-env
+      KOOPA_SECRET_KEY: ${KOOPA_SECRET_KEY:-dev-only-change-me-koopa-secret-key}
+      KOOPA_PUBLIC_URL: ${KOOPA_PUBLIC_URL:-http://localhost:8000}
+      KOOPA_ALERTS_ALLOW_HTTP: ${KOOPA_ALERTS_ALLOW_HTTP:-false}
+    command: ["koopa", "notifier"]
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}

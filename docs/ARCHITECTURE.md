@@ -257,8 +257,10 @@ koopa/
 │   │   ├── collectors/          # collector plugin interface; modules add theirs here
 │   │   ├── bus/                 # Redis Streams event bus
 │   │   ├── worker/              # pipeline worker
+│   │   ├── scheduler/           # collector cron scheduler
+│   │   ├── alerts/              # channels, rules, notifier
 │   │   ├── db.py                # tenant-scoped sessions (row-level security)
-│   │   └── cli.py               # koopa migrate / create-tenant / create-api-key / worker
+│   │   └── cli.py               # migrate / worker / scheduler / notifier / seed-demo
 │   ├── migrations/              # Alembic (schema + RLS policies)
 │   └── tests/
 ├── web/                         # Next.js UI (planned)

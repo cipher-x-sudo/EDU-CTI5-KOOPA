@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     scheduler_run_timeout: float = 300.0
     scheduler_concurrency: int = 4
 
+    # Alerts / response
+    secret_key: str = "dev-only-change-me-koopa-secret-key"
+    public_url: str = "http://localhost:8000"
+    alerts_group: str = "koopa-alerts"
+    alerts_http_timeout: float = 10.0
+    alerts_allow_http: bool = False
+    alerts_max_attempts: int = 5
+    alerts_rate_limit_per_minute: int = 20
+
 
 @lru_cache
 def get_settings() -> Settings:

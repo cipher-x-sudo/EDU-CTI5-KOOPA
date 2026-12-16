@@ -31,6 +31,7 @@ koopa seed-demo --slug demo --reset                     # delete + recreate (slu
 | Detection | Stored Sigma/YARA/KQL/SPL for the phishing case; one rule `stable`; 2 declared coverage entries |
 | AI Threats | Watchlist (PyPI openai, npm `@anthropic-ai/sdk`, HF model); offline malicious package + model scans + one clean scan |
 | Collectors | Schedule rows + a couple of fake past runs |
+| Alerts | Disabled example webhook + “High and critical” rule (no outbound traffic from seed) |
 | Time | `observed_at` / report times spread over ~30 days for charts and briefing |
 
 ## 5-minute demo script
@@ -45,3 +46,4 @@ koopa seed-demo --slug demo --reset                     # delete + recreate (slu
 8. **Detection** — coverage map (covered + gaps); rules list with one `stable`.
 9. **AI Threats** — watchlist; malicious `opneai` / model scan history.
 10. **Collectors** / **Assets** — schedules with last run; asset registry.
+11. **Alerts** — example channel (disabled) and high/critical rule; explain enabling a real webhook.

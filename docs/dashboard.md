@@ -23,3 +23,4 @@ screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`
 | AI Threats | Scan Hugging Face repos, PyPI/npm packages and uploaded model files; typosquat candidates; prompt-injection check; AI supply-chain watchlist; scan history |
 | Assets | Add and delete the domains, brands, numbers and apps KOOPA protects |
 | Collectors | Per-tenant schedules: enable/disable, cron override, config JSON, last run status, Run now |
+| Alerts | Channels (webhook / Slack / email), rules, delivery history; Send test per channel |

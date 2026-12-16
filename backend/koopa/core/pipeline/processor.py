@@ -18,11 +18,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.config import get_settings
 from koopa.core.models import Asset, Entity, Finding, FindingEntity, Relationship
-from koopa.core.models.enums import EntityType, FindingStatus, Module
+from koopa.core.models.enums import EntityType, FindingStatus, Module, Severity
 from koopa.core.pipeline.events import ProcessResult, RawEvent
 from koopa.core.pipeline.matcher import AssetMatcher, AssetRef, Match
 from koopa.core.pipeline.normalize import InvalidObservable, normalize
 from koopa.core.risk import engine as risk
+
+_SEVERITY_RANK = {
+    Severity.INFO.value: 0,
+    Severity.LOW.value: 1,
+    Severity.MEDIUM.value: 2,
+    Severity.HIGH.value: 3,
+    Severity.CRITICAL.value: 4,
+}
 
 # Categories that describe abuse of the tenant's brand: an *official* asset can never be one.
 ABUSE_CATEGORIES = {
@@ -240,6 +248,12 @@ async def process_event(
         "confidence": r.confidence,
         **r.factors,
     }
+    key = dedupe_key(event, primary, asset_id)
+    previous = (
+        await session.execute(select(Finding).where(Finding.dedupe_key == key))
+    ).scalar_one_or_none()
+    prev_severity = previous.severity if previous else None
+    prev_status = previous.status if previous else None
 
     stmt = insert(Finding).values(
         tenant_id=tenant_id,
@@ -251,7 +265,7 @@ async def process_event(
         risk_score=r.score,
         confidence=r.confidence,
         status=FindingStatus.NEW.value,
-        dedupe_key=dedupe_key(event, primary, asset_id),
+        dedupe_key=key,
         asset_id=asset_id,
         primary_entity_id=entity_ids[0],
         match=match.as_dict() if match else {},
@@ -294,11 +308,22 @@ async def process_event(
     )
     await session.execute(links)
 
+    created = bool(row.created)
+    change_kind: str | None = None
+    if created:
+        change_kind = "created"
+    elif previous is not None:
+        if prev_status == FindingStatus.RESOLVED.value:
+            change_kind = "reopened"
+        elif _SEVERITY_RANK.get(r.severity.value, -1) > _SEVERITY_RANK.get(prev_severity or "", -1):
+            change_kind = "escalated"
+
     return ProcessResult(
         accepted=True,
         finding_id=row.id,
-        created=bool(row.created),
+        created=created,
         risk_score=r.score,
         severity=r.severity,
         entity_ids=entity_ids,
+        change_kind=change_kind,
     )

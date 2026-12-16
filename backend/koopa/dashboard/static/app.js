@@ -102,6 +102,7 @@ const ICON = {
   aithreats: '<path d="M21 10.1V8h-2V6a2 2 0 0 0-2-2h-2V2h-2v2h-2V2H9v2H7a2 2 0 0 0-2 2v2H3v2h2v2H3v2h2v2a2 2 0 0 0 2 2h2v2h2v-2h2v2h2v-2h2a2 2 0 0 0 2-2v-2h2v-2h-2v-2h2zM15 15H9V9h6v6z"/>',
   detection: '<path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/>',
   collectors: '<path d="M12 2a4 4 0 0 1 4 4v1h2a2 2 0 0 1 2 2v3h-2.1a5 5 0 0 0-9.8 0H6V9a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4zm-5 10a3 3 0 0 1 5.8-1H20v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7h3.2A3 3 0 0 1 7 12z"/>',
+  alerts: '<path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 1 0-12 0v5l-2 2v1h16v-1l-2-2z"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="currentColor">${ICON[n]}</svg>`;
 
@@ -120,6 +121,7 @@ const PAGES = [
   { group: "Settings" },
   { id: "assets", title: "Assets", render: pageAssets },
   { id: "collectors", title: "Collectors", render: pageCollectors },
+  { id: "alerts", title: "Alerts", render: pageAlerts },
 ];
 
 // ------------------------------------------------------------------ shell & routing
@@ -981,6 +983,146 @@ async function pageAIThreats(el) {
       bindFindingLinks(body);
     });
   }
+}
+
+// ------------------------------------------------------------------ alerts
+
+async function pageAlerts(el) {
+  el.innerHTML = header("Alerts", "Notify your team when important findings appear") + `
+    <div class="tabs"><button class="on" data-tab="channels">Channels</button><button data-tab="rules">Rules</button><button data-tab="deliveries">Deliveries</button></div>
+    <div class="card" id="apanel"><div class="loading">Loading…</div></div>`;
+  const panel = $("#apanel", el);
+  let tab = "channels";
+  $$(".tabs button", el).forEach((b) => b.onclick = () => {
+    $$(".tabs button", el).forEach((x) => x.classList.toggle("on", x === b));
+    tab = b.dataset.tab; load();
+  });
+
+  async function load() {
+    panel.innerHTML = `<div class="loading">Loading…</div>`;
+    try {
+      if (tab === "channels") await loadChannels();
+      else if (tab === "rules") await loadRules();
+      else await loadDeliveries();
+    } catch (err) { panel.innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
+  }
+
+  async function loadChannels() {
+    const items = await api("/v1/alerts/channels");
+    panel.innerHTML = `
+      <div class="row" style="margin-bottom:12px"><button id="newCh">+ Channel</button></div>
+      ${items.length ? `<table><thead><tr><th>Name</th><th>Type</th><th>Enabled</th><th></th></tr></thead><tbody>
+        ${items.map((c) => `<tr>
+          <td>${esc(c.name)}</td><td>${label(c.type)}</td>
+          <td>${c.enabled ? '<span class="pill sev-low">on</span>' : '<span class="pill st-closed">off</span>'}</td>
+          <td class="row-actions">
+            <button class="ghost small" data-test="${esc(c.id)}">Send test</button>
+            <button class="ghost small" data-edel="${esc(c.id)}">Delete</button>
+          </td>
+        </tr>`).join("")}</tbody></table>` : `<div class="empty">No channels yet</div>`}`;
+    $("#newCh", panel).onclick = () => {
+      const body = openDrawer("New channel", `
+        <form id="chform" class="stack">
+          <label>Name</label><input name="name" required>
+          <label>Type</label><select name="type">${options(["webhook", "slack", "email"])}</select>
+          <label>URL / webhook (secret)</label><input name="url" placeholder="https://…">
+          <label>Signing secret (webhook, optional)</label><input name="signing_secret">
+          <label>SMTP host (email)</label><input name="smtp_host">
+          <label>From (email)</label><input name="from">
+          <label>To (email)</label><input name="to">
+          <label>SMTP password (email)</label><input name="smtp_password" type="password">
+          <label class="check"><input type="checkbox" name="enabled" checked> Enabled</label>
+          <button type="submit">Create</button>
+        </form>`);
+      $("#chform", body).onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const type = String(fd.get("type"));
+        const secrets = {};
+        const config = {};
+        if (type === "webhook") { secrets.url = String(fd.get("url") || ""); if (fd.get("signing_secret")) secrets.signing_secret = String(fd.get("signing_secret")); }
+        if (type === "slack") secrets.webhook_url = String(fd.get("url") || "");
+        if (type === "email") {
+          config.smtp_host = String(fd.get("smtp_host") || "");
+          config.from = String(fd.get("from") || "");
+          config.to = String(fd.get("to") || "");
+          if (fd.get("smtp_password")) secrets.smtp_password = String(fd.get("smtp_password"));
+        }
+        try {
+          await api("/v1/alerts/channels", { method: "POST", body: { type, name: String(fd.get("name")), enabled: fd.get("enabled") === "on", config, secrets } });
+          toast("Channel created"); closeDrawer(); load();
+        } catch (err) { toast(err.message, true); }
+      };
+    };
+    $$("[data-test]", panel).forEach((b) => b.onclick = async () => {
+      busy(b, true);
+      try { const r = await api(`/v1/alerts/channels/${b.dataset.test}/test`, { method: "POST" }); toast(`Test ${r.status}`); }
+      catch (err) { toast(err.message, true); } finally { busy(b, false); }
+    });
+    $$("[data-edel]", panel).forEach((b) => b.onclick = async () => {
+      if (!confirm("Delete this channel?")) return;
+      try { await api(`/v1/alerts/channels/${b.dataset.edel}`, { method: "DELETE" }); toast("Deleted"); load(); }
+      catch (err) { toast(err.message, true); }
+    });
+  }
+
+  async function loadRules() {
+    const [rules, channels] = await Promise.all([api("/v1/alerts/rules"), api("/v1/alerts/channels")]);
+    const chMap = Object.fromEntries(channels.map((c) => [c.id, c.name]));
+    panel.innerHTML = `
+      <div class="row" style="margin-bottom:12px"><button id="newRule">+ Rule</button></div>
+      ${rules.length ? `<table><thead><tr><th>Name</th><th>Min severity</th><th>Kinds</th><th>Channels</th><th>Enabled</th><th></th></tr></thead><tbody>
+        ${rules.map((r) => `<tr>
+          <td>${esc(r.name)}</td><td>${esc(r.min_severity)}</td>
+          <td class="small">${(r.change_kinds || []).map(label).join(", ") || "all"}</td>
+          <td class="small">${(r.channel_ids || []).map((id) => esc(chMap[id] || id)).join(", ") || "—"}</td>
+          <td>${r.enabled ? '<span class="pill sev-low">on</span>' : '<span class="pill st-closed">off</span>'}</td>
+          <td class="row-actions"><button class="ghost small" data-rdel="${esc(r.id)}">Delete</button></td>
+        </tr>`).join("")}</tbody></table>` : `<div class="empty">No rules yet — new tenants start with none</div>`}`;
+    $("#newRule", panel).onclick = () => {
+      const body = openDrawer("New rule", `
+        <form id="rform" class="stack">
+          <label>Name</label><input name="name" required value="High and critical">
+          <label>Min severity</label><select name="min_severity">${options(["critical", "high", "medium", "low", "info"], "high")}</select>
+          <label>Channels</label>
+          ${(channels.length ? channels.map((c) => `<label class="check"><input type="checkbox" name="ch" value="${esc(c.id)}"> ${esc(c.name)}</label>`).join("") : '<div class="muted">Create a channel first</div>')}
+          <label class="check"><input type="checkbox" name="enabled" checked> Enabled</label>
+          <button type="submit">Create</button>
+        </form>`);
+      $("#rform", body).onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const channel_ids = [...e.target.querySelectorAll('input[name="ch"]:checked')].map((x) => x.value);
+        try {
+          await api("/v1/alerts/rules", { method: "POST", body: {
+            name: String(fd.get("name")), min_severity: String(fd.get("min_severity")),
+            enabled: fd.get("enabled") === "on", channel_ids,
+            change_kinds: ["created", "escalated", "reopened"],
+          }});
+          toast("Rule created"); closeDrawer(); load();
+        } catch (err) { toast(err.message, true); }
+      };
+    };
+    $$("[data-rdel]", panel).forEach((b) => b.onclick = async () => {
+      if (!confirm("Delete this rule?")) return;
+      try { await api(`/v1/alerts/rules/${b.dataset.rdel}`, { method: "DELETE" }); toast("Deleted"); load(); }
+      catch (err) { toast(err.message, true); }
+    });
+  }
+
+  async function loadDeliveries() {
+    const r = await api("/v1/alerts/deliveries?limit=50");
+    panel.innerHTML = r.items.length ? `<table><thead><tr><th>When</th><th>Kind</th><th>Status</th><th>Attempts</th><th>Summary</th></tr></thead><tbody>
+      ${r.items.map((d) => `<tr>
+        <td class="muted small">${ago(d.sent_at || d.created_at)}</td>
+        <td>${esc(d.kind)}</td>
+        <td><span class="pill ${d.status === "sent" ? "sev-low" : d.status === "failed" ? "sev-high" : "st-closed"}">${esc(d.status)}</span></td>
+        <td>${d.attempts}</td>
+        <td class="small trunc">${esc(d.payload_summary || d.last_error || "")}</td>
+      </tr>`).join("")}</tbody></table>` : `<div class="empty">No deliveries yet</div>`;
+  }
+
+  await load();
 }
 
 // ------------------------------------------------------------------ collectors

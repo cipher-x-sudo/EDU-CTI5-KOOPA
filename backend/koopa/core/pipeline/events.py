@@ -63,3 +63,6 @@ class ProcessResult(BaseModel):
     risk_score: int | None = None
     severity: str | None = None
     entity_ids: list[uuid.UUID] = Field(default_factory=list)
+    # Alert outbox hint: set when a finding is created, severity rises, or is reopened.
+    # Callers must publish to the findings stream *after* the DB transaction commits.
+    change_kind: str | None = None

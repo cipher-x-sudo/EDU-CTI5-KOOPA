@@ -76,6 +76,7 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--role", choices=[r.value for r in Role], default=Role.ADMIN.value)
     sub.add_parser("worker", help="run a pipeline worker")
     sub.add_parser("scheduler", help="run the collector scheduler")
+    sub.add_parser("notifier", help="run the alert notifier")
     sub.add_parser("collectors", help="list registered collectors")
     rc = sub.add_parser("run-collector", help="run a collector once for a tenant")
     rc.add_argument("name")
@@ -112,6 +113,10 @@ def main(argv: list[str] | None = None) -> None:
         from koopa.scheduler import main as scheduler_main
 
         scheduler_main()
+    elif args.cmd == "notifier":
+        from koopa.alerts.notifier import main as notifier_main
+
+        notifier_main()
     elif args.cmd == "collectors":
         from koopa.collectors import registry
         from koopa.modules import discover

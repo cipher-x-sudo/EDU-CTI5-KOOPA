@@ -42,6 +42,8 @@ async def test_dashboard_endpoints_nonempty(app):
             ("GET", "/v1/ai_threats/watchlist", None),
             ("GET", "/v1/ai_threats/scans?limit=100", None),
             ("GET", "/v1/collectors", None),
+            ("GET", "/v1/alerts/channels", None),
+            ("GET", "/v1/alerts/rules", None),
             ("POST", "/v1/analyst/briefing", {"days": 30, "narrative": False}),
         ]
         for method, path, body in checks:
@@ -51,7 +53,7 @@ async def test_dashboard_endpoints_nonempty(app):
                 r = await client.post(path, json=body)
             assert r.status_code == 200, f"{path}: {r.status_code} {r.text[:200]}"
             data = r.json()
-            if path.startswith("/v1/collectors"):
+            if path.startswith("/v1/collectors") or path.startswith("/v1/alerts/"):
                 assert isinstance(data, list) and len(data) >= 1
             elif path.startswith("/v1/graph/clusters"):
                 items = data.get("clusters") or data.get("items") or data

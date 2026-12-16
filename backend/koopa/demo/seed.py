@@ -607,7 +607,50 @@ async def _mint_api_key(tenant_id: uuid.UUID) -> str:
     return key
 
 
+async def _seed_alerts(session, tenant_id: uuid.UUID) -> None:
+    """Example webhook channel + high/critical rule (disabled channel so seed stays offline)."""
+    from koopa.alerts.crypto import encrypt_secret
+    from koopa.alerts.models import AlertChannel, AlertRule
+
+    existing = await session.scalar(
+        select(AlertChannel).where(AlertChannel.name == "Demo webhook").limit(1)
+    )
+    if existing is None:
+        channel = AlertChannel(
+            tenant_id=tenant_id,
+            type="webhook",
+            name="Demo webhook",
+            enabled=False,
+            config={},
+            # Skip live SSRF resolve at seed time; delivery still validates the URL.
+            secrets={"url": encrypt_secret("https://example.com/koopa-demo-webhook")},
+        )
+        session.add(channel)
+        await session.flush()
+    else:
+        channel = existing
+
+    rule = await session.scalar(
+        select(AlertRule).where(AlertRule.name == "High and critical").limit(1)
+    )
+    if rule is None:
+        session.add(
+            AlertRule(
+                tenant_id=tenant_id,
+                name="High and critical",
+                enabled=True,
+                min_severity=Severity.HIGH.value,
+                modules=[],
+                categories=[],
+                change_kinds=["created", "escalated", "reopened"],
+                channel_ids=[channel.id],
+            )
+        )
+        await session.flush()
+
+
 async def _counts(session) -> dict[str, int]:
+    from koopa.alerts.models import AlertChannel, AlertDelivery, AlertRule
     from koopa.core.models import CollectorRun, CollectorSchedule, Entity
     from koopa.modules.ai_threats.models import AIScan, AIWatchItem
     from koopa.modules.detection.models import DetectionCoverage, DetectionRule
@@ -628,6 +671,9 @@ async def _counts(session) -> dict[str, int]:
         "ai_scans": await n(AIScan),
         "collector_schedules": await n(CollectorSchedule),
         "collector_runs": await n(CollectorRun),
+        "alert_channels": await n(AlertChannel),
+        "alert_rules": await n(AlertRule),
+        "alert_deliveries": await n(AlertDelivery),
     }
 
 
@@ -650,6 +696,7 @@ async def seed_demo(
         await _seed_detection(session, tenant.id)
         await _seed_ai_threats(session, tenant.id)
         await _seed_collectors(session, tenant.id)
+        await _seed_alerts(session, tenant.id)
         counts = await _counts(session)
     api_key = await _mint_api_key(tenant.id)
     return SeedSummary(
