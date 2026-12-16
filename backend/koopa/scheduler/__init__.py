@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 
 from koopa.config import get_settings
@@ -15,15 +16,6 @@ log = logging.getLogger("koopa.scheduler")
 async def tick() -> None:
     """Find due schedules and run each with bounded concurrency; failures stay isolated."""
     await abandon_stale_runs()
-    try:
-        from koopa.takedowns.jobs import tick_takedowns
-
-        counts = await tick_takedowns()
-        if any(counts.values()):
-            log.info("takedown jobs: %s", counts)
-    except Exception:
-        log.exception("takedown jobs failed")
-
     jobs = await find_due_jobs()
     if not jobs:
         return
@@ -53,6 +45,30 @@ async def tick() -> None:
     await asyncio.gather(*(_one(job) for job in jobs))
 
 
+async def _takedown_loop(stop: asyncio.Event | None) -> None:
+    """Independent periodic loop so collector ticks are not blocked by HTTP probes."""
+    settings = get_settings()
+    interval = max(5.0, settings.takedown_jobs_interval_seconds)
+    log.info("takedown jobs loop started (interval=%ss)", interval)
+    while stop is None or not stop.is_set():
+        try:
+            from koopa.takedowns.jobs import tick_takedowns
+
+            counts = await tick_takedowns()
+            if any(counts.values()):
+                log.info("takedown jobs: %s", counts)
+        except Exception:
+            log.exception("takedown jobs failed")
+        if stop is not None:
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=interval)
+                return
+            except TimeoutError:
+                continue
+        else:
+            await asyncio.sleep(interval)
+
+
 async def run(stop: asyncio.Event | None = None) -> None:
     settings = get_settings()
     discover()
@@ -71,19 +87,26 @@ async def run(stop: asyncio.Event | None = None) -> None:
         settings.scheduler_concurrency,
     )
     await abandon_stale_runs()
-    while stop is None or not stop.is_set():
-        try:
-            await tick()
-        except Exception:
-            log.exception("scheduler tick failed")
-        if stop is not None:
+    takedown_task = asyncio.create_task(_takedown_loop(stop), name="takedown-jobs")
+    try:
+        while stop is None or not stop.is_set():
             try:
-                await asyncio.wait_for(stop.wait(), timeout=settings.scheduler_interval_seconds)
-                return
-            except TimeoutError:
-                continue
-        else:
-            await asyncio.sleep(settings.scheduler_interval_seconds)
+                await tick()
+            except Exception:
+                log.exception("scheduler tick failed")
+            if stop is not None:
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=settings.scheduler_interval_seconds)
+                    return
+                except TimeoutError:
+                    continue
+            else:
+                await asyncio.sleep(settings.scheduler_interval_seconds)
+    finally:
+        if not takedown_task.done():
+            takedown_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await takedown_task
 
 
 def main() -> None:

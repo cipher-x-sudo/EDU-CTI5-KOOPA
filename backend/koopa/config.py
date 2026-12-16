@@ -57,7 +57,17 @@ class Settings(BaseSettings):
     takedown_max_follow_ups: int = 2
     takedown_rate_limit_per_hour: int = 10
     takedown_down_streak: int = 3
+    # Require consecutive downs to span at least this long before taken_down.
+    takedown_down_span_hours: float = 2.0
     takedown_liveness_timeout: float = 8.0
+    takedown_liveness_minutes: float = 60.0
+    takedown_liveness_concurrency: int = 4
+    # Separate scheduler loop interval for takedown jobs (seconds).
+    takedown_jobs_interval_seconds: float = 60.0
+    takedown_max_redirects: int = 5
+    # After taken_down: recheck at this interval for N days, then stop.
+    takedown_recheck_hours: float = 24.0
+    takedown_recheck_days: float = 7.0
     # Platform sender fallback when tenant has no contact_email in settings.
     takedown_sender_name: str = "KOOPA Takedown Desk"
     takedown_sender_email: str = "takedowns@localhost"
@@ -66,6 +76,7 @@ class Settings(BaseSettings):
     takedown_smtp_user: str = ""
     takedown_smtp_password: str = ""
     takedown_rdap_timeout: float = 8.0
+    takedown_user_agent: str = "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)"
 
 
 @lru_cache

@@ -287,16 +287,19 @@ async def test_api_flow_and_cross_tenant_404(td_tenant, other_client):
     assert (await other_client.get(f"/v1/takedowns/{tid}")).status_code == 404
 
 
-async def test_follow_up_and_liveness(td_tenant, monkeypatch):
+async def test_follow_up_escalation_and_liveness(td_tenant, monkeypatch):
     monkeypatch.setenv("KOOPA_TAKEDOWN_MAX_FOLLOW_UPS", "2")
     monkeypatch.setenv("KOOPA_TAKEDOWN_DOWN_STREAK", "3")
+    monkeypatch.setenv("KOOPA_TAKEDOWN_DOWN_SPAN_HOURS", "0")
+    monkeypatch.setenv("KOOPA_TAKEDOWN_LIVENESS_MINUTES", "0")
     get_settings.cache_clear()
     set_mail_sender(RecordingMailSender())
     finding = await _seed_finding(td_tenant.tenant_id)
+    target = "https://webhook-receiver:8080/phish"
 
     async with tenant_session(td_tenant.tenant_id) as session:
         f = await session.get(Finding, finding.id)
-        f.match = {**(f.match or {}), "observable": "https://webhook-receiver:8080/phish"}
+        f.match = {**(f.match or {}), "observable": target}
         req = await create_from_finding(
             session,
             td_tenant.tenant_id,
@@ -308,7 +311,6 @@ async def test_follow_up_and_liveness(td_tenant, monkeypatch):
             contact_source="manual",
             actor="a",
         )
-        # Inject a second candidate for escalation
         req.candidates = [
             {
                 "provider_kind": "registrar",
@@ -331,34 +333,47 @@ async def test_follow_up_and_liveness(td_tenant, monkeypatch):
         await submit(session, req, actor="a", dry_run=True)
         req.next_follow_up_at = datetime.now(UTC) - timedelta(minutes=1)
         n = await process_follow_ups(session, td_tenant.tenant_id)
-        assert n == 1
+        assert n["sent"] == 1
         assert req.follow_up_count == 1
         assert req.abuse_contact == "host-abuse@example.invalid"
+        req_id = req.id
+        # Make liveness due immediately
+        req.next_check_at = datetime.now(UTC) - timedelta(seconds=1)
 
-    probe = LivenessProbe(
-        {"https://webhook-receiver:8080/phish": {"up": False, "status": "http_error"}}
-    )
+    probe = LivenessProbe({target: {"outcome": "down", "status": "http_404"}})
     set_liveness_probe(probe)
     try:
+        for _ in range(3):
+            async with tenant_session(td_tenant.tenant_id) as session:
+                row = await session.get(TakedownRequest, req_id)
+                row.next_check_at = datetime.now(UTC) - timedelta(seconds=1)
+            live = await process_liveness(td_tenant.tenant_id)
+        assert live["taken_down"] == 1
         async with tenant_session(td_tenant.tenant_id) as session:
-            req = (await session.execute(select(TakedownRequest))).scalars().one()
-            for _ in range(3):
-                live = await process_liveness(session, td_tenant.tenant_id)
-            assert live["taken_down"] == 1
-            req = await session.get(TakedownRequest, req.id)
+            req = await session.get(TakedownRequest, req_id)
             assert req.status == "taken_down"
+            assert req.last_check_status == "down"
+            events = (
+                (
+                    await session.execute(
+                        select(TakedownEvent).where(TakedownEvent.takedown_id == req_id)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            # No per-check "liveness" spam — only transitions + verified
+            assert not any(e.event_type == "liveness" for e in events)
+            assert any(e.event_type == "taken_down_verified" for e in events)
             f = await session.get(Finding, finding.id)
             assert f.status == FindingStatus.RESOLVED.value
+            req.next_check_at = datetime.now(UTC) - timedelta(seconds=1)
 
-            # Reappear
-            probe.results["https://webhook-receiver:8080/phish"] = {
-                "up": True,
-                "status": "http_200",
-                "title_hash": "abc",
-            }
-            live = await process_liveness(session, td_tenant.tenant_id)
-            assert live["reopened"] == 1
-            req = await session.get(TakedownRequest, req.id)
+        probe.results[target] = {"outcome": "up", "status": "http_200", "title_hash": "abc"}
+        live = await process_liveness(td_tenant.tenant_id)
+        assert live["reopened"] == 1
+        async with tenant_session(td_tenant.tenant_id) as session:
+            req = await session.get(TakedownRequest, req_id)
             assert req.status == "submitted"
     finally:
         set_liveness_probe(None)
@@ -423,3 +438,240 @@ def test_mail_sender_records(monkeypatch):
     finally:
         set_mail_sender(RecordingMailSender())
         get_settings.cache_clear()
+
+
+async def test_redirect_to_private_ip_is_unknown(monkeypatch):
+    monkeypatch.setenv("KOOPA_ALERTS_ALLOW_HTTP", "true")
+    # Allow the initial hop without real DNS; redirect target must still be SSRF-checked.
+    monkeypatch.setenv("KOOPA_ALERTS_DEV_ALLOW_HOSTS", "public.example")
+    get_settings.cache_clear()
+    import httpx
+
+    from koopa.takedowns.liveness import guarded_get
+
+    class RedirectGetter:
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+
+        async def get(self, url: str, *, headers: dict, timeout: float) -> httpx.Response:
+            self.calls.append(url)
+            req = httpx.Request("GET", url)
+            if "public.example" in url:
+                return httpx.Response(
+                    302,
+                    headers={"location": "http://169.254.169.254/latest/meta-data/"},
+                    request=req,
+                )
+            return httpx.Response(200, text="should not reach", request=req)
+
+    getter = RedirectGetter()
+    result = await guarded_get("http://public.example/phish", getter=getter)
+    assert result["outcome"] == "unknown"
+    assert result["status"] == "ssrf_blocked"
+    assert len(getter.calls) == 1  # refused before following into metadata IP
+    get_settings.cache_clear()
+
+
+async def test_unknown_does_not_increase_down_streak(td_tenant, monkeypatch):
+    monkeypatch.setenv("KOOPA_TAKEDOWN_DOWN_STREAK", "3")
+    monkeypatch.setenv("KOOPA_TAKEDOWN_DOWN_SPAN_HOURS", "0")
+    get_settings.cache_clear()
+    finding = await _seed_finding(td_tenant.tenant_id)
+    target = "https://evil.example/x"
+
+    async with tenant_session(td_tenant.tenant_id) as session:
+        f = await session.get(Finding, finding.id)
+        f.match = {**(f.match or {}), "observable": target}
+        req = await create_from_finding(
+            session,
+            td_tenant.tenant_id,
+            f.id,
+            "phishing",
+            abuse_contact="abuse@example.invalid",
+            provider_kind="other",
+            provider_name="X",
+            contact_source="manual",
+            actor="a",
+        )
+        await approve(session, req, actor="a")
+        await submit(session, req, actor="a", dry_run=True)
+        req.next_check_at = datetime.now(UTC) - timedelta(seconds=1)
+        req_id = req.id
+
+    probe = LivenessProbe({target: {"outcome": "unknown", "status": "timeout"}})
+    set_liveness_probe(probe)
+    try:
+        for _ in range(5):
+            async with tenant_session(td_tenant.tenant_id) as session:
+                row = await session.get(TakedownRequest, req_id)
+                row.next_check_at = datetime.now(UTC) - timedelta(seconds=1)
+            await process_liveness(td_tenant.tenant_id)
+        async with tenant_session(td_tenant.tenant_id) as session:
+            req = await session.get(TakedownRequest, req_id)
+            assert req.status == "submitted"
+            assert req.down_streak == 0
+            assert req.last_check_status == "unknown"
+    finally:
+        set_liveness_probe(None)
+
+
+async def test_manual_follow_up_due_no_email(td_tenant, monkeypatch):
+    monkeypatch.setenv("KOOPA_TAKEDOWN_MAX_FOLLOW_UPS", "2")
+    get_settings.cache_clear()
+    rec = RecordingMailSender()
+    set_mail_sender(rec)
+    finding = await _seed_finding(td_tenant.tenant_id)
+
+    async with tenant_session(td_tenant.tenant_id) as session:
+        f = await session.get(Finding, finding.id)
+        f.match = {**(f.match or {}), "observable": "evil.example"}
+        req = await create_from_finding(
+            session,
+            td_tenant.tenant_id,
+            f.id,
+            "phishing",
+            send_mode="manual",
+            abuse_contact="https://forms.example/report",
+            provider_kind="platform",
+            provider_name="Form",
+            contact_source="platform-directory",
+            actor="a",
+        )
+        assert req.send_mode == "manual"
+        await approve(session, req, actor="a")
+        await submit(session, req, actor="a", dry_run=True)
+        req.next_follow_up_at = datetime.now(UTC) - timedelta(minutes=1)
+        out = await process_follow_ups(session, td_tenant.tenant_id)
+        assert out["due_events"] == 1
+        assert out["sent"] == 0
+        assert req.follow_up_count == 1
+        events = (
+            (
+                await session.execute(
+                    select(TakedownEvent).where(
+                        TakedownEvent.takedown_id == req.id,
+                        TakedownEvent.event_type == "follow_up_due",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(events) == 1
+    assert rec.sent == []
+
+
+async def test_failed_follow_up_does_not_increment(td_tenant, monkeypatch):
+    monkeypatch.setenv("KOOPA_TAKEDOWN_DRY_RUN", "false")
+    monkeypatch.setenv("KOOPA_TAKEDOWN_SMTP_HOST", "")  # force send failure when not dry-run
+    monkeypatch.setenv("KOOPA_TAKEDOWN_MAX_FOLLOW_UPS", "2")
+    get_settings.cache_clear()
+
+    class Boom:
+        def send(self, host, port, user, password, msg):
+            raise RuntimeError("smtp down")
+
+    set_mail_sender(Boom())  # type: ignore[arg-type]
+    finding = await _seed_finding(td_tenant.tenant_id)
+
+    async with tenant_session(td_tenant.tenant_id) as session:
+        f = await session.get(Finding, finding.id)
+        f.match = {**(f.match or {}), "observable": "evil.example"}
+        req = await create_from_finding(
+            session,
+            td_tenant.tenant_id,
+            f.id,
+            "phishing",
+            abuse_contact="abuse@example.invalid",
+            provider_kind="registrar",
+            provider_name="Reg",
+            contact_source="manual",
+            actor="a",
+        )
+        await approve(session, req, actor="a")
+        # submit with dry_run override so create succeeds without SMTP
+        await submit(session, req, actor="a", dry_run=True)
+        before = req.follow_up_count
+        req.next_follow_up_at = datetime.now(UTC) - timedelta(minutes=1)
+        out = await process_follow_ups(session, td_tenant.tenant_id)
+        assert out["sent"] == 0
+        assert req.follow_up_count == before
+        assert req.next_follow_up_at is not None
+        assert req.next_follow_up_at > datetime.now(UTC)
+        failed = (
+            (
+                await session.execute(
+                    select(TakedownEvent).where(
+                        TakedownEvent.takedown_id == req.id,
+                        TakedownEvent.event_type == "follow_up_failed",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert failed
+    set_mail_sender(RecordingMailSender())
+    get_settings.cache_clear()
+
+
+async def test_down_span_required(td_tenant, monkeypatch):
+    monkeypatch.setenv("KOOPA_TAKEDOWN_DOWN_STREAK", "2")
+    monkeypatch.setenv("KOOPA_TAKEDOWN_DOWN_SPAN_HOURS", "2")
+    get_settings.cache_clear()
+    finding = await _seed_finding(td_tenant.tenant_id)
+    target = "https://gone.example/"
+
+    async with tenant_session(td_tenant.tenant_id) as session:
+        f = await session.get(Finding, finding.id)
+        f.match = {**(f.match or {}), "observable": target}
+        req = await create_from_finding(
+            session,
+            td_tenant.tenant_id,
+            f.id,
+            "phishing",
+            abuse_contact="abuse@example.invalid",
+            provider_kind="other",
+            provider_name="X",
+            contact_source="manual",
+            actor="a",
+        )
+        await approve(session, req, actor="a")
+        await submit(session, req, actor="a", dry_run=True)
+        req_id = req.id
+
+    probe = LivenessProbe({target: {"outcome": "down", "status": "http_404"}})
+    set_liveness_probe(probe)
+    try:
+        for _ in range(3):
+            async with tenant_session(td_tenant.tenant_id) as session:
+                row = await session.get(TakedownRequest, req_id)
+                row.next_check_at = datetime.now(UTC) - timedelta(seconds=1)
+            live = await process_liveness(td_tenant.tenant_id)
+        # Streak met but span not → still submitted
+        assert live["taken_down"] == 0
+        async with tenant_session(td_tenant.tenant_id) as session:
+            req = await session.get(TakedownRequest, req_id)
+            assert req.status == "submitted"
+            assert req.down_streak >= 2
+            assert req.first_down_at is not None
+            # Backdate first_down_at so span is satisfied
+            req.first_down_at = datetime.now(UTC) - timedelta(hours=3)
+            req.next_check_at = datetime.now(UTC) - timedelta(seconds=1)
+        live = await process_liveness(td_tenant.tenant_id)
+        assert live["taken_down"] == 1
+    finally:
+        set_liveness_probe(None)
+
+
+async def test_rdap_hold_is_down():
+    from koopa.takedowns.liveness import check_rdap_hold
+
+    class HoldRdap:
+        async def domain_statuses(self, name: str) -> list[str]:
+            return ["clientHold", "active"]
+
+    result = await check_rdap_hold("evil.example", rdap=HoldRdap())
+    assert result is not None
+    assert result["outcome"] == "down"
+    assert result["status"] == "rdap_hold"

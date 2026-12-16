@@ -57,7 +57,7 @@ class AlertRule(TenantMixin, Base):
     min_severity: Mapped[str] = mapped_column(String(16), default="high")
     modules: Mapped[list[str]] = mapped_column(ARRAY(String(32)), default=list)
     categories: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
-    change_kinds: Mapped[list[str]] = mapped_column(ARRAY(String(16)), default=list)
+    change_kinds: Mapped[list[str]] = mapped_column(ARRAY(String(32)), default=list)
     channel_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -80,7 +80,7 @@ class AlertDelivery(TenantMixin, Base):
         ),
         CheckConstraint(
             "kind IN ('created', 'escalated', 'reopened', 'test', 'rate_limit', "
-            "'takedown_overdue')",
+            "'takedown_overdue', 'takedown_follow_up')",
             name="ck_alert_deliveries_kind",
         ),
     )
@@ -92,7 +92,7 @@ class AlertDelivery(TenantMixin, Base):
     channel_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("alert_channels.id", ondelete="CASCADE"), index=True
     )
-    kind: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str] = mapped_column(String(32))
     dedupe: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="queued")
     attempts: Mapped[int] = mapped_column(Integer, default=0)

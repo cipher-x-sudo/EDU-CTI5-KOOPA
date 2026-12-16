@@ -345,6 +345,10 @@ async def submit(
     req.next_follow_up_at = now + timedelta(hours=settings.takedown_follow_up_hours)
     req.follow_up_count = 0
     req.down_streak = 0
+    req.first_down_at = None
+    req.last_check_status = None
+    req.recheck_until = None
+    req.next_check_at = now + timedelta(minutes=settings.takedown_liveness_minutes)
     await _append_event(session, req, "submitted", actor=actor, details=result)
     return req
 
@@ -431,6 +435,11 @@ def request_public(req: TakedownRequest) -> dict[str, Any]:
         "submitted_at": req.submitted_at,
         "resolved_at": req.resolved_at,
         "down_streak": req.down_streak,
+        "next_check_at": req.next_check_at,
+        "last_check_at": req.last_check_at,
+        "last_check_status": req.last_check_status,
+        "first_down_at": req.first_down_at,
+        "recheck_until": req.recheck_until,
         "created_by": req.created_by,
         "approved_by": req.approved_by,
         "created_at": req.created_at,

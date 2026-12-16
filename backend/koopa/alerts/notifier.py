@@ -36,7 +36,13 @@ async def handle(fields: dict[str, str], client: httpx.AsyncClient) -> None:
     if not kind or not finding_id or not tenant_id:
         # Legacy ProcessResult payloads without change_kind — ignore for alerts.
         return
-    if kind not in ("created", "escalated", "reopened", "takedown_overdue"):
+    if kind not in (
+        "created",
+        "escalated",
+        "reopened",
+        "takedown_overdue",
+        "takedown_follow_up",
+    ):
         return
     await process_finding_change(
         uuid.UUID(tenant_id), uuid.UUID(finding_id), kind, http_client=client
