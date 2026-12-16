@@ -646,11 +646,138 @@ async def _seed_alerts(session, tenant_id: uuid.UUID) -> None:
                 min_severity=Severity.HIGH.value,
                 modules=[],
                 categories=[],
-                change_kinds=["created", "escalated", "reopened"],
+                change_kinds=["created", "escalated", "reopened", "takedown_overdue"],
                 channel_ids=[channel.id],
             )
         )
         await session.flush()
+
+
+async def _seed_takedowns(session, tenant_id: uuid.UUID) -> int:
+    """Three example takedowns: draft, submitted+overdue, taken_down (example.invalid contacts)."""
+    from koopa.takedowns.models import TakedownEvent, TakedownRequest
+    from koopa.takedowns.service import new_reference
+    from koopa.takedowns.templates import render_report
+
+    existing = int(await session.scalar(select(func.count()).select_from(TakedownRequest)) or 0)
+    if existing:
+        return existing
+
+    findings = (
+        (
+            await session.execute(
+                select(Finding)
+                .where(Finding.category.in_(("phishing-site", "lookalike-domain")))
+                .where(Finding.asset_id.is_not(None))
+                .order_by(Finding.risk_score.desc())
+                .limit(5)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if len(findings) < 3:
+        return 0
+
+    sender = ("Demo Bank Abuse Desk", "abuse@demobank.example.invalid")
+    specs = [
+        ("draft", findings[0], "phishing", None, None),
+        ("submitted", findings[1], "phishing", _ago(10), _ago(3)),  # overdue (SLA 7d)
+        ("taken_down", findings[2], "trademark", _ago(20), None),
+    ]
+    for status, finding, reason, submitted_at, sla_due in specs:
+        m = finding.match or {}
+        target = str(m.get("observable") or finding.title)
+        ref = new_reference()
+        subject, body = render_report(
+            reason,
+            reference=ref,
+            target=target,
+            finding_title=finding.title,
+            first_seen=finding.first_seen.isoformat() if finding.first_seen else "",
+            last_seen=finding.last_seen.isoformat() if finding.last_seen else "",
+            asset_value=str(m.get("asset_value") or DEMO_DOMAIN),
+            risk_factors="seed-demo",
+            evidence_summary="- seed://evidence/demo",
+            sender_name=sender[0],
+            sender_email=sender[1],
+            tenant_name=DEMO_BRAND,
+        )
+        req = TakedownRequest(
+            tenant_id=tenant_id,
+            finding_id=finding.id,
+            case_id=finding.case_id,
+            reference=ref,
+            target=target,
+            target_type="domain" if "." in target and "://" not in target else "url",
+            reason=reason,
+            provider_kind="registrar",
+            provider_name="Example Registrar",
+            abuse_contact="abuse@example.invalid",
+            contact_source="manual",
+            send_mode="email",
+            status=status,
+            report_subject=subject,
+            report_body=body,
+            candidates=[
+                {
+                    "provider_kind": "registrar",
+                    "provider_name": "Example Registrar",
+                    "abuse_contact": "abuse@example.invalid",
+                    "contact_source": "manual",
+                    "rank": 0,
+                    "notes": "seed-demo",
+                    "form_only": False,
+                }
+            ],
+            evidence={"urls": [], "domains": [target], "notes": "seed-demo"},
+            submitted_at=submitted_at,
+            sla_due_at=sla_due
+            if sla_due
+            else (
+                submitted_at + timedelta(days=7) if submitted_at and status == "submitted" else None
+            ),
+            follow_up_count=1 if status == "submitted" else 0,
+            next_follow_up_at=None,
+            resolved_at=_ago(5) if status == "taken_down" else None,
+            created_by="seed-demo",
+            approved_by="seed-demo" if status != "draft" else None,
+        )
+        if status == "submitted" and req.sla_due_at is None:
+            req.sla_due_at = _ago(3)
+        session.add(req)
+        await session.flush()
+        session.add(
+            TakedownEvent(
+                tenant_id=tenant_id,
+                takedown_id=req.id,
+                event_type="created",
+                actor="seed-demo",
+                details={"seed": True},
+            )
+        )
+        if status != "draft":
+            session.add(
+                TakedownEvent(
+                    tenant_id=tenant_id,
+                    takedown_id=req.id,
+                    event_type="submitted",
+                    actor="seed-demo",
+                    details={"status": "dry_run", "seed": True},
+                )
+            )
+        if status == "taken_down":
+            session.add(
+                TakedownEvent(
+                    tenant_id=tenant_id,
+                    takedown_id=req.id,
+                    event_type="taken_down_verified",
+                    actor="seed-demo",
+                    details={"seed": True},
+                )
+            )
+    await session.flush()
+    return 3
 
 
 async def _counts(session) -> dict[str, int]:
@@ -659,6 +786,7 @@ async def _counts(session) -> dict[str, int]:
     from koopa.modules.ai_threats.models import AIScan, AIWatchItem
     from koopa.modules.detection.models import DetectionCoverage, DetectionRule
     from koopa.modules.fraud.models import FraudReport
+    from koopa.takedowns.models import TakedownRequest
 
     async def n(model) -> int:
         return int(await session.scalar(select(func.count()).select_from(model)) or 0)
@@ -678,6 +806,7 @@ async def _counts(session) -> dict[str, int]:
         "alert_channels": await n(AlertChannel),
         "alert_rules": await n(AlertRule),
         "alert_deliveries": await n(AlertDelivery),
+        "takedown_requests": await n(TakedownRequest),
     }
 
 
@@ -692,6 +821,14 @@ async def seed_demo(
     if reset:
         await reset_demo_tenant(slug)
     tenant = await _ensure_tenant(name, slug)
+    # Per-tenant sender identity for takedown reports (platform settings are the fallback).
+    async with admin_session() as s:
+        row = await s.get(Tenant, tenant.id)
+        if row is not None:
+            settings = dict(row.settings or {})
+            settings.setdefault("contact_name", f"{DEMO_BRAND} Abuse Desk")
+            settings.setdefault("contact_email", "abuse@demobank.example.invalid")
+            row.settings = settings
     async with tenant_session(tenant.id) as session:
         await _seed_assets(session, tenant.id)
         await _seed_exposure(session, tenant.id)
@@ -701,6 +838,7 @@ async def seed_demo(
         await _seed_ai_threats(session, tenant.id)
         await _seed_collectors(session, tenant.id)
         await _seed_alerts(session, tenant.id)
+        await _seed_takedowns(session, tenant.id)
         counts = await _counts(session)
     api_key = await _mint_api_key(tenant.id)
     return SeedSummary(

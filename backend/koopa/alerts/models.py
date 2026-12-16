@@ -79,7 +79,8 @@ class AlertDelivery(TenantMixin, Base):
             name="ck_alert_deliveries_status",
         ),
         CheckConstraint(
-            "kind IN ('created', 'escalated', 'reopened', 'test', 'rate_limit')",
+            "kind IN ('created', 'escalated', 'reopened', 'test', 'rate_limit', "
+            "'takedown_overdue')",
             name="ck_alert_deliveries_kind",
         ),
     )

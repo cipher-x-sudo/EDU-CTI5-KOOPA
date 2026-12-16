@@ -31,7 +31,8 @@ koopa seed-demo --slug demo --reset                     # delete + recreate (slu
 | Detection | Stored Sigma/YARA/KQL/SPL for the phishing case; one rule `stable`; 2 declared coverage entries |
 | AI Threats | Watchlist (PyPI openai, npm `@anthropic-ai/sdk`, HF model); offline malicious package + model scans + one clean scan |
 | Collectors | Schedule rows + a couple of fake past runs |
-| Alerts | Disabled example webhook + “High and critical” rule; seed does **not** publish finding-change events (no deliveries) |
+| Alerts | Disabled example webhook + “High and critical” rule (includes `takedown_overdue`); seed does **not** publish finding-change events (no deliveries) |
+| Takedowns | Three examples (`draft`, submitted+overdue, `taken_down`) with `abuse@example.invalid`; tenant contact in `settings` |
 | Time | `observed_at` / report times spread over ~30 days for charts and briefing |
 
 ## 5-minute demo script

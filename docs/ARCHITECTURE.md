@@ -146,25 +146,10 @@ Weighted connected components and community detection (Louvain) group findings i
 ### 3.5 Response
 - **Alerts.** Rule-based (severity ≥ X, VIP involved, new actor cluster) to email, Slack/Teams or webhook.
 - **Cases.** Group findings, assign an analyst, comments, audit trail.
-- **Takedown engine.** A state machine:
-
-```mermaid
-stateDiagram-v2
-    [*] --> Detected
-    Detected --> Verified: analyst / auto-confirm
-    Verified --> EvidenceCollected: screenshot · HTML · HAR · WHOIS
-    EvidenceCollected --> Reported: registrar · host · Safe Browsing · app store
-    Reported --> Acknowledged
-    Reported --> Rejected
-    Rejected --> Escalated: next provider / legal
-    Escalated --> Reported
-    Acknowledged --> TakenDown
-    TakenDown --> Monitoring
-    Monitoring --> Detected: reappears
-    Monitoring --> [*]
-```
-
-  Evidence pack: screenshot, HTML, HAR, WHOIS and timeline (PDF and JSON). Abuse contacts are resolved automatically from RDAP and the hosting ASN. Reports go to the registrar, the host, Google Safe Browsing and the app store.
+- **Takedown engine.** Implemented as `draft → approved → submitted → acknowledged →
+  taken_down` (plus rejected / failed / withdrawn). See [docs/takedowns.md](takedowns.md).
+  Contacts from RDAP + platform directory; email or manual send after analyst/admin
+  approval; SLA follow-ups and liveness checks. Evidence pack via API (JSON / text / zip).
 - **Reports.** Executive and technical PDFs; SLA metrics (time to detect, time to takedown).
 
 ### 3.6 Detection Engine (Intel → Detection)

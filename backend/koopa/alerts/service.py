@@ -31,6 +31,10 @@ def delivery_dedupe(finding_id: uuid.UUID, kind: str, *, severity: str, last_see
         return f"{finding_id}:escalated:{severity}"
     if kind == "reopened":
         return f"{finding_id}:reopened:{last_seen}"
+    if kind == "takedown_overdue":
+        # One overdue alert per finding per UTC day
+        day = datetime.now(UTC).strftime("%Y%m%d")
+        return f"{finding_id}:takedown_overdue:{day}"
     return f"{finding_id}:{kind}"
 
 

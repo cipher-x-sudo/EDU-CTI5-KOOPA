@@ -103,6 +103,7 @@ const ICON = {
   detection: '<path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/>',
   collectors: '<path d="M12 2a4 4 0 0 1 4 4v1h2a2 2 0 0 1 2 2v3h-2.1a5 5 0 0 0-9.8 0H6V9a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4zm-5 10a3 3 0 0 1 5.8-1H20v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7h3.2A3 3 0 0 1 7 12z"/>',
   alerts: '<path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 1 0-12 0v5l-2 2v1h16v-1l-2-2z"/>',
+  takedowns: '<path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6z"/>',
 };
 const icon = (n) => `<svg viewBox="0 0 24 24" fill="currentColor">${ICON[n]}</svg>`;
 
@@ -111,6 +112,7 @@ const PAGES = [
   { id: "overview", title: "Overview", render: pageOverview },
   { id: "findings", title: "Findings", render: pageFindings },
   { id: "cases", title: "Cases", render: pageCases },
+  { id: "takedowns", title: "Takedowns", render: pageTakedowns },
   { id: "graph", title: "Campaign Graph", render: pageGraph },
   { group: "Modules" },
   { id: "exposure", title: "Exposure", render: pageExposure },
@@ -350,6 +352,7 @@ async function showFinding(id) {
     <div class="row" style="margin-top:12px">
       <button class="ghost" id="frules">Generate detection rules</button>
       <button class="ghost" id="fstix">Export STIX 2.1</button>
+      <button id="ftd">Request takedown</button>
     </div>
     <div id="fout" style="margin-top:14px"></div>`;
   $("#fsave", body).onclick = async (e) => {
@@ -374,6 +377,19 @@ async function showFinding(id) {
     busy(e.target, true);
     try { download(`koopa-finding-${id}.stix.json`, await api(`/v1/analyst/stix?finding_id=${id}`)); }
     catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
+  };
+  $("#ftd", body).onclick = async (e) => {
+    busy(e.target, true);
+    try {
+      const td = await api("/v1/takedowns", {
+        method: "POST",
+        body: { finding_id: id, reason: "phishing", send_mode: "email" },
+      });
+      toast(`Takedown ${td.reference} drafted`);
+      closeDrawer();
+      location.hash = `#/takedowns?id=${td.id}`;
+      route();
+    } catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
   };
 }
 
@@ -986,6 +1002,139 @@ async function pageAIThreats(el) {
 }
 
 // ------------------------------------------------------------------ alerts
+
+const TD_STATUSES = ["draft", "approved", "submitted", "acknowledged", "taken_down", "rejected", "failed", "withdrawn"];
+const tdPill = (s, overdue) => {
+  const cls = overdue ? "sev-critical" : s === "taken_down" ? "sev-low" : s === "draft" ? "st-closed" : s === "submitted" || s === "acknowledged" ? "sev-medium" : "sev-high";
+  return `<span class="pill ${cls}">${esc(s)}${overdue ? " · overdue" : ""}</span>`;
+};
+const slaLabel = (iso, overdue) => {
+  if (!iso) return "—";
+  const t = new Date(iso).getTime() - Date.now();
+  const abs = Math.abs(t);
+  const h = Math.round(abs / 3600000);
+  if (overdue) return `overdue ${h}h`;
+  return h < 48 ? `${h}h left` : `${Math.round(h / 24)}d left`;
+};
+
+async function pageTakedowns(el) {
+  el.innerHTML = header("Takedowns", "Abuse reports for lookalikes, phishing and brand abuse — approve, send, track SLA") + `
+    <div class="toolbar">
+      <select id="tdst"><option value="">All statuses</option>${options(TD_STATUSES)}</select>
+      <label class="check"><input type="checkbox" id="tdov"> Overdue only</label>
+      <button class="ghost" id="tdreload">Refresh</button>
+    </div>
+    <div class="card" id="tdlist"><div class="loading">Loading…</div></div>`;
+  const load = async () => {
+    const st = $("#tdst", el).value;
+    const ov = $("#tdov", el).checked;
+    const qs = new URLSearchParams({ limit: "50" });
+    if (st) qs.set("status", st);
+    if (ov) qs.set("overdue", "true");
+    try {
+      const page = await api(`/v1/takedowns?${qs}`);
+      const items = page.items || [];
+      $("#tdlist", el).innerHTML = items.length ? `<table><thead><tr>
+        <th>Reference</th><th>Target</th><th>Reason</th><th>Status</th><th>SLA</th><th>Provider</th>
+      </tr></thead><tbody>${items.map((t) => `<tr data-td="${esc(t.id)}" class="${t.overdue ? "row-warn" : ""}">
+        <td class="mono">${esc(t.reference)}</td>
+        <td class="mono trunc">${esc(t.target)}</td>
+        <td>${label(t.reason)}</td>
+        <td>${tdPill(t.status, t.overdue)}</td>
+        <td class="small ${t.overdue ? "sev-critical" : "muted"}">${slaLabel(t.sla_due_at, t.overdue)}</td>
+        <td class="small trunc">${esc(t.provider_name || "—")}<br><span class="muted">${esc(t.abuse_contact || "")}</span></td>
+      </tr>`).join("")}</tbody></table>` : `<div class="empty">No takedowns yet. Open a finding and click Request takedown.</div>`;
+      $$("[data-td]", el).forEach((r) => r.onclick = () => showTakedown(r.dataset.td));
+    } catch (err) {
+      $("#tdlist", el).innerHTML = `<div class="banner">${esc(err.message)}</div>`;
+    }
+  };
+  $("#tdst", el).onchange = load;
+  $("#tdov", el).onchange = load;
+  $("#tdreload", el).onclick = load;
+  await load();
+  const qid = new URLSearchParams(location.hash.split("?")[1] || "").get("id");
+  if (qid) showTakedown(qid);
+}
+
+async function showTakedown(id) {
+  const body = openDrawer("Takedown", `<div class="loading">Loading…</div>`);
+  try {
+    const t = await api(`/v1/takedowns/${id}`);
+    const events = t.events || [];
+    body.innerHTML = `
+      <div class="row" style="margin-bottom:10px">${tdPill(t.status, t.overdue)} <span class="mono muted">${esc(t.reference)}</span></div>
+      <h2 class="mono" style="font-size:1.1rem">${esc(t.target)}</h2>
+      <dl class="kv">
+        <dt>Reason</dt><dd>${label(t.reason)}</dd>
+        <dt>Send mode</dt><dd>${esc(t.send_mode)}</dd>
+        <dt>Provider</dt><dd>${esc(t.provider_name)} <span class="tag">${esc(t.provider_kind)}</span></dd>
+        <dt>Contact</dt><dd class="mono">${esc(t.abuse_contact)}</dd>
+        <dt>Source</dt><dd>${esc(t.contact_source)}</dd>
+        <dt>SLA due</dt><dd>${t.sla_due_at ? fmtDate(t.sla_due_at) : "—"} ${t.overdue ? tdPill("overdue", true) : ""}</dd>
+        <dt>Finding</dt><dd><a href="#/findings?id=${esc(t.finding_id)}">Open finding</a></dd>
+      </dl>
+      <h3>Report</h3>
+      <p><b>${esc(t.report_subject)}</b></p>
+      <pre class="codeblock" style="white-space:pre-wrap;max-height:220px;overflow:auto">${esc(t.report_body)}</pre>
+      <h3>Candidates</h3>
+      ${(t.candidates || []).length ? `<table><tbody>${t.candidates.map((c) => `<tr>
+        <td>${esc(c.provider_name)}</td><td class="tag">${esc(c.provider_kind)}</td>
+        <td class="mono small">${esc(c.abuse_contact)}</td>
+      </tr>`).join("")}</tbody></table>` : `<div class="muted">None</div>`}
+      <h3>Timeline</h3>
+      ${events.length ? `<ul class="timeline">${events.map((e) => `<li>
+        <span class="muted small">${fmtDate(e.created_at)}</span>
+        <b>${label(e.event_type)}</b>
+        <span class="muted small">${esc(e.actor || "")}</span>
+        ${e.details && Object.keys(e.details).length ? `<div class="muted small">${esc(JSON.stringify(e.details))}</div>` : ""}
+      </li>`).join("")}</ul>` : `<div class="muted">No events</div>`}
+      <h3>Actions</h3>
+      <div class="row" id="tdacts">
+        ${t.status === "draft" ? `<button id="tdapprove">Approve</button>` : ""}
+        ${t.status === "approved" ? `<button id="tdsubmit">Submit</button>` : ""}
+        ${t.status === "submitted" || t.status === "acknowledged" ? `
+          <button class="ghost" data-mark="acknowledged">Ack</button>
+          <button class="ghost" data-mark="taken_down">Taken down</button>
+          <button class="ghost" data-mark="rejected">Rejected</button>` : ""}
+        ${!["taken_down","rejected","failed","withdrawn"].includes(t.status) ? `<button class="danger ghost" id="tdwithdraw">Withdraw</button>` : ""}
+        <button class="ghost" id="tdnote">Add note</button>
+        <button class="ghost" id="tdev">Evidence pack</button>
+      </div>`;
+    const reload = () => showTakedown(id);
+    const act = $("#tdapprove", body); if (act) act.onclick = async (e) => {
+      busy(e.target, true);
+      try { await api(`/v1/takedowns/${id}/approve`, { method: "POST" }); toast("Approved"); reload(); }
+      catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
+    };
+    const sub = $("#tdsubmit", body); if (sub) sub.onclick = async (e) => {
+      busy(e.target, true);
+      try { await api(`/v1/takedowns/${id}/submit`, { method: "POST" }); toast("Submitted (dry-run if enabled)"); reload(); }
+      catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
+    };
+    $$("[data-mark]", body).forEach((b) => b.onclick = async () => {
+      try { await api(`/v1/takedowns/${id}/mark`, { method: "POST", body: { status: b.dataset.mark } }); toast("Updated"); reload(); }
+      catch (err) { toast(err.message, true); }
+    });
+    const w = $("#tdwithdraw", body); if (w) w.onclick = async () => {
+      if (!confirm("Withdraw this takedown?")) return;
+      try { await api(`/v1/takedowns/${id}/withdraw`, { method: "POST", body: { note: "withdrawn from dashboard" } }); toast("Withdrawn"); reload(); }
+      catch (err) { toast(err.message, true); }
+    };
+    $("#tdnote", body).onclick = async () => {
+      const note = prompt("Note");
+      if (!note) return;
+      try { await api(`/v1/takedowns/${id}/notes`, { method: "POST", body: { note } }); toast("Note added"); reload(); }
+      catch (err) { toast(err.message, true); }
+    };
+    $("#tdev", body).onclick = async () => {
+      try { download(`${t.reference}.json`, await api(`/v1/takedowns/${id}/evidence?format=json`)); }
+      catch (err) { toast(err.message, true); }
+    };
+  } catch (err) {
+    body.innerHTML = `<div class="banner">${esc(err.message)}</div>`;
+  }
+}
 
 async function pageAlerts(el) {
   el.innerHTML = header("Alerts", "Notify your team when important findings appear") + `

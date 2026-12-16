@@ -15,6 +15,7 @@ screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`
 | Overview | Open and critical findings, cases, scam numbers, ATT&CK coverage, severity and module charts, notable changes, top risks, top detection gaps |
 | Findings | Filter by severity, status, module and text; detail drawer with match explanation, risk factors and entities; change status, attach to a case, generate detection rules, export STIX 2.1 |
 | Cases | List and create cases, see their findings, change status/severity/assignee, rules and STIX per case |
+| Takedowns | Abuse reports: status pills, SLA countdown, overdue highlight; drawer with timeline, report, approve/submit/mark; create from a finding drawer |
 | Campaign Graph | Campaign clusters and an interactive entity graph (drag nodes, click to expand), entity search |
 | Exposure | Lookalike-domain generator (CSV export), suspicious-URL analysis, start a lookalike scan |
 | Fraud | Check an SMS/WhatsApp message (scam type, cues highlighted, extracted numbers/accounts), save it as a complaint, top scam numbers, recent complaints |

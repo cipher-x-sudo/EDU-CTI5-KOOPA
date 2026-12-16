@@ -50,6 +50,23 @@ class Settings(BaseSettings):
     def alert_dev_allow_host_set(self) -> set[str]:
         return {h.strip().lower() for h in self.alerts_dev_allow_hosts.split(",") if h.strip()}
 
+    # Takedowns (Response layer)
+    takedown_dry_run: bool = True
+    takedown_sla_hours: float = 168.0  # 7 days
+    takedown_follow_up_hours: float = 48.0
+    takedown_max_follow_ups: int = 2
+    takedown_rate_limit_per_hour: int = 10
+    takedown_down_streak: int = 3
+    takedown_liveness_timeout: float = 8.0
+    # Platform sender fallback when tenant has no contact_email in settings.
+    takedown_sender_name: str = "KOOPA Takedown Desk"
+    takedown_sender_email: str = "takedowns@localhost"
+    takedown_smtp_host: str = ""
+    takedown_smtp_port: int = 587
+    takedown_smtp_user: str = ""
+    takedown_smtp_password: str = ""
+    takedown_rdap_timeout: float = 8.0
+
 
 @lru_cache
 def get_settings() -> Settings:

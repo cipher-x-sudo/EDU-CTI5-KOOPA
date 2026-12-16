@@ -94,7 +94,7 @@ def _severity_ok(value: str) -> str:
 
 
 def _kinds_ok(kinds: list[str]) -> list[str]:
-    allowed = {"created", "escalated", "reopened"}
+    allowed = {"created", "escalated", "reopened", "takedown_overdue"}
     bad = [k for k in kinds if k not in allowed]
     if bad:
         raise HTTPException(422, f"invalid change_kinds: {bad}")

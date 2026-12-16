@@ -1,0 +1,101 @@
+[
+  {
+    "id": "facebook",
+    "name": "Meta (Facebook / Instagram)",
+    "hosts": ["facebook.com", "fb.com", "instagram.com", "meta.com"],
+    "provider_kind": "platform",
+    "form_url": "https://www.facebook.com/help/contact/2953094876188615",
+    "abuse_email": null,
+    "notes": "Official Meta IP / impersonation report form. Form only — no public abuse mailbox cited."
+  },
+  {
+    "id": "x",
+    "name": "X (Twitter)",
+    "hosts": ["x.com", "twitter.com", "t.co"],
+    "provider_kind": "platform",
+    "form_url": "https://help.x.com/en/forms/authenticity",
+    "abuse_email": null,
+    "notes": "X authenticity / impersonation forms. Form only."
+  },
+  {
+    "id": "youtube",
+    "name": "YouTube",
+    "hosts": ["youtube.com", "youtu.be"],
+    "provider_kind": "platform",
+    "form_url": "https://support.google.com/youtube/answer/2802032",
+    "abuse_email": null,
+    "notes": "YouTube copyright / legal removal paths via Google support. Form only."
+  },
+  {
+    "id": "tiktok",
+    "name": "TikTok",
+    "hosts": ["tiktok.com"],
+    "provider_kind": "platform",
+    "form_url": "https://www.tiktok.com/legal/report/feedback",
+    "abuse_email": null,
+    "notes": "TikTok report feedback form. Form only."
+  },
+  {
+    "id": "linkedin",
+    "name": "LinkedIn",
+    "hosts": ["linkedin.com"],
+    "provider_kind": "platform",
+    "form_url": "https://www.linkedin.com/help/linkedin/ask/TS-NPRI",
+    "abuse_email": null,
+    "notes": "LinkedIn trademark / fake profile report. Form only."
+  },
+  {
+    "id": "telegram",
+    "name": "Telegram",
+    "hosts": ["t.me", "telegram.me", "telegram.org"],
+    "provider_kind": "platform",
+    "form_url": "https://telegram.org/support",
+    "abuse_email": "abuse@telegram.org",
+    "notes": "Public abuse mailbox listed on Telegram support pages; also web support form."
+  },
+  {
+    "id": "google_play",
+    "name": "Google Play",
+    "hosts": ["play.google.com"],
+    "provider_kind": "platform",
+    "form_url": "https://support.google.com/googleplay/android-developer/contact/takedown",
+    "abuse_email": null,
+    "notes": "Google Play takedown / IP complaint form. Form only."
+  },
+  {
+    "id": "apple_app_store",
+    "name": "Apple App Store",
+    "hosts": ["apps.apple.com", "itunes.apple.com"],
+    "provider_kind": "platform",
+    "form_url": "https://www.apple.com/legal/intellectual-property/infringementnotice/",
+    "abuse_email": null,
+    "notes": "Apple IP infringement notice form. Form only."
+  },
+  {
+    "id": "google_safe_browsing",
+    "name": "Google Safe Browsing",
+    "hosts": [],
+    "provider_kind": "platform",
+    "form_url": "https://safebrowsing.google.com/safebrowsing/report_phish/",
+    "abuse_email": null,
+    "notes": "Phishing report form for URLs. Form only. Not host-bound."
+  },
+  {
+    "id": "microsoft_smartscreen",
+    "name": "Microsoft SmartScreen",
+    "hosts": [],
+    "provider_kind": "platform",
+    "form_url": "https://www.microsoft.com/en-us/wdsi/support/report-unsafe-site",
+    "abuse_email": null,
+    "notes": "Report unsafe site form. Form only."
+  },
+  {
+    "id": "cloudflare",
+    "name": "Cloudflare",
+    "hosts": ["cloudflare.com"],
+    "provider_kind": "hosting",
+    "form_url": "https://abuse.cloudflare.com/",
+    "abuse_email": "abuse@cloudflare.com",
+    "notes": "Cloudflare abuse portal and published abuse@ address."
+  }
+]

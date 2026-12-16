@@ -15,6 +15,15 @@ log = logging.getLogger("koopa.scheduler")
 async def tick() -> None:
     """Find due schedules and run each with bounded concurrency; failures stay isolated."""
     await abandon_stale_runs()
+    try:
+        from koopa.takedowns.jobs import tick_takedowns
+
+        counts = await tick_takedowns()
+        if any(counts.values()):
+            log.info("takedown jobs: %s", counts)
+    except Exception:
+        log.exception("takedown jobs failed")
+
     jobs = await find_due_jobs()
     if not jobs:
         return
