@@ -1400,6 +1400,7 @@ async function pageSharing(el) {
 
   const cfgBox = $("#sh-config", el);
   const meta = $("#sh-meta", el);
+  if (!cfgBox || !meta) throw new Error("sharing page markup missing");
 
   async function loadCfg() {
     const c = await api("/v1/sharing/config");
@@ -1429,61 +1430,79 @@ async function pageSharing(el) {
           <button type="button" class="ghost" id="sh-push" ${c.misp_push_enabled ? "" : "disabled"}>Push now</button>
         </div>
       </form>`;
-    $("#sh-copy", cfgBox).onclick = async () => {
-      try { await navigator.clipboard.writeText(c.taxii_discovery_url); toast("Copied"); }
-      catch { toast("Copy failed", true); }
-    };
-    $("#sh-form", cfgBox).onsubmit = async (ev) => {
-      ev.preventDefault();
-      const fd = new FormData(ev.target);
-      const body = {
-        default_tlp: String(fd.get("default_tlp")),
-        misp_push_enabled: fd.get("misp_push_enabled") === "on",
-        misp_url: String(fd.get("misp_url") || ""),
-        misp_verify_ssl: fd.get("misp_verify_ssl") === "on",
+    const copyBtn = $("#sh-copy", cfgBox);
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        try { await navigator.clipboard.writeText(c.taxii_discovery_url); toast("Copied"); }
+        catch { toast("Copy failed", true); }
       };
-      const key = String(fd.get("misp_api_key") || "");
-      if (key) body.misp_api_key = key;
-      try { await api("/v1/sharing/config", { method: "PUT", body }); toast("Saved"); loadCfg(); }
-      catch (err) { toast(err.message, true); }
-    };
-    $("#sh-push", cfgBox).onclick = async () => {
+    }
+    const form = $("#sh-form", cfgBox);
+    if (form) {
+      form.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(ev.target);
+        const body = {
+          default_tlp: String(fd.get("default_tlp")),
+          misp_push_enabled: fd.get("misp_push_enabled") === "on",
+          misp_url: String(fd.get("misp_url") || ""),
+          misp_verify_ssl: fd.get("misp_verify_ssl") === "on",
+        };
+        const key = String(fd.get("misp_api_key") || "");
+        if (key) body.misp_api_key = key;
+        try { await api("/v1/sharing/config", { method: "PUT", body }); toast("Saved"); loadCfg(); }
+        catch (err) { toast(err.message, true); }
+      };
+    }
+    const pushBtn = $("#sh-push", cfgBox);
+    if (pushBtn) {
+      pushBtn.onclick = async () => {
+        try {
+          const r = await api("/v1/sharing/misp/push", { method: "POST" });
+          toast(`MISP ${r.action}: ${r.uuid}`);
+        } catch (err) { toast(err.message, true); }
+      };
+    }
+  }
+
+  const coll = () => ($("#sh-coll", el) || {}).value || "all";
+  const stixBtn = $("#sh-stix", el);
+  if (stixBtn) {
+    stixBtn.onclick = async () => {
       try {
-        const r = await api("/v1/sharing/misp/push", { method: "POST" });
-        toast(`MISP ${r.action}: ${r.uuid}`);
+        const b = await api(`/v1/sharing/stix/bundle?collection=${coll()}`);
+        download("koopa-stix-bundle.json", b);
+        meta.textContent = JSON.stringify(b.x_koopa_meta || objectCounts(b), null, 2);
       } catch (err) { toast(err.message, true); }
     };
   }
-
-  const coll = () => $("#sh-coll", el).value;
-  $("#sh-stix", el).onclick = async () => {
-    try {
-      const b = await api(`/v1/sharing/stix/bundle?collection=${coll()}`);
-      download("koopa-stix-bundle.json", b);
-      meta.textContent = JSON.stringify(b.x_koopa_meta || objectCounts(b), null, 2);
-    } catch (err) { toast(err.message, true); }
-  };
-  $("#sh-misp", el).onclick = async () => {
-    try {
-      const e = await api(`/v1/sharing/misp/event?collection=${coll()}`);
-      download("koopa-misp-event.json", e);
-      meta.textContent = JSON.stringify(e.x_koopa_meta || {}, null, 2);
-    } catch (err) { toast(err.message, true); }
-  };
-  $("#sh-csv", el).onclick = async () => {
-    try {
-      const key = localStorage.getItem(KEY_STORE);
-      const r = await fetch(`/v1/sharing/iocs.csv?collection=${coll()}`, { headers: { "X-API-Key": key } });
-      if (!r.ok) throw new Error(await r.text());
-      const text = await r.text();
-      const blob = new Blob([text], { type: "text/csv" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "koopa-iocs.csv";
-      a.click();
-      meta.textContent = `${text.trim().split("\n").length - 1} IOC rows`;
-    } catch (err) { toast(err.message, true); }
-  };
+  const mispBtn = $("#sh-misp", el);
+  if (mispBtn) {
+    mispBtn.onclick = async () => {
+      try {
+        const e = await api(`/v1/sharing/misp/event?collection=${coll()}`);
+        download("koopa-misp-event.json", e);
+        meta.textContent = JSON.stringify(e.x_koopa_meta || {}, null, 2);
+      } catch (err) { toast(err.message, true); }
+    };
+  }
+  const csvBtn = $("#sh-csv", el);
+  if (csvBtn) {
+    csvBtn.onclick = async () => {
+      try {
+        const key = localStorage.getItem(KEY_STORE);
+        const r = await fetch(`/v1/sharing/iocs.csv?collection=${coll()}`, { headers: { "X-API-Key": key } });
+        if (!r.ok) throw new Error(await r.text());
+        const text = await r.text();
+        const blob = new Blob([text], { type: "text/csv" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "koopa-iocs.csv";
+        a.click();
+        meta.textContent = `${text.trim().split("\n").length - 1} IOC rows`;
+      } catch (err) { toast(err.message, true); }
+    };
+  }
 
   function objectCounts(b) {
     const c = {};

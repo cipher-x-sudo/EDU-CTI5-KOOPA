@@ -1,0 +1,30 @@
+{
+  "command": "D:\\University\\Sem-5\\LAB\\CTI\\project\\EDU-CTI5-KOOPA\\backend\\.venv\\Scripts\\python.exe eval\\suite_stats.py",
+  "documented_full_run": {
+    "pytest_q": "417 passed, 1 skipped (Phase-2 report; not verified here)"
+  },
+  "eval": "suite_stats",
+  "generated_at": "2026-12-16T18:30:33.497642+00:00",
+  "limitations": [
+    "Only pytest --collect-only was run; no tests executed in this script.",
+    "Phase-2 report referenced full run: pytest -q \u2192 417 passed, 1 skipped (not re-run here).",
+    "Full pass/skip counts need KOOPA_DATABASE_URL on localhost:5433/koopa_test, matching admin DB URL, and Redis 6379/15."
+  ],
+  "platform": "Windows-11-10.0.26300-SP0",
+  "pytest_collect_only": {
+    "command": "D:\\University\\Sem-5\\LAB\\CTI\\project\\EDU-CTI5-KOOPA\\backend\\.venv\\Scripts\\python.exe -m pytest --collect-only -q",
+    "exit_code": 0,
+    "output_tail": [
+      "tests/test_verify_collectors.py::test_ct_stream_fixture_replay",
+      "tests/test_verify_collectors.py::test_typosquat_recorded_events_validate",
+      "tests/test_verify_collectors.py::test_typosquat_fake_resolver_contract",
+      "tests/test_verify_collectors.py::test_fraud_reports_file_fixture",
+      "tests/test_verify_collectors.py::test_helper_fixtures_shape",
+      "tests/test_verify_collectors.py::test_evaluate_acceptance_rejects_official",
+      "",
+      "418 tests collected in 14.10s"
+    ],
+    "tests_collected": 418
+  },
+  "python": "3.14.5"
+}

@@ -1,0 +1,321 @@
+{
+  "command": "D:\\University\\Sem-5\\LAB\\CTI\\project\\EDU-CTI5-KOOPA\\backend\\.venv\\Scripts\\python.exe eval\\typosquat_recall.py",
+  "counts": {
+    "fn": 0,
+    "fp": 4,
+    "labelled_rows": 35,
+    "tn": 6,
+    "tp": 25
+  },
+  "dataset": "eval\\datasets\\typosquat_labelled.json",
+  "details": [
+    {
+      "candidate": "demobank-login.com.pk",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "emobank.com.pk",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "demoban.com.pk",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "demobank.com",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "demobank-secure.com.pk",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "my-demobank.com.pk",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "de-mobank.com.pk",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "xn--emobank-y6a.com.pk",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "demobank.co",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "demobanka.com.pk",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "demo.bank.com.pk",
+      "generated": true,
+      "label": "negative",
+      "outcome": "fp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "dem.obank.com.pk",
+      "generated": true,
+      "label": "negative",
+      "outcome": "fp",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "totally-unrelated-shop.com",
+      "generated": false,
+      "label": "negative",
+      "outcome": "tn",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "example-cdn.net",
+      "generated": false,
+      "label": "negative",
+      "outcome": "tn",
+      "seed_domain": "demobank.com.pk"
+    },
+    {
+      "candidate": "securepay-demo-login.net",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "ecurepay-demo.net",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "escurepay-demo.net",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "securepay-demo.com",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "5ecurepay-demo.net",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "secure-pay-demo.net",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "securepaydemo.net",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "securepay-demo.biz",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "secure.pay-demo.net",
+      "generated": true,
+      "label": "negative",
+      "outcome": "fp",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "demobank-login.com.pk",
+      "generated": false,
+      "label": "negative",
+      "outcome": "tn",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "legitimate-vendor.io",
+      "generated": false,
+      "label": "negative",
+      "outcome": "tn",
+      "seed_domain": "securepay-demo.net"
+    },
+    {
+      "candidate": "fictalkyc-login.org",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "fictalkyc.org"
+    },
+    {
+      "candidate": "ictalkyc.org",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "fictalkyc.org"
+    },
+    {
+      "candidate": "ifctalkyc.org",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "fictalkyc.org"
+    },
+    {
+      "candidate": "fictalkyc.com",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "fictalkyc.org"
+    },
+    {
+      "candidate": "fictalkyc-secure.org",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "fictalkyc.org"
+    },
+    {
+      "candidate": "xn--ictalkyc-q9b.org",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "fictalkyc.org"
+    },
+    {
+      "candidate": "fictallkyc.org",
+      "generated": true,
+      "label": "positive",
+      "outcome": "tp",
+      "seed_domain": "fictalkyc.org"
+    },
+    {
+      "candidate": "ficta.lkyc.org",
+      "generated": true,
+      "label": "negative",
+      "outcome": "fp",
+      "seed_domain": "fictalkyc.org"
+    },
+    {
+      "candidate": "securepay-demo.com",
+      "generated": false,
+      "label": "negative",
+      "outcome": "tn",
+      "seed_domain": "fictalkyc.org"
+    },
+    {
+      "candidate": "open-source-docs.dev",
+      "generated": false,
+      "label": "negative",
+      "outcome": "tn",
+      "seed_domain": "fictalkyc.org"
+    }
+  ],
+  "eval": "typosquat_recall",
+  "f1": 0.9259259259259259,
+  "generated_at": "2026-12-16T18:30:07.676439+00:00",
+  "limitations": [
+    "Labels are fictional demo brands only; not a production ground truth.",
+    "Subdomain splits labelled negative are subjective weak-lookalike judgements.",
+    "Uses ExposureSettings via permutation_config (same as exposure.typosquat collector).",
+    "Does not measure DNS registration or page content \u2014 permutation generation only.",
+    "max_candidates and fuzzer ordering cap output; positives beyond the cap count as FN."
+  ],
+  "output_space": {
+    "labelled_in_generator_output": 29,
+    "labelled_negative_in_output": 4,
+    "labelled_positive_in_output": 25,
+    "positives_labelled": 25
+  },
+  "per_seed": {
+    "demobank.com.pk": {
+      "fn": 0,
+      "fp": 2,
+      "generated": 378,
+      "tn": 2,
+      "tp": 10
+    },
+    "fictalkyc.org": {
+      "fn": 0,
+      "fp": 1,
+      "generated": 413,
+      "tn": 2,
+      "tp": 7
+    },
+    "securepay-demo.net": {
+      "fn": 0,
+      "fp": 1,
+      "generated": 556,
+      "tn": 2,
+      "tp": 8
+    }
+  },
+  "permutation_config": {
+    "dictionary_count": 25,
+    "fuzzers": [
+      "homoglyph",
+      "tld-swap",
+      "dictionary",
+      "transposition",
+      "omission",
+      "replacement",
+      "insertion",
+      "repetition",
+      "vowel-swap",
+      "hyphenation",
+      "bitsquatting",
+      "addition",
+      "subdomain"
+    ],
+    "max_candidates": 2000,
+    "tld_count": 26
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "precision": 0.8620689655172413,
+  "python": "3.14.5",
+  "recall": 1.0
+}

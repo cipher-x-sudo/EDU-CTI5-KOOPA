@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "Offline model/pickle scan fixtures. Bytes are built in pickle_detect.py using the same patterns as backend/tests/modules/ai_threat_fakes.py and test_ai_threats_scan.py (no files executed).",
+  "samples": [
+    {"id": "evil_pickle_p0", "filename": "model.pkl", "label": "malicious", "pattern": "evil_pickle", "protocol": 0},
+    {"id": "evil_pickle_p4", "filename": "model.pkl", "label": "malicious", "pattern": "evil_pickle", "protocol": 4},
+    {"id": "evil_pickle_p5", "filename": "weights.pkl", "label": "malicious", "pattern": "evil_pickle", "protocol": 5},
+    {"id": "benign_checkpoint", "filename": "checkpoint.pt", "label": "clean", "pattern": "benign_dict_checkpoint"},
+    {"id": "unknown_import", "filename": "x.pkl", "label": "suspicious", "pattern": "unknown_import"},
+    {"id": "pytorch_zip_evil", "filename": "pytorch_model.bin", "label": "malicious", "pattern": "torch_zip_evil"},
+    {"id": "gzip_evil", "filename": "model.joblib", "label": "malicious", "pattern": "gzip_evil"},
+    {"id": "safetensors_clean", "filename": "model.safetensors", "label": "clean", "pattern": "safetensors"},
+    {"id": "gguf_template", "filename": "m.gguf", "label": "malicious", "pattern": "gguf_template"}
+  ]
+}

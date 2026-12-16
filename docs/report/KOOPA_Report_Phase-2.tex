@@ -1,0 +1,887 @@
+\documentclass[12pt,a4paper]{article}
+\pdfminorversion=7
+
+\usepackage[a4paper,top=0.72in,bottom=0.72in,left=0.80in,right=0.80in,headheight=23pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{tgpagella}
+\usepackage[scale=0.92]{tgheros}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[table]{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{lastpage}
+\usepackage{ragged2e}
+\usepackage{float}
+\usepackage{etoolbox}
+\usepackage{amsmath,amssymb}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds}
+
+% ---------------- Navy-teal palette ----------------
+\definecolor{PrimaryEmerald}{HTML}{169394}
+\definecolor{AccentBlue}{HTML}{0C0F2C}
+\definecolor{DeepGreen}{HTML}{087298}
+\definecolor{SageGreen}{HTML}{5BA6A7}
+\definecolor{PastelMint}{HTML}{E6F2F2}
+\definecolor{PastelPeach}{HTML}{EEF4F5}
+\definecolor{PastelLavender}{HTML}{E6EDF1}
+\definecolor{PastelButter}{HTML}{F5F8FA}
+\definecolor{PastelRose}{HTML}{EAF4F3}
+\definecolor{TableHeader}{HTML}{D7EAEA}
+\definecolor{SoftGrey}{HTML}{A4BBC3}
+\definecolor{DarkGrey}{HTML}{303943}
+% aliases used by the diagrams
+\colorlet{au_blue}{PrimaryEmerald}
+\colorlet{au_gold}{DeepGreen}
+\colorlet{dark_blue}{AccentBlue}
+\colorlet{dark_gray}{DarkGrey}
+\colorlet{light_blue_bg}{PastelMint}
+\colorlet{light_gray_bg}{PastelButter}
+\colorlet{light_gold_bg}{PastelLavender}
+\colorlet{kf_bg}{PastelLavender}
+\colorlet{kf_frame}{AccentBlue}
+\newcommand{\headingfont}{\fontfamily{qhv}\selectfont}
+
+\hypersetup{
+  colorlinks=true, linkcolor=black, citecolor=AccentBlue, urlcolor=black,
+  hypertexnames=false,
+  pdftitle={KOOPA - Phase-2 Project Documentation},
+  pdfsubject={Cyber Threat Intelligence}
+}
+
+\linespread{1.025}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlist[itemize]{leftmargin=1.55em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.75em,itemsep=1pt,topsep=2pt}
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{6pt}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\AtBeginEnvironment{tabularx}{\small}
+
+\titleformat{\section}{\headingfont\LARGE\bfseries\color{AccentBlue}}{}{0pt}{}
+\titleformat{\subsection}
+  {\headingfont\normalsize\bfseries\color{AccentBlue}}
+  {\headingfont\bfseries\color{PrimaryEmerald}\thesubsection\hspace{0.38em}%
+   \raisebox{-0.12em}{\color{PrimaryEmerald!58}\rule{1.05pt}{1.08em}}}
+  {0.52em}{}
+\titlespacing*{\section}{0pt}{2pt}{1pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+
+\newcommand{\reportsection}[2]{%
+  \par\addvspace{2pt}%
+  \refstepcounter{section}%
+  \phantomsection%
+  \addcontentsline{toc}{section}{\protect\numberline{\thesection}#2}%
+  \begingroup
+  \noindent
+  \begin{minipage}[t]{2.45em}%
+    \vspace{0pt}%
+    \setlength{\fboxsep}{3.5pt}%
+    \colorbox{PrimaryEmerald}{%
+      \parbox[c][1.48em][c]{1.72em}{%
+        \centering\color{white}\headingfont\bfseries\thesection}}%
+  \end{minipage}%
+  \hspace{0.28em}%
+  \begin{minipage}[t]{\dimexpr\textwidth-2.73em\relax}%
+    \vspace{1.5pt}%
+    {\headingfont\large\bfseries\color{AccentBlue}\MakeUppercase{#2}\par}%
+  \end{minipage}%
+  \par\vspace{1pt}%
+  \noindent{\color{AccentBlue!48}\rule{\textwidth}{0.85pt}}%
+  \endgroup
+  \par\nobreak\vspace{4pt}%
+}
+\newcommand{\hlt}[1]{{\setlength{\fboxsep}{1pt}\colorbox{yellow}{\strut #1}}}
+\newcommand{\reportbreak}{\newpage\thispagestyle{fancy}}
+\setcounter{tocdepth}{2}
+\renewcommand{\cftsecfont}{\headingfont\bfseries\color{AccentBlue}}
+\renewcommand{\cftsecpagefont}{\headingfont\bfseries\color{AccentBlue}}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsubsecfont}{\color{DarkGrey}}
+\renewcommand{\cftsubsecpagefont}{\color{PrimaryEmerald}}
+\renewcommand{\cftdotsep}{1.5}
+\setlength{\cftbeforesecskip}{5pt}
+\setlength{\cftbeforesubsecskip}{1pt}
+\setlength{\cftsubsecindent}{2.2em}
+\setlength{\cftsubsecnumwidth}{2.4em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\headingfont\footnotesize\color{AccentBlue}\textbf{KOOPA} \textbar\ \color{DarkGrey}Cyber Threat Intelligence}
+\rhead{\headingfont\footnotesize\color{DarkGrey}Phase-2 Project Documentation}
+\newcommand{\reportfooter}{%
+  \begingroup\setlength{\fboxsep}{0pt}%
+  \colorbox{AccentBlue}{%
+    \parbox[c][0.42cm][c]{\textwidth}{%
+      \headingfont\scriptsize\color{white}%
+      \hspace{7pt}KOOPA \textbar\ UNIFIED EXTERNAL THREAT INTELLIGENCE PLATFORM\hfill PAGE \thepage\ / \pageref*{LastPage}\hspace{7pt}}}%
+  \endgroup}
+\cfoot{\reportfooter}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{PrimaryEmerald!72}\leaders\hrule height 0.9pt\hfill}}
+\fancypagestyle{plain}{\fancyhf{}\cfoot{\reportfooter}\renewcommand{\headrulewidth}{0pt}}
+
+\captionsetup{font={footnotesize,sf},labelfont={bf,color=AccentBlue},skip=4pt}
+
+% ---------------- Boxes in the navy-teal style ----------------
+\tcbset{koopabox/.style={enhanced, breakable, sharp corners, boxrule=0.8pt,
+  fonttitle=\headingfont\small\bfseries, left=6pt, right=6pt, top=5pt, bottom=5pt}}
+\newtcolorbox{resultbox}[1]{koopabox, colback=PastelMint, colframe=PrimaryEmerald,
+  colbacktitle=PrimaryEmerald, coltitle=white, title={#1}}
+\newtcolorbox{keyfindingbox}[1][]{koopabox, colback=PastelLavender, colframe=AccentBlue,
+  colbacktitle=AccentBlue, coltitle=white, #1}
+\newtcolorbox{notebox}[1][]{koopabox, colback=PastelButter, colframe=SoftGrey,
+  colbacktitle=SoftGrey, coltitle=AccentBlue, title=Note, #1}
+\newtcolorbox{taskrefbox}[1][]{enhanced, breakable, sharp corners, colback=PastelRose,
+  colframe=PastelRose, boxrule=0pt, borderline west={2.5pt}{0pt}{DeepGreen},
+  left=8pt, right=6pt, top=4pt, bottom=4pt,
+  title={\headingfont\small\bfseries\color{DeepGreen}Diagram Explanation}, coltitle=DeepGreen,
+  colbacktitle=PastelRose, toptitle=2pt, bottomtitle=0pt, #1}
+\newtcolorbox{imagebox}[1][]{enhanced, sharp corners, colback=white, colframe=SoftGrey,
+  boxrule=0.6pt, center upper, #1}
+\newtcolorbox{commandbox}[1][]{enhanced, breakable, sharp corners, colback=AccentBlue,
+  colframe=AccentBlue, boxrule=0pt, borderline west={3pt}{0pt}{PrimaryEmerald},
+  coltext=white, left=8pt, top=5pt, bottom=5pt, #1}
+
+% ---------- TikZ styles used by the diagrams ----------
+\tikzset{
+  stage/.style={draw=au_blue, fill=light_blue_bg, rounded corners=3pt, align=center,
+                minimum height=1.25cm, text width=2.7cm, font=\footnotesize, inner sep=3pt},
+  novel/.style={stage, draw=au_gold, fill=light_gold_bg, line width=1pt},
+  io/.style={stage, draw=dark_gray, fill=light_gray_bg},
+  decision/.style={draw=au_blue, fill=light_blue_bg, diamond, aspect=2.3, align=center,
+                   font=\footnotesize, inner sep=1pt, text width=2.0cm},
+  flow/.style={-{Stealth[length=2.2mm]}, thick, color=dark_blue},
+  tag/.style={font=\scriptsize\itshape, color=dark_gray},
+  layer/.style={draw=#1, dashed, rounded corners=4pt, inner sep=6pt},
+  layertitle/.style={font=\scriptsize\bfseries, color=#1, anchor=south west},
+  usecase/.style={ellipse, draw=au_blue, fill=light_blue_bg, align=center, font=\footnotesize,
+                  minimum width=4.4cm, minimum height=0.85cm, inner sep=1pt},
+  actor/.pic={
+    \draw[dark_blue, thick] (0,0.62) circle (0.17);
+    \draw[dark_blue, thick] (0,0.45) -- (0,0) (-0.28,0.3) -- (0.28,0.3)
+      (0,0) -- (-0.22,-0.38) (0,0) -- (0.22,-0.38);
+  },
+}
+
+\newcommand{\diagramcaption}[3]{%
+  \caption{#1}\label{#2}
+  \begin{taskrefbox}\small #3\end{taskrefbox}}
+
+\newcommand{\reportscreenshot}[3]{%
+  \begin{figure}[H]
+  \centering
+  \begin{imagebox}[width=0.98\textwidth]
+  \IfFileExists{img/#1}{%
+    \includegraphics[width=\linewidth,keepaspectratio]{img/#1}}{%
+    \fcolorbox{SoftGrey}{PastelButter}{\parbox{0.88\linewidth}{\centering\small
+      Place \texttt{#1} under \texttt{docs/report/img/} (see \texttt{capture\_screenshots.py}).}}}
+  \end{imagebox}
+  \diagramcaption{#2}{#3}{Captured from the offline Demo Bank tenant after \texttt{koopa seed-demo}. The API key was stored in browser local storage; no live collector ingest was required.}
+  \end{figure}}
+
+
+\begin{document}
+
+% ---------------- COVER ----------------
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[AccentBlue]
+    ([xshift=-4.55cm]current page.north east) --
+    ([xshift=-1.55cm]current page.north east) --
+    ([xshift=-1.55cm,yshift=-3.85cm]current page.north east) --
+    ([xshift=-3.05cm,yshift=-5.35cm]current page.north east) --
+    ([xshift=-4.55cm,yshift=-3.85cm]current page.north east) -- cycle;
+  \fill[PrimaryEmerald]
+    ([xshift=-1.18cm,yshift=-2.15cm]current page.north east) --
+    ([xshift=-0.42cm,yshift=-2.88cm]current page.north east) --
+    ([xshift=-0.42cm,yshift=-7.20cm]current page.north east) --
+    ([xshift=-1.22cm,yshift=-8.03cm]current page.north east) --
+    ([xshift=-1.22cm,yshift=-4.12cm]current page.north east) --
+    ([xshift=-2.78cm,yshift=-5.67cm]current page.north east) --
+    ([xshift=-3.48cm,yshift=-4.97cm]current page.north east) -- cycle;
+  \fill[DeepGreen]
+    ([xshift=-4.73cm,yshift=-3.63cm]current page.north east) --
+    ([xshift=-3.92cm,yshift=-4.42cm]current page.north east) --
+    ([xshift=-3.92cm,yshift=-5.95cm]current page.north east) --
+    ([xshift=-0.52cm,yshift=-9.35cm]current page.north east) --
+    ([xshift=-1.38cm,yshift=-10.23cm]current page.north east) --
+    ([xshift=-4.73cm,yshift=-6.88cm]current page.north east) -- cycle;
+  \fill[AccentBlue]
+    ([xshift=-3.60cm,yshift=-5.25cm]current page.north east) --
+    ([xshift=-2.80cm,yshift=-6.04cm]current page.north east) --
+    ([xshift=-2.80cm,yshift=-7.28cm]current page.north east) --
+    ([xshift=-0.62cm,yshift=-9.47cm]current page.north east) --
+    ([xshift=-0.62cm,yshift=-15.72cm]current page.north east) --
+    ([xshift=-1.37cm,yshift=-16.48cm]current page.north east) --
+    ([xshift=-3.60cm,yshift=-13.50cm]current page.north east) --
+    ([xshift=-3.60cm,yshift=-7.50cm]current page.north east) -- cycle;
+  \fill[PastelMint]
+    (current page.south west) rectangle ([yshift=0.72cm]current page.south east);
+  \fill[PrimaryEmerald]
+    (current page.south west) rectangle ([xshift=4.2cm,yshift=0.12cm]current page.south west);
+  \fill[AccentBlue]
+    ([xshift=4.2cm]current page.south west) rectangle ([yshift=0.12cm]current page.south east);
+\end{tikzpicture}
+
+\raggedright
+\vspace*{0.20cm}
+\vspace*{0.4cm}
+\IfFileExists{au_logo.png}{\includegraphics[width=0.30\textwidth,keepaspectratio]{au_logo.png}}{}\par
+\vspace{1.6cm}
+{\headingfont\fontsize{20}{23}\selectfont\bfseries\color{PrimaryEmerald}CYBER THREAT INTELLIGENCE\par}
+\vspace{0.1cm}
+{\headingfont\fontsize{44}{46}\selectfont\bfseries\color{AccentBlue}KOOPA\par}
+\vspace{0.1cm}
+\begin{minipage}{0.70\textwidth}
+{\raggedright\hyphenpenalty=10000\headingfont\fontsize{15}{18}\selectfont\bfseries\color{DarkGrey}AI-Powered Unified External Threat Intelligence Platform\par}
+\end{minipage}\par
+\vspace{0.36cm}
+{\color{PrimaryEmerald}\rule{0.58\textwidth}{2.2pt}\par}
+\vspace{0.34cm}
+
+\begin{minipage}{0.66\textwidth}
+{\headingfont\fontsize{16}{19}\selectfont\bfseries\color{AccentBlue}
+BS Cyber Security\par}
+\vspace{0.05cm}
+{\headingfont\large\color{DarkGrey}Phase-2 Project Documentation \textbar\ CTI\par}
+\end{minipage}
+
+\vspace{0.52cm}
+{\setlength{\fboxrule}{0.8pt}\setlength{\fboxsep}{7pt}%
+\fcolorbox{PrimaryEmerald}{PastelMint}{\parbox{0.68\textwidth}{
+\begin{tabularx}{\linewidth}{>{\headingfont\bfseries\leavevmode\color{AccentBlue}}L{0.30\linewidth}Y}
+Submitted to: & Ms. Maila \\
+Submitted by: & Eman Sajid (242353) \newline Muhammad Huzaifa (241110) \newline Hammad Farid (242355) \\
+Course & Cyber Threat Intelligence \\
+Topic & Unified external threat intelligence: brand abuse, fraud and threat-report intelligence on one CTI graph \\
+\end{tabularx}
+}}}
+
+\vfill
+\begin{minipage}{0.66\textwidth}
+{\headingfont\bfseries\color{AccentBlue}Department of Cyber Security\par}
+{\color{DarkGrey}Air University, Islamabad\par}
+\vspace{0.13cm}
+{\headingfont\small\bfseries\color{PrimaryEmerald}DECEMBER 2026\par}
+\end{minipage}
+\vspace{0.35cm}
+\end{titlepage}
+
+\pagenumbering{arabic}
+\setcounter{page}{2}
+\thispagestyle{fancy}
+
+\reportbreak
+\reportsection{}{Abstract}
+
+Phase~1 established the problem statement, literature review and layered design for KOOPA, an open-source external threat exposure platform built around a multi-tenant CTI core. Phase~2 reports implementation and measurement: collectors can run on a schedule, analysts receive outbound alerts, abuse reports follow a structured takedown workflow, and findings can be exported under explicit Traffic Light Protocol (TLP) rules via STIX~2.1 and TAXII~2.1~\cite{ref13,ref15,ref17}.
+
+This document describes the engineering work completed in the repository (scheduler, offline demo seed, alert notifier, takedown engine, collector verification harness, Certificate Transparency honesty fixes, and intelligence sharing), presents quantitative offline evaluations for exposure permutations, malicious model artefacts, and package codescan false-positive controls, and records regression-test coverage of \textbf{417 passed, 1 skipped} from \texttt{pytest -q} after sharing fixes (commit \texttt{cea5154}), with \textbf{418} collected tests per \texttt{eval/suite\_stats.py}.
+
+Demonstration screenshots were captured from the fictional Demo Bank tenant, which requires no external API keys. Passive live verification against the HBL brand (domains \textit{hbl.com}, \textit{hblibank.com.pk}) confirms typosquat DNS, RDAP, and several registry helpers; Telegram, optional language-model API, and SMTP paths remain unverified when credentials are absent, and \texttt{crt.sh} intermittently returns HTTP~502.
+
+\begin{keyfindingbox}[title={Scope and ethics}]
+KOOPA is defensive software. Collectors use passive or consented sources; takedown email defaults to dry-run; page checks and liveness probes apply SSRF guards. Live verification used a third-party brand name only for read-only checks, not ingestion into production tenants without authorisation.
+\end{keyfindingbox}
+
+\reportbreak
+\reportsection{}{Table of Contents}
+\makeatletter\@starttoc{toc}\makeatother
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Introduction}
+
+\subsection{Relationship to Phase 1}
+Phase~1 defined KOOPA as a unified external threat intelligence platform: one STIX-aligned graph for brand exposure, fraud indicators, AI-related supply-chain risks, and report-derived intelligence~\cite{ref1,ref2,ref11,ref13}. The planning report described architecture, use cases, and an initial implementation of the CTI core with Exposure and Fraud modules (231 automated tests at that time).
+
+Phase~2 closes the loop from detection to action. Intelligence that previously stopped at a finding now triggers tenant-scoped alerts, can be packaged for takedown with RDAP-derived contacts~\cite{ref16}, and can leave the platform only through sharing endpoints that enforce TLP semantics~\cite{ref17}. Operational reliability received equal weight: collectors run on cron via a dedicated scheduler process, operators can verify collectors against live or recorded fixtures, and Certificate Transparency backends report failure honestly instead of silent empty success.
+
+\subsection{Phase-2 Objectives}
+The Phase-2 objectives were stated implicitly in the project plan and commit history:
+\begin{enumerate}[leftmargin=*]
+\item Run exposure and fraud collectors on schedules with concurrency, locking, and timeout semantics suitable for Docker Compose.
+\item Provide an offline demonstration dataset and web dashboard views suitable for academic presentation without paid feeds.
+\item Notify analysts when findings are created, escalated, or reopened, without duplicate noise on benign replays.
+\item Implement an abuse-report workflow with contact discovery, approval gates, SLA follow-up, and guarded liveness checks.
+\item Export STIX~2.1 bundles and host a read-only TAXII~2.1 server with tenant row-level security; never export TLP:RED content.
+\item Measure core detection logic offline and expand the automated test suite to cover response and sharing paths.
+\item Document which external collectors are verified on a representative Pakistani banking brand using passive checks only.
+\end{enumerate}
+
+\subsection{Summary of Outcomes}
+All five intelligence modules (Exposure, Fraud, AI Analyst, Intel-to-Detection, AI Threats) have a first working version integrated with the dashboard. Response capabilities (alerts, cases, takedowns) and the sharing plane (STIX, TAXII, MISP JSON, IOC CSV) are implemented and covered by tests. Quantitative evaluation on labelled fixtures shows recall of \textbf{1.0} and precision of \textbf{0.862} (F1 \textbf{0.926}) for typosquat permutation generation, \textbf{100\%} accuracy on nine handcrafted model artefacts (seven true positives, two true negatives), and \textbf{0/8} benign package snippets flagged at codescan score $\geq 30$.
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Literature Review and Standards Context}
+
+Phase~1 already surveyed typosquatting measurement~\cite{ref1,ref2,ref3}, CT-based phishing detection~\cite{ref5,ref6}, and LLM-assisted CTI extraction~\cite{ref7,ref8,ref11}. Phase~2 adds the sharing and registration-data standards that govern how KOOPA exports intelligence:
+
+\textbf{STIX~2.1}~\cite{ref13} provides the structured object types (indicators, infrastructure, malware, relationships) used internally and in outbound bundles. \textbf{TAXII~2.1}~\cite{ref15} defines the discovery, collection, and pagination HTTP interface implemented at \texttt{/taxii2/}. \textbf{TLP~2.0}~\cite{ref17} labels each object with a marking definition; KOOPA defaults exports to TLP:AMBER and applies an SQL filter so TLP:RED never crosses the API boundary. \textbf{RDAP} (JSON responses, RFC~9083)~\cite{ref16} supplies registrar and abuse contacts for domains resolved during takedown drafting.
+
+MISP remains the de facto collaborative sharing hub~\cite{ref12}; KOOPA can emit MISP event JSON or optional push when explicitly enabled. ATT\&CK continues to tag techniques in findings and generated detection content~\cite{ref14}.
+
+\begin{notebox}
+This report does not repeat the Phase-1 comparative table in full. Readers should consult the Phase-1 document for author-by-author critique; here we focus on how standards constrain the Phase-2 sharing design.
+\end{notebox}
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Methodology and Implementation Approach}
+
+\subsection{Engineering Methodology}
+Development followed the architecture in \texttt{docs/ARCHITECTURE.md}: each feature is a pipeline stage or a response/sharing adapter, guarded by PostgreSQL row-level security and API-key roles. Work was committed directly to the main branch in small increments (scheduler, seed demo, alerts, takedowns, verify-collectors, CT honesty, sharing, TLP/TAXII fixes). Each increment added focused tests before documentation.
+
+Validation used three layers:
+\begin{itemize}[leftmargin=*]
+\item \textbf{Unit and integration tests} (\texttt{pytest}) with fakes for DNS, CT streams, HTTP, SMTP, and external LLM calls.
+\item \textbf{Offline evaluation scripts} under \texttt{backend/eval/} that call production code paths on labelled fixtures without network I/O.
+\item \textbf{Live collector verification} (\texttt{koopa verify-collectors --live --record}) for passive checks against documented third-party endpoints, with results captured in \texttt{docs/collector-status.md}.
+\end{itemize}
+
+\subsection{Process Topology}
+KOOPA deliberately separates long-running concerns into distinct processes orchestrated by Docker Compose:
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{|l|L{3.2cm}|Y|}
+\hline
+\rowcolor{TableHeader}\textbf{Process} & \textbf{CLI entry} & \textbf{Responsibility} \\
+\hline
+API & \texttt{uvicorn} & REST API, TAXII server, dashboard static assets \\
+\hline
+Worker & \texttt{koopa worker} & Consumes Redis Streams; normalise, match, score, graph \\
+\hline
+Scheduler & \texttt{koopa scheduler} & Cron due collectors; Redis locks; run history \\
+\hline
+Notifier & \texttt{koopa notifier} & Consumes finding-change events; delivers alert channels \\
+\hline
+Takedown jobs & Inside scheduler tick & SLA, follow-up, liveness (separate interval env) \\
+\hline
+\end{tabularx}
+\end{center}
+
+Decoupling prevents collector scheduling from stalling when the pipeline is backlogged, and ensures alert publication occurs only after the database transaction commits (avoiding races with FastAPI dependency teardown).
+
+\subsection{Updated Architecture (Response and Sharing)}
+\begin{figure}[H]
+\centering
+\begin{imagebox}[width=0.98\textwidth]
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=0.92cm,y=1cm]
+  % sources
+  \foreach \t [count=\i] in {CT logs,DNS,Suspect pages,Telegram,Complaint files,Threat reports} {
+    \node[io, text width=2.15cm, minimum height=0.75cm] (s\i) at (0,7.0-\i*0.98) {\t};
+  }
+  \begin{scope}[on background layer]
+    \node[layer=dark_gray, fit=(s1)(s6)] (src) {};
+  \end{scope}
+  \node[layertitle=dark_gray] at (src.north west) {External sources};
+  % interface
+  \node[stage, text width=2.4cm, minimum height=0.75cm] (i1) at (4.3,6.9) {REST + TAXII};
+  \node[stage, text width=2.4cm, minimum height=0.75cm] (i2) at (7.1,6.9) {Web dashboard};
+  \node[stage, text width=2.4cm, minimum height=0.75cm] (i3) at (9.9,6.9) {CLI};
+  \begin{scope}[on background layer]\node[layer=au_blue, fit=(i1)(i3)] (ifl) {};\end{scope}
+  \node[layertitle=au_blue] at (ifl.north west) {Interface};
+  % sharing
+  \node[novel, text width=2.0cm, minimum height=0.75cm] (sh1) at (13.2,6.9) {STIX export};
+  \node[novel, text width=2.0cm, minimum height=0.75cm] (sh2) at (15.6,6.9) {TAXII 2.1};
+  \node[novel, text width=2.0cm, minimum height=0.75cm] (sh3) at (18.0,6.9) {MISP / IOC CSV};
+  \begin{scope}[on background layer]\node[layer=au_gold, fit=(sh1)(sh3)] (share) {};\end{scope}
+  \node[layertitle=au_gold] at (share.north west) {Sharing (TLP-aware)};
+  % modules
+  \foreach \t/\x [count=\i] in {Exposure/3.4,Fraud/5.5,AI Analyst/7.6,Detection/9.7,AI Threats/11.8} {
+    \node[novel, text width=1.55cm, minimum height=0.75cm] (m\i) at (\x,5.05) {\t};
+  }
+  \begin{scope}[on background layer]\node[layer=au_gold, fit=(m1)(m5)] (mdl) {};\end{scope}
+  \node[layertitle=au_gold] at (mdl.north west) {Modules};
+  % core
+  \foreach \t/\x [count=\i] in {{Pipeline +\\matcher}/3.6,{Risk\\engine}/6.2,{Graph +\\clusters}/8.8,{Findings +\\cases}/11.4} {
+    \node[stage, text width=2.0cm, minimum height=0.85cm] (c\i) at (\x,3.05) {\t};
+  }
+  \begin{scope}[on background layer]\node[layer=au_blue, fit=(c1)(c4)] (core) {};\end{scope}
+  \node[layertitle=au_blue] at (core.north west) {CTI core};
+  % response
+  \node[stage, text width=2.1cm, minimum height=0.75cm] (r1) at (3.6,1.05) {Alerts};
+  \node[stage, text width=2.1cm, minimum height=0.75cm] (r2) at (6.2,1.05) {Cases};
+  \node[stage, text width=2.1cm, minimum height=0.75cm] (r3) at (8.8,1.05) {Takedowns};
+  \begin{scope}[on background layer]\node[layer=au_blue, fit=(r1)(r3)] (resp) {};\end{scope}
+  \node[layertitle=au_blue] at (resp.north west) {Response};
+  % data
+  \node[io, text width=2.5cm, minimum height=0.75cm] (d1) at (12.0,1.05) {PostgreSQL (RLS)};
+  \node[io, text width=2.5cm, minimum height=0.75cm] (d2) at (15.1,1.05) {Redis Streams};
+  \node[io, text width=2.5cm, minimum height=0.75cm] (d3) at (18.2,1.05) {Object store};
+  \begin{scope}[on background layer]\node[layer=dark_gray, fit=(d1)(d3)] (data) {};\end{scope}
+  \node[layertitle=dark_gray] at (data.north west) {Data layer};
+  % LLM
+  \node[novel, text width=1.9cm, minimum height=0.85cm, draw=kf_frame, fill=kf_bg] (llm) at (15.6,5.05) {Optional\\LLM API};
+  % flows
+  \draw[flow] (src.east|-c1) -- node[above, tag]{collect} (core.west|-c1);
+  \draw[flow] (core.north) -- (mdl.south);
+  \draw[flow] (mdl.north) -- (ifl.south);
+  \draw[flow] (ifl.east) -- (share.west);
+  \draw[flow] (core.south) -- (resp.north);
+  \draw[flow] (resp.east) -- (data.west);
+  \draw[flow, <->] (m3.east) -- (llm.west);
+  \draw[flow, dashed] (share.south) to[out=-90,in=90] node[right, tag]{export} (data.north);
+\end{tikzpicture}}
+\end{imagebox}
+\diagramcaption{KOOPA architecture after Phase~2 (Response and Sharing layers).}{fig:architecture-phase2}{Collectors feed the CTI core (matcher, risk, graph, findings). Modules build on the core. The Response layer turns scored findings into analyst workflows. The Sharing layer emits STIX/TAXII/MISP/CSV only after TLP filtering. The optional language-model API is used solely by the AI Analyst module when configured.}
+\end{figure}
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Phase-2 Deliverables}
+
+\subsection{Collector Scheduler}
+Before Phase~2, collectors ran only via \texttt{koopa run-collector}. The scheduler process (\texttt{koopa scheduler}) polls every \texttt{KOOPA\_SCHEDULER\_INTERVAL\_SECONDS} (default 30), ensures per-tenant schedule rows, selects due jobs or explicit ``Run now'' requests, and executes them with bounded concurrency. A Redis lock \texttt{koopa:scheduler:lock:\{tenant\}:\{collector\}} prevents duplicate runs across replicas; timed-out runs retain the lock until TTL expires so a stuck thread cannot double-publish events. Streaming collectors remain enabled but are not cron-due until requested.
+
+\subsection{Demo Seed (\texttt{koopa seed-demo})}
+Academic demonstrations require repeatable data without live phishing ingest. \texttt{seed-demo} creates the fictional Demo Bank tenant with assets, clustered phishing findings on documentation IP ranges, fraud complaints in English, Urdu, and Roman Urdu, detection rules, AI Threats scan history, disabled example alert rules, and three takedown requests in distinct states. Screenshots in Section~8 use this seed.
+
+\subsection{Alerts and Notifier}
+Finding changes publish to \texttt{koopa.findings} after commit. The notifier matches enabled rules (minimum severity, module/category filters, change kinds) and delivers webhook, Slack, or email messages with idempotent dedupe keys. Identical re-ingests with \texttt{change\_kind=None} do not alert; escalations and reopens generate new deliveries. Channel secrets are encrypted at rest; outbound URLs pass SSRF checks.
+
+\subsection{Takedown Engine}
+Takedowns bind to findings that match tenant assets. Contact discovery combines RDAP (domain and resolved IP) with a static platform directory; form-only contacts force manual send mode. States progress from draft through approved, submitted, acknowledged, to taken\_down, with rejection and failure paths. Scheduler-driven jobs enforce SLA overdue alerts, capped automatic follow-ups, and HTTP liveness with SSRF-checked redirect hops. SMTP defaults to dry-run unless configured.
+
+\subsection{Collector Verification and CT Honesty}
+\texttt{koopa verify-collectors} exercises registered collectors against live networks or recorded fixtures under \texttt{backend/tests/fixtures/live/}. A key Phase-2 fix distinguishes \texttt{ok-empty} (source answered, zero matches) from \texttt{not-verified (source error)} when \texttt{crt.sh} returns 502 or certstream is unreachable. The CT collector's \texttt{auto} backend probes certstream then falls back to incremental \texttt{crt.sh} polling with backoff on 429/502.
+
+\subsection{Intelligence Sharing and TLP}
+Sharing endpoints under \texttt{/v1/sharing} and the read-only TAXII server export tenant findings as STIX~2.1 with deterministic UUIDv5 identifiers, marking definitions, and external references back to KOOPA finding URLs. Policy summary:
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{|l|Y|}
+\hline
+\rowcolor{TableHeader}\textbf{Rule} & \textbf{Behaviour} \\
+\hline
+Default export TLP & TLP:AMBER (tenant override: clear, green, amber, amber+strict) \\
+\hline
+Finding \texttt{tlp} column & \texttt{NULL} inherits tenant default; explicit values override \\
+\hline
+TLP:RED & Never exported via TAXII, STIX bundle, MISP JSON, or IOC CSV \\
+\hline
+\texttt{koopa-indicators} collection & severity $\geq$ high, confidence $\geq 0.7$, status not resolved/false\_positive \\
+\hline
+MISP push & Disabled unless \texttt{KOOPA\_SHARING\_MISP\_PUSH\_ENABLED=true} \\
+\hline
+\end{tabularx}
+\end{center}
+
+Commit \texttt{cea5154} corrected TLP inheritance for findings with null TLP, TAXII object pagination cursors, and round-trip tests with \texttt{taxii2-client}, stabilising the suite at 417 passed.
+
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Module Implementation Status}
+
+\subsection{Exposure Intelligence}
+The Exposure module combines permutation generation (homoglyph, combosquat, TLD-swap, and related fuzzers), DNS resolution, optional CT streaming with honest backend fallback, and guarded page analysis. Asset matching links live lookalikes to tenant domains; page checks run only on brand-containing candidates, not on owned domains. API routes support permutation preview, on-demand scans, and single-URL analysis.
+
+\subsection{Fraud Intelligence}
+The Fraud module ingests complaint files, extracts Pakistani phone numbers, wallets, and IBANs, classifies English, Urdu, and Roman Urdu text, and tracks repeat scam numbers. Sensitive fields such as CNIC and OTP values are masked before persistence. Findings correlate with exposure data when scam messages reference the same infrastructure.
+
+\subsection{AI Analyst}
+The AI Analyst module provides report ingestion, IOC and TTP extraction, STIX bundle export, natural-language Q\&A with citations, and briefings. Retrieval is tenant-scoped; when no optional language-model API key is configured, narrative features degrade gracefully (for example, briefings without generated prose). Every answer is expected to cite finding and entity identifiers drawn from the database, not from model parametric knowledge.
+
+\subsection{Intel-to-Detection}
+Detection generates Sigma, YARA, KQL, and SPL artefacts from findings and exposes an ATT\&CK coverage map. Rules are versioned in the database and surfaced in the dashboard. One automated test is skipped when the optional \texttt{yara-python} native extension is not installed on the host; this accounts for the single skipped test in the full suite count.
+
+\subsection{AI Threats}
+AI Threats watches model hubs and package registries, scans uploaded model bytes with static pickletools analysis, scores PyPI/npm snippets for suspicious install behaviour, and flags typosquat package names against a popular-name list. Collectors can run offline in tests using crafted archives mirroring unit-test fixtures.
+
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Quantitative Evaluation}
+
+Offline evaluation scripts live in \texttt{backend/eval/} and invoke production modules without network access. Results below were produced on Windows~11 with Python~3.14.5 in December~2026.
+
+\subsection{Typosquat Permutation Recall (\texttt{eval/typosquat\_recall.py})}
+The script labels 35 fictional candidate domains across three demo seeds and compares them to the output of \texttt{koopa.modules.exposure.permutations.generate} using the same configuration path as the \texttt{exposure.typosquat} collector.
+
+\begin{resultbox}{Typosquat permutation metrics (labelled fixture set)}
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Recall & 1.0 \\
+Precision & 0.862 \\
+F1 score & 0.926 \\
+True positives & 25 \\
+True negatives & 6 \\
+False positives & 4 \\
+False negatives & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{resultbox}
+
+Recall of 1.0 indicates every labelled positive variant appeared in generator output (subject to \texttt{max\_candidates}). The four false positives are weak subdomain splits judged negative in the fixture (for example, \textit{demo.bank.com.pk}); these motivate post-generation filtering before page checks.
+
+\subsection{Malicious Model Artefact Detection (\texttt{eval/pickle\_detect.py})}
+Nine byte samples (pickle, PyTorch zip, gzip-wrapped pickle, GGUF template, safetensors clean) are scanned with \texttt{modelscan.scan\_bytes}. Harmful labels count verdicts \texttt{malicious} or \texttt{suspicious} as positive.
+
+\begin{resultbox}{Pickle / model scan metrics}
+Accuracy \textbf{1.0}; \textbf{7} true positives, \textbf{2} true negatives; zero false positives and false negatives on the fixture set.
+\end{resultbox}
+
+This demonstrates static detection of obviously malicious pickle opcodes and formats covered by unit tests; it is not a representative production malware corpus.
+
+\subsection{Package Codescan False Positives (\texttt{eval/codescan\_fp.py})}
+Eight benign synthetic package layouts (requests, numpy, transformers, fastapi, langchain-core, lodash, and others) are scanned with \texttt{codescan.scan\_files} using the same suspicious threshold (score $\geq 30$) as \texttt{analysis.py}. Three malicious or typosquat control packages must flag.
+
+\begin{resultbox}{Codescan benign controls at score $\geq 30$}
+\textbf{0/8} benign packages flagged at the suspicious threshold; \textbf{0/8} at the malicious threshold (75). All \textbf{3/3} control packages flagged as expected.
+\end{resultbox}
+
+\subsection{Regression Test Suite Statistics}
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{|l|Y|}
+\hline
+\rowcolor{TableHeader}\textbf{Measurement} & \textbf{Result} \\
+\hline
+Full run (\texttt{pytest -q}, after commit \texttt{cea5154}) & 417 passed, 1 skipped \\
+\hline
+Collect-only (\texttt{eval/suite\_stats.py}) & 418 tests collected \\
+\hline
+Skipped test & YARA rule generation when \texttt{yara-python} is absent \\
+\hline
+\end{tabularx}
+\end{center}
+
+The growth from 231 tests (Phase~1 report) to 418 collected tests reflects scheduler, alerts, takedowns, sharing/TAXII, verify-collectors, and expanded module coverage.
+
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Functional and Integration Testing}
+
+Phase~2 extended the Phase-1 test catalogue with cases for operational and export behaviour. The table lists representative cases; all marked \textbf{Passed} are enforced by automated tests in the repository.
+
+{\small
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{1.1cm}|>{\raggedright\arraybackslash}p{2.5cm}|>{\raggedright\arraybackslash}p{3.4cm}|>{\raggedright\arraybackslash}p{4.6cm}|>{\raggedright\arraybackslash}p{1.4cm}|}
+\hline
+\rowcolor{TableHeader}\textbf{ID} & \textbf{Area} & \textbf{Input / action} & \textbf{Expected outcome} & \textbf{Status} \\
+\hline
+\endfirsthead
+\hline
+\rowcolor{TableHeader}\textbf{ID} & \textbf{Area} & \textbf{Input / action} & \textbf{Expected outcome} & \textbf{Status} \\
+\hline
+\endhead
+TC-P2-01 & Scheduler & Due cron collector with Redis lock held & Second replica skips; lock TTL prevents duplicate publish & Passed \\ \hline
+TC-P2-02 & Scheduler & Collector raises \texttt{NotConfigured} & Run status \texttt{skipped}; schedule records reason & Passed \\ \hline
+TC-P2-03 & Alerts & Finding created above rule threshold & Webhook receives JSON once per dedupe key & Passed \\ \hline
+TC-P2-04 & Alerts & Identical event replay & No second alert (\texttt{change\_kind=None}) & Passed \\ \hline
+TC-P2-05 & Takedown & Create from finding without asset match & HTTP 422; no draft & Passed \\ \hline
+TC-P2-06 & Takedown & Approve + submit in dry-run & SMTP not contacted; timeline event recorded & Passed \\ \hline
+TC-P2-07 & Takedown liveness & Redirect to private IP & Probe blocked; outcome unknown & Passed \\ \hline
+TC-P2-08 & Sharing & Finding marked TLP:RED & Absent from STIX bundle and TAXII objects & Passed \\ \hline
+TC-P2-09 & Sharing & Finding \texttt{tlp=NULL} & Inherits tenant default (AMBER) in export markings & Passed \\ \hline
+TC-P2-10 & TAXII & Paginate objects with \texttt{added\_after} & Stable cursors; no duplicate STIX ids & Passed \\ \hline
+TC-P2-11 & Verify & CT backend unreachable & Status not reported as ok-empty & Passed \\ \hline
+TC-P2-12 & Exposure CT & \texttt{ct\_backend=auto} & Certstream failure triggers crt.sh poll & Passed \\ \hline
+TC-P2-13 & AI Threats & Evil pickle bytes & Verdict malicious without executing pickle & Passed \\ \hline
+TC-P2-14 & Detection & Critical finding IOCs & Sigma YAML validates; ATT\&CK tags present & Passed \\ \hline
+TC-P2-15 & Tenancy & Sharing API key tenant A & Cannot read tenant B STIX objects (RLS) & Passed \\ \hline
+\end{longtable}}
+
+\begin{notebox}
+\textbf{Passed} indicates coverage by automated tests. Live SMTP, Telegram, and optional language-model API paths are tested with fakes or skipped when credentials are absent; see collector verification for live network results.
+\end{notebox}
+
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Dashboard Demonstration}
+
+The web dashboard at \texttt{/app} exposes findings, cases, campaign graph, per-module views, collector schedules, alerts, takedowns, and sharing settings. Screenshots below map to \texttt{docs/report/img/01-findings.png} through \texttt{06-graph.png}.
+
+\reportscreenshot{01-findings.png}{Findings list with severity and module filters.}{fig:scr-findings}
+
+\reportscreenshot{02-alerts.png}{Alerts settings: channels, rules, and delivery history.}{fig:scr-alerts}
+
+\reportscreenshot{03-takedowns.png}{Takedown requests with status and SLA indicators.}{fig:scr-takedowns}
+
+\reportscreenshot{04-sharing.png}{Sharing settings: TLP default, TAXII discovery URL, export actions.}{fig:scr-sharing}
+
+\reportscreenshot{05-collectors.png}{Collector schedules and last run status.}{fig:scr-collectors}
+
+\reportscreenshot{06-graph.png}{Campaign graph cluster linking shared infrastructure.}{fig:scr-graph}
+
+\subsection{Demonstration Script}
+A five-minute academic walkthrough aligns with \texttt{docs/demo.md}: start from overview metrics, drill into a phishing finding, open the phishing wave case, show the shared-IP graph cluster, inspect fraud top numbers, skim AI Analyst briefing (narrative off without LLM key), review detection coverage gaps, and finish on collectors plus sharing export URLs.
+
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Live Collector Verification (HBL Passive Campaign)}
+
+On 2026-12-16 the team ran \texttt{koopa verify-collectors --live --record --brand HBL --domains hbl.com,hblibank.com.pk}. The brand is not owned by the project; only passive checks (DNS, RDAP, registry metadata, lookalike page probes on discovered names) were performed. User-Agent: \texttt{KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)}.
+
+{\small
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{|>{\raggedright\arraybackslash}p{2.6cm}|>{\raggedright\arraybackslash}p{1.6cm}|>{\raggedright\arraybackslash}p{4.0cm}|>{\raggedright\arraybackslash}p{2.5cm}|}
+\hline
+\rowcolor{TableHeader}\textbf{Collector / helper} & \textbf{Verify date} & \textbf{Result} & \textbf{Notes} \\
+\hline
+\endfirsthead
+\hline
+\rowcolor{TableHeader}\textbf{Collector / helper} & \textbf{Verify date} & \textbf{Result} & \textbf{Notes} \\
+\hline
+\endhead
+\texttt{exposure.typosquat} & 2026-12-16 & ok (50 events) & DNS A/AAAA/MX/NS; concurrency $\leq 10$ \\ \hline
+\texttt{exposure.ct-stream} & 2026-12-16 & mixed & Fixture ok; live \texttt{crt.sh} often 502 $\rightarrow$ not-verified \\ \hline
+\texttt{exposure.page-check} & 2026-12-16 & ok-empty & 5 candidates, 2 live, 0 phishing \\ \hline
+\texttt{fraud.reports-file} & 2026-12-16 & ok & Local CSV/JSONL fixture \\ \hline
+\texttt{fraud.telegram} & --- & not verified & No Telethon credentials in environment \\ \hline
+\texttt{ai\_threats.model-watch} & 2026-12-16 & ok-empty & Public Hugging Face search; no malicious HBL models \\ \hline
+\texttt{ai\_threats.package-watch} & 2026-12-16 & ok-empty & PyPI/npm probes; no malicious verdicts \\ \hline
+\texttt{helper.rdap} & 2026-12-16 & ok & Abuse contact for \textit{hbl.com} via rdap.org \\ \hline
+\texttt{helper.pypi} / \texttt{npm} / \texttt{huggingface} & 2026-12-16 & ok & Metadata probes \\ \hline
+\texttt{helper.analyst-fetch} & 2026-12-16 & ok & SSRF-guarded GET to \textit{example.com} \\ \hline
+\texttt{helper.analyst-llm} & --- & not verified & No optional language-model API key \\ \hline
+\texttt{helper.smtp} & --- & not verified & No takedown SMTP host configured \\ \hline
+\end{longtable}}
+
+\begin{keyfindingbox}[title={Verification policy}]
+Verify never promotes a source failure to \texttt{ok-empty}. Operators should set \texttt{KOOPA\_CT\_CERTSTREAM\_URL} to a self-hosted certstream when the public feed is blocked; until then, CT-backed findings in production should treat crt.sh instability as an operational risk, not a silent absence of threat.
+\end{keyfindingbox}
+
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Security and Privacy}
+
+\subsection{Controls Implemented}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Row-level security.} Tenant tables enforce \texttt{tenant\_id} predicates; the API connects as a non-owner role so RLS cannot be bypassed by application bugs that omit a WHERE clause.
+\item \textbf{Encrypted secrets.} Alert channel credentials and MISP API keys are stored with Fernet under \texttt{KOOPA\_SECRET\_KEY}; the dashboard never echoes decrypted secrets back.
+\item \textbf{SSRF guards.} Outbound webhooks, MISP URLs, analyst fetch, and takedown liveness resolve hosts and reject private or link-local destinations; redirects are re-validated.
+\item \textbf{TLP:RED holdback.} Export SQL uses \texttt{tlp IS DISTINCT FROM 'red'}; TAXII, STIX, MISP JSON, and IOC CSV share the same filter.
+\item \textbf{Dry-run defaults.} Takedown email send defaults to dry-run so academic deployments do not contact registrars accidentally.
+\item \textbf{Network isolation in tests.} \texttt{tests/conftest.py} patches \texttt{socket.socket.connect} to refuse non-local hosts, preventing accidental live calls during \texttt{pytest}.
+\end{itemize}
+
+\subsection{Ethics of Collection and Takedown}
+Passive verification against third-party brands (for example HBL) uses only public DNS, RDAP, and registry metadata; page checks target discovered lookalikes, not the brand's official sites. Abuse reports require analyst or admin approval and should remain dry-run until an authorised operator owns the brand relationship. KOOPA is defensive: it does not provide offensive scanning of arbitrary third-party assets.
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Challenges and Lessons Learned}
+
+\begin{itemize}[leftmargin=*]
+\item \textbf{Codescan false positives.} Early package heuristics flagged legitimate SDK usage (for example OpenAI client patterns). Thresholds and rule weighting were tightened; the offline eval now records score~5 on a benign SDK snippet without crossing the suspicious threshold of~30 (\texttt{eval/codescan\_fp.py}).
+\item \textbf{Publish-before-commit races.} Alert outbox events published inside a request before the SQL transaction committed, so workers observed missing rows. Commit~\texttt{5f0f7cd} publishes only after commit.
+\item \textbf{Liveness false downs.} Redirects and SSRF edge cases caused healthy phishing pages to appear down. Commit~\texttt{ae444f8} hardened redirect handling and private-IP rejection.
+\item \textbf{CT source reliability.} Public certstream timeouts and intermittent \texttt{crt.sh} HTTP~502 produced misleading empty successes. Commit~\texttt{af4f974} introduced \texttt{ct\_backend=auto} and honest verify statuses.
+\item \textbf{TAXII client compatibility.} In-thread uvicorn shared the pytest asyncio loop with asyncpg and returned HTTP~500; Basic auth username/password order also mismatched TAXII clients. Commit~\texttt{cea5154} uses a subprocess server, object-level cursors, and documents \texttt{user=anything}, \texttt{password=api-key}.
+\item \textbf{Nullable TLP.} Storing default \texttt{amber} on every finding ignored tenant \texttt{sharing.default\_tlp}. Migration~\texttt{0009} converts historical amber to NULL so inheritance works.
+\end{itemize}
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Phase-1 Plan versus Phase-2 Delivery}
+
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{|L{2.4cm}|Y|Y|Y|}
+\hline
+\rowcolor{TableHeader}\textbf{Area} & \textbf{Phase-1 plan} & \textbf{Done in Phase~2} & \textbf{Deferred} \\
+\hline
+CTI core & Pipeline, matcher, risk, graph, RLS API & Stable; findings expose optional TLP & Keycloak SSO \\
+\hline
+Exposure & CT, typosquat, page check & Scheduler, CT auto/crt.sh honesty, verify harness & JS-rendered phishing sandbox \\
+\hline
+Fraud & File + Telegram, Urdu text & File path + tests; Telegram client exists & Live Telegram without credentials \\
+\hline
+AI Analyst & Reports, Ask, briefings & Implemented with graceful no-key mode & Local LLM runtime \\
+\hline
+Detection & Sigma/YARA/KQL/SPL + ATT\&CK & Implemented; YARA optional & Continuous SIEM push \\
+\hline
+AI Threats & Models, packages, injection & Implemented + offline evals & Continuous hub monitoring at scale \\
+\hline
+Dashboard & Planned & Shipped at \texttt{/app} with seed-demo & --- \\
+\hline
+Alerts & Mentioned & Channels, rules, notifier, SSRF, dedupe & Teams connector \\
+\hline
+Takedowns & Mentioned & RDAP, approval, SLA, liveness, dry-run & Production SMTP by default \\
+\hline
+Sharing & STIX/TAXII/MISP in roadmap & STIX, TAXII~2.1, MISP JSON, gated push & Always-on live MISP sync \\
+\hline
+Identity / dark web & Architecture modules & --- & Still future work \\
+\hline
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Limitations and Future Work}
+
+\subsection{Technical Limitations}
+\begin{itemize}[leftmargin=*]
+\item Page analysis uses static HTML without a JavaScript sandbox; credential-harvesting kits that render only in the browser may be under-reported until Playwright workers land.
+\item DNS-only registration checks miss registered domains without resolving records; wildcard DNS can create false live signals for subdomain permutations.
+\item Takedown liveness reduces SSRF risk via per-hop checks but cannot fully eliminate DNS rebinding between resolve and connect.
+\item Sharing exports depend on correct TLP labelling by analysts; RED holdback is enforced in SQL, but mis-labelled amber data can still leave the tenant.
+\item Offline evaluations use fictional brands and handcrafted malware bytes; metrics demonstrate regression safety, not field false-positive rates.
+\end{itemize}
+
+\subsection{Planned Enhancements}
+Identity and attack-surface collectors from the architecture roadmap (subdomain discovery, nuclei, stealer-log intel) remain future work. Full local LLM deployment for air-gapped tenants, production Telegram ingestion with stored credentials, and non-dry-run SMTP with organisational approval are deployment tasks rather than coursework blockers.
+
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Project Timeline (Phase 2 Completion)}
+
+\begin{figure}[H]
+\centering
+\begin{imagebox}[width=0.98\textwidth]
+\begin{tikzpicture}[x=0.72cm, y=-0.62cm]
+  \foreach \w in {1,...,10} {
+    \node[font=\scriptsize\bfseries, color=dark_blue] at (\w-0.5,0) {W\w};
+    \draw[gray!35] (\w-1,0.5) -- (\w-1,12.0);
+  }
+  \draw[gray!35] (10,0.5) -- (10,12.0);
+  \newcommand{\task}[5]{%
+    \node[anchor=east, font=\scriptsize, text width=5.7cm, align=right] at (-0.2,#1) {#2};
+    \fill[#5, rounded corners=1.5pt] (#3-1+0.06,#1-0.22) rectangle (#4-0.06,#1+0.22);}
+  \task{1}{Phase-1 planning and core MVP}{1}{2}{au_blue}
+  \task{2}{Dashboard and remaining modules}{2}{4}{au_gold}
+  \task{3}{Collector scheduler}{4}{5}{au_blue}
+  \task{4}{Alerts + notifier}{5}{6}{au_blue}
+  \task{5}{Takedown engine + liveness}{6}{7}{au_gold}
+  \task{6}{verify-collectors + CT honesty}{7}{8}{au_blue}
+  \task{7}{STIX/TAXII sharing + TLP fixes}{8}{9}{au_gold}
+  \task{8}{Offline eval harness + seed-demo}{8}{9}{au_blue}
+  \task{9}{Integration testing (418 tests)}{9}{10}{au_blue}
+  \task{10}{Phase-2 documentation}{10}{10}{PrimaryEmerald}
+\end{tikzpicture}
+\end{imagebox}
+\diagramcaption{KOOPA --- revised ten-week timeline with Phase-2 execution bars.}{fig:gantt-phase2}{Weeks~1--2 correspond to Phase-1 deliverables already submitted. Weeks~2--9 added modules, response workflows, sharing, and verification. Week~10 captures evaluation, screenshots, and this report.}
+\end{figure}
+
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Conclusion}
+
+Phase~2 transformed KOOPA from a core-plus-modules prototype into an operable external threat exposure platform with scheduled collection, analyst notification, abuse reporting, and standards-aligned sharing. Engineering evidence includes 417 passing automated tests, honest CT verification semantics, and offline metrics that characterise permutation recall, model scanning, and codescan specificity on controlled fixtures.
+
+The dashboard and \texttt{seed-demo} tenant allow an academic audience to inspect realistic workflows without relying on commercial threat feeds or paid LLM keys. Passive verification against HBL domains confirms that DNS typosquat and RDAP helpers behave as designed, while documenting real-world fragility of the public \texttt{crt.sh} dependency.
+
+Remaining gaps---Telegram fraud ingestion, optional language-model API integration in production, SMTP-delivered takedowns, and expanded attack-surface collectors---are bounded by credentials and scope rather than unknown design. KOOPA therefore meets the Phase-2 goal of demonstrating unified external threat intelligence from collection through correlation, response, and controlled export.
+
+
+% =====================================================================
+\reportbreak
+\reportsection{}{References}
+\begingroup
+\renewcommand{\section}[2]{}
+\begin{thebibliography}{17}
+\bibitem{ref1} P. Agten, W. Joosen, F. Piessens, and N. Nikiforakis, ``Seven months' worth of mistakes: A longitudinal study of typosquatting abuse,'' in \textit{Proc. Network and Distributed System Security Symposium (NDSS)}, 2015.
+\bibitem{ref2} P. Kintis \textit{et al.}, ``Hiding in plain sight: A longitudinal study of combosquatting abuse,'' in \textit{Proc. ACM Conference on Computer and Communications Security (CCS)}, 2017.
+\bibitem{ref3} F. Quinkert, T. Lauinger, W. Robertson, E. Kirda, and T. Holz, ``It's not what it looks like: Measuring attacks and defensive registrations of homograph domains,'' in \textit{Proc. IEEE Conference on Communications and Network Security (CNS)}, 2019, pp. 259--267.
+\bibitem{ref4} T. Koide, N. Fukushi, H. Nakano, and D. Chiba, ``PhishReplicant: A language model-based approach to detect generated squatting domain names,'' in \textit{Proc. Annual Computer Security Applications Conference (ACSAC)}, 2023.
+\bibitem{ref5} E. Fasllija, H. F. Eni\c{s}er, and B. Pr\"{u}nster, ``Phish-Hook: Detecting phishing certificates using certificate transparency logs,'' in \textit{Proc. SecureComm}, 2019, pp. 320--334.
+\bibitem{ref6} A. Drichel, V. Drury, J. von Brandt, and U. Meyer, ``Finding phish in a haystack: A pipeline for phishing classification on certificate transparency logs,'' in \textit{Proc. International Conference on Availability, Reliability and Security (ARES)}, 2021.
+\bibitem{ref7} G. Husari, E. Al-Shaer, M. Ahmed, B. Chu, and X. Niu, ``TTPDrill: Automatic and accurate extraction of threat actions from unstructured text of CTI sources,'' in \textit{Proc. Annual Computer Security Applications Conference (ACSAC)}, 2017.
+\bibitem{ref8} K. Satvat, R. Gjomemo, and V. N. Venkatakrishnan, ``Extractor: Extracting attack behavior from threat reports,'' in \textit{Proc. IEEE European Symposium on Security and Privacy (EuroS\&P)}, 2021.
+\bibitem{ref9} V. Legoy, M. Caselli, C. Seifert, and A. Peter, ``Automated retrieval of ATT\&CK tactics and techniques for cyber threat reports,'' arXiv:2004.14322, 2020.
+\bibitem{ref10} M. T. Alam, D. Bhusal, Y. Park, and N. Rastogi, ``Looking beyond IoCs: Automatically extracting attack patterns from external CTI,'' in \textit{Proc. International Symposium on Research in Attacks, Intrusions and Defenses (RAID)}, 2023.
+\bibitem{ref11} Y. Cheng, O. Bajaber, S. A. Tsegai, D. Song, and P. Gao, ``CTINexus: Automatic cyber threat intelligence knowledge graph construction using large language models,'' in \textit{Proc. IEEE European Symposium on Security and Privacy (EuroS\&P)}, 2025.
+\bibitem{ref12} C. Wagner, A. Dulaunoy, G. Wagener, and A. Iklody, ``MISP: The design and implementation of a collaborative threat intelligence sharing platform,'' in \textit{Proc. ACM Workshop on Information Sharing and Collaborative Security (WISCS)}, 2016.
+\bibitem{ref13} OASIS, ``STIX Version 2.1,'' OASIS Standard, 2021.
+\bibitem{ref14} B. E. Strom \textit{et al.}, ``MITRE ATT\&CK: Design and philosophy,'' The MITRE Corporation, Technical Report, 2018.
+\bibitem{ref15} OASIS, ``Trusted Automated Exchange of Indicator Information (TAXII) Version 2.1,'' OASIS Standard, 2021.
+\bibitem{ref16} A. Newton, B. Ellacott, and N. Kong, ``JSON Responses for the Registration Data Access Protocol (RDAP),'' RFC 9083, IETF, June 2021.
+\bibitem{ref17} Forum of Incident Response and Security Teams (FIRST), ``Traffic Light Protocol (TLP) Version 2.0,'' July 2022.
+\end{thebibliography}
+\endgroup
+
+% =====================================================================
+\reportbreak
+\reportsection{}{Appendix}
+
+\subsection{Appendix A: Phase-2 CLI Commands}
+\begin{commandbox}
+\small
+\texttt{\detokenize{docker compose up -d --build}}\\
+\texttt{\detokenize{docker compose exec api koopa migrate}}\\
+\texttt{\detokenize{docker compose exec api koopa seed-demo}}\\
+\texttt{\detokenize{docker compose exec api koopa scheduler}} \hfill\# collector cron\\
+\texttt{\detokenize{docker compose exec api koopa notifier}} \hfill\# alert deliveries\\
+\texttt{\detokenize{docker compose exec api koopa verify-collectors --live --record --brand HBL --domains hbl.com,hblibank.com.pk}}\\
+\texttt{\detokenize{cd backend && .\.venv\Scripts\python eval\typosquat_recall.py}}\\
+\texttt{\detokenize{cd backend && .\.venv\Scripts\python -m pytest -q}}
+\end{commandbox}
+
+\subsection{Appendix B: Sharing and TAXII Endpoints}
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{|l|L{2.8cm}|Y|L{2.0cm}|}
+\hline
+\rowcolor{TableHeader}\textbf{Area} & \textbf{Method} & \textbf{Path} & \textbf{Min. role} \\
+\hline
+Sharing config & GET/PUT & /v1/sharing/config & Viewer / Admin \\ \hline
+STIX bundle & GET & /v1/sharing/stix/bundle & Viewer \\ \hline
+MISP event & GET & /v1/sharing/misp/event & Viewer \\ \hline
+IOC export & GET & /v1/sharing/iocs, /iocs.csv & Viewer \\ \hline
+MISP push & POST & /v1/sharing/misp/push & Analyst \\ \hline
+TAXII discovery & GET & /taxii2/ & Viewer (API key) \\ \hline
+TAXII collection & GET & /taxii2/koopa/collections/koopa-indicators/objects/ & Viewer \\ \hline
+Alerts & GET/POST & /v1/alerts/channels, /rules, /deliveries & Analyst \\ \hline
+Takedowns & GET/POST/PATCH & /v1/takedowns & Analyst \\ \hline
+Collectors & GET/POST & /v1/collectors, /\{name\}/run & Admin / Analyst \\ \hline
+\end{tabularx}
+\end{center}
+
+\subsection{Appendix C: Evaluation Artefact Paths}
+\begin{center}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{|l|Y|}
+\hline
+\rowcolor{TableHeader}\textbf{Script} & \textbf{Output} \\
+\hline
+\texttt{eval/typosquat\_recall.py} & \texttt{eval/results/typosquat\_recall.json} \\
+\hline
+\texttt{eval/pickle\_detect.py} & \texttt{eval/results/pickle\_detect.json} \\
+\hline
+\texttt{eval/codescan\_fp.py} & \texttt{eval/results/codescan\_fp.json} \\
+\hline
+\texttt{eval/suite\_stats.py} & \texttt{eval/results/suite\_stats.json} \\
+\hline
+\end{tabularx}
+\end{center}
+
+\subsection{Appendix D: Environment Variables (Response and Sharing)}
+\begin{resultbox}{Selected configuration}
+\textbf{Scheduler:} \texttt{KOOPA\_SCHEDULER\_INTERVAL\_SECONDS}, \texttt{KOOPA\_SCHEDULER\_CONCURRENCY}, \texttt{KOOPA\_SCHEDULER\_RUN\_TIMEOUT}.\\
+\textbf{Alerts:} \texttt{KOOPA\_SECRET\_KEY}, \texttt{KOOPA\_ALERTS\_GROUP}, rate limits and backoff caps documented in \texttt{docs/alerts.md}.\\
+\textbf{Takedowns:} \texttt{KOOPA\_TAKEDOWN\_DRY\_RUN} (default true), SMTP and SLA variables in \texttt{docs/takedowns.md}.\\
+\textbf{Sharing:} \texttt{KOOPA\_PUBLIC\_URL}, \texttt{KOOPA\_SHARING\_DEFAULT\_TLP=amber}, \texttt{KOOPA\_SHARING\_MISP\_PUSH\_ENABLED=false}.\\
+\textbf{CT:} \texttt{KOOPA\_CT\_CERTSTREAM\_URL}, crt.sh backoff on 502/429.
+\end{resultbox}
+
+\end{document}

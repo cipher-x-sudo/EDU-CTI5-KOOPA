@@ -1,0 +1,96 @@
+{
+  "accuracy": 1.0,
+  "command": "D:\\University\\Sem-5\\LAB\\CTI\\project\\EDU-CTI5-KOOPA\\backend\\.venv\\Scripts\\python.exe eval\\pickle_detect.py",
+  "counts": {
+    "fn": 0,
+    "fp": 0,
+    "samples": 9,
+    "tn": 2,
+    "tp": 7
+  },
+  "dataset": "eval\\datasets\\pickle_samples\\manifest.json",
+  "eval": "pickle_detect",
+  "generated_at": "2026-12-16T18:30:10.974190+00:00",
+  "limitations": [
+    "Tiny handcrafted fixture set mirroring unit-test patterns; not a representative corpus.",
+    "Suspicious and malicious labels count as harmful for TP/FN; scanner verdicts may differ.",
+    "Does not cover every model container format or ONNX/protobuf edge cases.",
+    "Bytes are never loaded/unpickled beyond static pickletools analysis inside modelscan."
+  ],
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.5",
+  "samples": [
+    {
+      "expected": "malicious",
+      "filename": "model.pkl",
+      "format": "pickle",
+      "id": "evil_pickle_p0",
+      "outcome": "tp",
+      "verdict": "malicious"
+    },
+    {
+      "expected": "malicious",
+      "filename": "model.pkl",
+      "format": "pickle",
+      "id": "evil_pickle_p4",
+      "outcome": "tp",
+      "verdict": "malicious"
+    },
+    {
+      "expected": "malicious",
+      "filename": "weights.pkl",
+      "format": "pickle",
+      "id": "evil_pickle_p5",
+      "outcome": "tp",
+      "verdict": "malicious"
+    },
+    {
+      "expected": "clean",
+      "filename": "checkpoint.pt",
+      "format": "pickle",
+      "id": "benign_checkpoint",
+      "outcome": "tn",
+      "verdict": "clean"
+    },
+    {
+      "expected": "suspicious",
+      "filename": "x.pkl",
+      "format": "pickle",
+      "id": "unknown_import",
+      "outcome": "tp",
+      "verdict": "suspicious"
+    },
+    {
+      "expected": "malicious",
+      "filename": "pytorch_model.bin",
+      "format": "pytorch-zip",
+      "id": "pytorch_zip_evil",
+      "outcome": "tp",
+      "verdict": "malicious"
+    },
+    {
+      "expected": "malicious",
+      "filename": "model.joblib",
+      "format": "pickle+gzip",
+      "id": "gzip_evil",
+      "outcome": "tp",
+      "verdict": "malicious"
+    },
+    {
+      "expected": "clean",
+      "filename": "model.safetensors",
+      "format": "safetensors",
+      "id": "safetensors_clean",
+      "outcome": "tn",
+      "verdict": "clean"
+    },
+    {
+      "expected": "malicious",
+      "filename": "m.gguf",
+      "format": "gguf",
+      "id": "gguf_template",
+      "outcome": "tp",
+      "verdict": "malicious"
+    }
+  ]
+}

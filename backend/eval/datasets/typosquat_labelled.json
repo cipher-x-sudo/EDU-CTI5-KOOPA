@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "description": "Fictional brand domains only (demo evaluation). Labels are human judgements of impersonation risk for permutations the exposure engine might emit.",
+  "rows": [
+    {"seed_domain": "demobank.com.pk", "candidate": "demobank-login.com.pk", "label": "positive", "note": "dictionary affix login"},
+    {"seed_domain": "demobank.com.pk", "candidate": "emobank.com.pk", "label": "positive", "note": "omission (leading d)"},
+    {"seed_domain": "demobank.com.pk", "candidate": "demoban.com.pk", "label": "positive", "note": "omission (trailing k)"},
+    {"seed_domain": "demobank.com.pk", "candidate": "demobank.com", "label": "positive", "note": "tld-swap to .com"},
+    {"seed_domain": "demobank.com.pk", "candidate": "demobank-secure.com.pk", "label": "positive", "note": "dictionary affix secure"},
+    {"seed_domain": "demobank.com.pk", "candidate": "my-demobank.com.pk", "label": "positive", "note": "dictionary prefix my"},
+    {"seed_domain": "demobank.com.pk", "candidate": "de-mobank.com.pk", "label": "positive", "note": "hyphenation"},
+    {"seed_domain": "demobank.com.pk", "candidate": "xn--emobank-y6a.com.pk", "label": "positive", "note": "homoglyph (Cyrillic e)"},
+    {"seed_domain": "demobank.com.pk", "candidate": "demobank.co", "label": "positive", "note": "tld-swap .co"},
+    {"seed_domain": "demobank.com.pk", "candidate": "demobanka.com.pk", "label": "positive", "note": "character addition"},
+    {"seed_domain": "demobank.com.pk", "candidate": "demo.bank.com.pk", "label": "negative", "note": "subdomain split; weak lookalike (demo label)"},
+    {"seed_domain": "demobank.com.pk", "candidate": "dem.obank.com.pk", "label": "negative", "note": "subdomain split; weak lookalike (demo label)"},
+    {"seed_domain": "demobank.com.pk", "candidate": "totally-unrelated-shop.com", "label": "negative", "note": "unrelated; should not appear in generator output"},
+    {"seed_domain": "demobank.com.pk", "candidate": "example-cdn.net", "label": "negative", "note": "unrelated; should not appear in generator output"},
+
+    {"seed_domain": "securepay-demo.net", "candidate": "securepay-demo-login.net", "label": "positive", "note": "dictionary affix login"},
+    {"seed_domain": "securepay-demo.net", "candidate": "ecurepay-demo.net", "label": "positive", "note": "omission (leading s)"},
+    {"seed_domain": "securepay-demo.net", "candidate": "escurepay-demo.net", "label": "positive", "note": "transposition"},
+    {"seed_domain": "securepay-demo.net", "candidate": "securepay-demo.com", "label": "positive", "note": "tld-swap .com"},
+    {"seed_domain": "securepay-demo.net", "candidate": "5ecurepay-demo.net", "label": "positive", "note": "homoglyph digit 5"},
+    {"seed_domain": "securepay-demo.net", "candidate": "secure-pay-demo.net", "label": "positive", "note": "hyphenation"},
+    {"seed_domain": "securepay-demo.net", "candidate": "securepaydemo.net", "label": "positive", "note": "hyphen omission variant"},
+    {"seed_domain": "securepay-demo.net", "candidate": "securepay-demo.biz", "label": "positive", "note": "tld-swap .biz"},
+    {"seed_domain": "securepay-demo.net", "candidate": "secure.pay-demo.net", "label": "negative", "note": "subdomain split; weak lookalike (demo label)"},
+    {"seed_domain": "securepay-demo.net", "candidate": "demobank-login.com.pk", "label": "negative", "note": "typosquat of another fictional brand, not this seed"},
+    {"seed_domain": "securepay-demo.net", "candidate": "legitimate-vendor.io", "label": "negative", "note": "unrelated; should not appear in generator output"},
+
+    {"seed_domain": "fictalkyc.org", "candidate": "fictalkyc-login.org", "label": "positive", "note": "dictionary affix login"},
+    {"seed_domain": "fictalkyc.org", "candidate": "ictalkyc.org", "label": "positive", "note": "omission (leading f)"},
+    {"seed_domain": "fictalkyc.org", "candidate": "ifctalkyc.org", "label": "positive", "note": "transposition"},
+    {"seed_domain": "fictalkyc.org", "candidate": "fictalkyc.com", "label": "positive", "note": "tld-swap .com"},
+    {"seed_domain": "fictalkyc.org", "candidate": "fictalkyc-secure.org", "label": "positive", "note": "dictionary affix secure"},
+    {"seed_domain": "fictalkyc.org", "candidate": "xn--ictalkyc-q9b.org", "label": "positive", "note": "homoglyph"},
+    {"seed_domain": "fictalkyc.org", "candidate": "fictallkyc.org", "label": "positive", "note": "repetition / fat-finger"},
+    {"seed_domain": "fictalkyc.org", "candidate": "ficta.lkyc.org", "label": "negative", "note": "subdomain split; weak lookalike (demo label)"},
+    {"seed_domain": "fictalkyc.org", "candidate": "securepay-demo.com", "label": "negative", "note": "unrelated brand tld-swap; should not appear"},
+    {"seed_domain": "fictalkyc.org", "candidate": "open-source-docs.dev", "label": "negative", "note": "unrelated; should not appear in generator output"}
+  ]
+}

@@ -1,0 +1,156 @@
+{
+  "benign_packages": [
+    {
+      "codescan_rules": [],
+      "codescan_score": 0,
+      "ecosystem": "pypi",
+      "expect": "clean",
+      "flagged_malicious": false,
+      "flagged_suspicious": false,
+      "name": "requests",
+      "typosquat_matches": []
+    },
+    {
+      "codescan_rules": [],
+      "codescan_score": 0,
+      "ecosystem": "pypi",
+      "expect": "clean",
+      "flagged_malicious": false,
+      "flagged_suspicious": false,
+      "name": "numpy",
+      "typosquat_matches": []
+    },
+    {
+      "codescan_rules": [],
+      "codescan_score": 0,
+      "ecosystem": "pypi",
+      "expect": "clean",
+      "flagged_malicious": false,
+      "flagged_suspicious": false,
+      "name": "transformers",
+      "typosquat_matches": []
+    },
+    {
+      "codescan_rules": [
+        "ai-key-theft"
+      ],
+      "codescan_score": 5,
+      "ecosystem": "pypi",
+      "expect": "clean",
+      "flagged_malicious": false,
+      "flagged_suspicious": false,
+      "name": "openai-sdk-usage",
+      "typosquat_matches": []
+    },
+    {
+      "codescan_rules": [],
+      "codescan_score": 0,
+      "ecosystem": "pypi",
+      "expect": "clean",
+      "flagged_malicious": false,
+      "flagged_suspicious": false,
+      "name": "fastapi",
+      "typosquat_matches": []
+    },
+    {
+      "codescan_rules": [],
+      "codescan_score": 0,
+      "ecosystem": "pypi",
+      "expect": "clean",
+      "flagged_malicious": false,
+      "flagged_suspicious": false,
+      "name": "langchain-core",
+      "typosquat_matches": []
+    },
+    {
+      "codescan_rules": [],
+      "codescan_score": 0,
+      "ecosystem": "npm",
+      "expect": "clean",
+      "flagged_malicious": false,
+      "flagged_suspicious": false,
+      "name": "@anthropic-ai/sdk",
+      "typosquat_matches": []
+    },
+    {
+      "codescan_rules": [],
+      "codescan_score": 0,
+      "ecosystem": "npm",
+      "expect": "clean",
+      "flagged_malicious": false,
+      "flagged_suspicious": false,
+      "name": "lodash",
+      "typosquat_matches": []
+    }
+  ],
+  "command": "D:\\University\\Sem-5\\LAB\\CTI\\project\\EDU-CTI5-KOOPA\\backend\\.venv\\Scripts\\python.exe eval\\codescan_fp.py",
+  "controls": [
+    {
+      "codescan_rules": [
+        "ai-key-theft",
+        "credential-exfiltration",
+        "exec-decoded",
+        "exfil-endpoint",
+        "install-hook",
+        "network-at-install"
+      ],
+      "codescan_score": 100,
+      "ecosystem": "pypi",
+      "expect": "malicious",
+      "flagged_malicious": true,
+      "flagged_suspicious": true,
+      "name": "opneai-typosquat",
+      "typosquat_matches": []
+    },
+    {
+      "codescan_rules": [
+        "download-exec",
+        "npm-hook-exec"
+      ],
+      "codescan_score": 90,
+      "ecosystem": "npm",
+      "expect": "malicious",
+      "flagged_malicious": true,
+      "flagged_suspicious": true,
+      "name": "npm-hook-exfil",
+      "typosquat_matches": []
+    },
+    {
+      "codescan_rules": [],
+      "codescan_score": 0,
+      "ecosystem": "pypi",
+      "expect": "suspicious_name",
+      "flagged_malicious": false,
+      "flagged_suspicious": false,
+      "name": "requets",
+      "typosquat_matches": [
+        "requests"
+      ]
+    }
+  ],
+  "controls_flagged": 3,
+  "controls_total": 3,
+  "dataset": "eval\\datasets\\codescan_packages.json",
+  "eval": "codescan_fp",
+  "false_positive_rate": {
+    "at_malicious_threshold": 0.0,
+    "at_suspicious_threshold": 0.0,
+    "benign_count": 8,
+    "false_positives_malicious": 0,
+    "false_positives_suspicious": 0
+  },
+  "generated_at": "2026-12-16T18:30:13.939732+00:00",
+  "limitations": [
+    "Source snippets are synthetic stand-ins, not full package tarballs from PyPI/npm.",
+    "No registry metadata, install-hook archive walk, or analysis.scan_package risk fusion.",
+    "Typosquat name checks use names.POPULAR only (not tenant watchlists).",
+    "suspicious_name rows are evaluated via names.squat_targets, not codescan score alone.",
+    "Thresholds match analysis.py (score >= 30 suspicious) and high-score malicious setups."
+  ],
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.14.5",
+  "thresholds": {
+    "malicious_score": 75,
+    "suspicious_score": 30
+  }
+}
