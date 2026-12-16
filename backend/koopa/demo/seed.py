@@ -866,7 +866,8 @@ async def _seed_sharing_tlp(session) -> None:
         return
     # Highest-risk finding stays internal (TLP:RED — never exported).
     findings[0].tlp = TLP.RED.value
+    # Leave some NULL so tenant default_tlp applies at export time.
     for f in findings[1:4]:
-        f.tlp = TLP.AMBER.value
+        f.tlp = None
     for f in findings[4:]:
         f.tlp = TLP.GREEN.value

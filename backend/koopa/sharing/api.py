@@ -61,7 +61,7 @@ def _parse_since(value: str | None) -> datetime | None:
     try:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "invalid since") from exc
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "invalid since") from exc
 
 
 def _modules(raw: str | None) -> list[str] | None:
@@ -126,7 +126,7 @@ async def update_config(
             tlp = body.default_tlp.lower()
             if tlp not in {t.value for t in EXPORTABLE_TLP}:
                 raise HTTPException(
-                    status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
                     "default_tlp must be clear|green|amber|amber+strict (red cannot be default)",
                 )
             sharing["default_tlp"] = tlp
@@ -140,7 +140,7 @@ async def update_config(
                 try:
                     validate_webhook_url(url)
                 except UnsafeURL as exc:
-                    raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+                    raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
             sharing["misp_url"] = url
         if body.misp_api_key is not None and body.misp_api_key != "":
             secrets["misp_api_key"] = encrypt_misp_key(body.misp_api_key)

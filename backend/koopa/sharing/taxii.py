@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from datetime import datetime
 from typing import Any
@@ -129,6 +130,31 @@ def _parse_added_after(value: str | None) -> datetime | None:
         return None
 
 
+def object_sort_key(obj: dict[str, Any]) -> tuple[str, str]:
+    """Stable ordering for TAXII paging: (modified|created, id)."""
+    stamp = str(obj.get("modified") or obj.get("created") or "")
+    return (stamp, str(obj.get("id") or ""))
+
+
+def encode_cursor(key: tuple[str, str]) -> str:
+    raw = f"{key[0]}\n{key[1]}".encode()
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def decode_cursor(token: str) -> tuple[str, str] | None:
+    if not token:
+        return None
+    pad = "=" * (-len(token) % 4)
+    try:
+        raw = base64.urlsafe_b64decode(token + pad).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if "\n" not in raw:
+        return None
+    stamp, oid = raw.split("\n", 1)
+    return (stamp, oid)
+
+
 async def _collection_objects(
     principal: Principal,
     collection_id: str,
@@ -144,22 +170,17 @@ async def _collection_objects(
     tenant = await _tenant(principal)
     sharing = tenant_sharing(tenant.settings)
     page = max(1, min(limit, get_sharing_settings().taxii_page_size))
-    offset = int(next_token) if next_token and next_token.isdigit() else 0
     kind = "indicators" if collection_id == "koopa-indicators" else "all"
     since = _parse_added_after(added_after)
 
     async with tenant_session(principal.tenant_id) as session:
-        # Fetch a window; filter types in memory for match[type]
+        # Load all matching findings; page in STIX-object space (not finding offset).
         window = await load_findings(
             session,
             tenant_default_tlp=sharing["default_tlp"],
             collection=kind,
             since=since,
-            limit=page + 1,
-            offset=offset,
         )
-    more = len(window) > page
-    window = window[:page]
     settings = get_settings()
     bundle = build_bundle(
         window,
@@ -169,7 +190,6 @@ async def _collection_objects(
         default_tlp=sharing["default_tlp"],
     )
     objects = list(bundle.get("objects") or [])
-    # Always include tenant identity
     if not any(o.get("type") == "identity" for o in objects):
         objects.insert(0, tenant_identity(principal.tenant_id, tenant.name))
 
@@ -180,8 +200,16 @@ async def _collection_objects(
         wanted_t = set(match_type)
         objects = [o for o in objects if o.get("type") in wanted_t]
 
-    next_val = str(offset + page) if more else None
-    return objects, more, next_val
+    objects.sort(key=object_sort_key)
+
+    cursor = decode_cursor(next_token) if next_token else None
+    if cursor is not None:
+        objects = [o for o in objects if object_sort_key(o) > cursor]
+
+    more = len(objects) > page
+    page_objs = objects[:page]
+    next_val = encode_cursor(object_sort_key(page_objs[-1])) if more and page_objs else None
+    return page_objs, more, next_val
 
 
 @router.get("/taxii2/koopa/collections/{collection_id}/objects/")
@@ -233,7 +261,6 @@ async def get_manifest(
     objects = [
         o for o in objects if o.get("id") != stix_id("identity", principal.tenant_id, "tenant")
     ]
-    # For manifest, only SDOs with date fields
     records = []
     for o in objects:
         if "created" not in o:

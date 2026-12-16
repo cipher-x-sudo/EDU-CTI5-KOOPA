@@ -50,7 +50,7 @@ class FindingOut(ORM):
     risk_score: int
     confidence: float
     status: str
-    tlp: str = "amber"
+    tlp: str | None = None
     asset_id: uuid.UUID | None
     primary_entity_id: uuid.UUID | None
     case_id: uuid.UUID | None

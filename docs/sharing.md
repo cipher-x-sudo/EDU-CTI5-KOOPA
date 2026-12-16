@@ -8,7 +8,8 @@ internal notes, raw evidence bodies, or **TLP:RED** findings.
 | Setting | Value |
 |---|---|
 | Default TLP on exports | **TLP:AMBER** (per-tenant override: clear / green / amber / amber+strict) |
-| TLP:RED | **Never** exported (TAXII, STIX bundle, MISP JSON, IOC CSV) |
+| Finding `tlp` | `NULL` = inherit tenant default; explicit values override; **RED** never leaves KOOPA |
+| TLP:RED | **Never** exported (TAXII, STIX bundle, MISP JSON, IOC CSV); SQL filter `tlp IS DISTINCT FROM 'red'` |
 | `koopa-indicators` | severity ≥ high, confidence ≥ 0.7, status not resolved/false_positive |
 | MISP push | Behind `KOOPA_SHARING_MISP_PUSH_ENABLED` (default **false**); mocked in tests |
 
@@ -54,7 +55,9 @@ Read-only server:
 
 1. `X-API-Key: <koopa-api-key>`
 2. `Authorization: Bearer <koopa-api-key>`
-3. `Authorization: Basic` base64(`anything:<koopa-api-key>`) or (`<key>:`)
+3. `Authorization: Basic` base64(`anything:<koopa-api-key>`) or (`<key>:`).
+   Clients that require both username and password (e.g. `taxii2-client`) should use
+   any non-empty username and the KOOPA API key as the password.
 
 RLS: the API key’s tenant only sees its own findings.
 

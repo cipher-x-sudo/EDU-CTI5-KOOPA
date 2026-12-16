@@ -40,7 +40,8 @@ def _base_query(
     modules: list[str] | None = None,
     status: list[str] | None = None,
 ) -> Select[tuple[Finding]]:
-    q = select(Finding).where(Finding.tlp != TLP.RED.value)
+    # NULL inherits tenant default and must still export; only explicit RED is held back.
+    q = select(Finding).where(Finding.tlp.is_distinct_from(TLP.RED.value))
     if since is not None:
         q = q.where(Finding.last_seen >= since)
     if modules:

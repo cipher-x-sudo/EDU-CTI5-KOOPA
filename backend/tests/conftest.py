@@ -5,7 +5,9 @@ non-owner role, so row-level security is exercised exactly as in production.
 """
 
 import os
+import socket
 import uuid
+from urllib.parse import urlparse
 
 # KOOPA_TEST_DB / KOOPA_TEST_REDIS_DB let parallel checkouts use separate databases.
 _DB = os.environ.get("KOOPA_TEST_DB", "koopa_test")
@@ -26,6 +28,44 @@ from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
 from koopa.cli import create_api_key, create_tenant, migrate  # noqa: E402
 from koopa.config import get_settings  # noqa: E402
 from koopa.core.models.enums import Role  # noqa: E402
+
+
+def _host_from_url(url: str) -> str | None:
+    try:
+        return urlparse(url).hostname
+    except Exception:
+        return None
+
+
+_ALLOWED_HOSTS = {
+    "127.0.0.1",
+    "::1",
+    "localhost",
+    _host_from_url(os.environ["KOOPA_DATABASE_URL"]),
+    _host_from_url(os.environ["KOOPA_DATABASE_ADMIN_URL"]),
+    _host_from_url(os.environ["KOOPA_REDIS_URL"]),
+}
+_ALLOWED_HOSTS.discard(None)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def block_external_network():
+    """Refuse outbound TCP to non-local hosts so tests cannot hit the public internet."""
+    real_connect = socket.socket.connect
+
+    def guarded_connect(self, address):  # type: ignore[no-untyped-def]
+        host = address[0] if isinstance(address, tuple) else str(address)
+        if isinstance(host, bytes):
+            host = host.decode()
+        # Strip zone id from IPv6 (fe80::1%eth0)
+        host = host.split("%", 1)[0]
+        if host not in _ALLOWED_HOSTS and not host.startswith("127."):
+            raise RuntimeError(f"external network blocked in tests: {host!r}")
+        return real_connect(self, address)
+
+    socket.socket.connect = guarded_connect  # type: ignore[method-assign]
+    yield
+    socket.socket.connect = real_connect  # type: ignore[method-assign]
 
 
 @pytest.fixture(scope="session", autouse=True)

@@ -51,7 +51,11 @@ def tenant_sharing(settings: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def finding_tlp(finding_tlp: str | None, tenant_default: str) -> str:
-    raw = (finding_tlp or tenant_default or TLP.AMBER.value).lower()
+    """Resolve effective TLP: explicit finding value wins; NULL → tenant default."""
+    if finding_tlp is None or str(finding_tlp).strip() == "":
+        raw = (tenant_default or TLP.AMBER.value).lower()
+    else:
+        raw = str(finding_tlp).lower()
     try:
         return TLP(raw).value
     except ValueError:

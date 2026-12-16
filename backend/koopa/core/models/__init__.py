@@ -206,7 +206,8 @@ class Finding(TenantMixin, Base):
     risk_score: Mapped[int] = mapped_column(Integer, index=True)
     confidence: Mapped[float] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(16), default=FindingStatus.NEW, index=True)
-    tlp: Mapped[str] = mapped_column(String(16), default=TLP.AMBER.value, index=True)
+    # NULL = inherit tenant sharing.default_tlp at export time (never treat as amber).
+    tlp: Mapped[str | None] = mapped_column(String(16), default=None, index=True)
     dedupe_key: Mapped[str] = mapped_column(String(128))
     asset_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assets.id", ondelete="SET NULL"))
     primary_entity_id: Mapped[uuid.UUID | None] = mapped_column(

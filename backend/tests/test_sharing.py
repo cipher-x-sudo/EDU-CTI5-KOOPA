@@ -23,7 +23,7 @@ async def _seed_finding(
     severity: str = "high",
     confidence: float = 0.9,
     status: str = "new",
-    tlp: str = "amber",
+    tlp: str | None = None,
     category: str = "lookalike-domain",
     value: str = "evil-bank.example",
     etype: str = EntityType.DOMAIN.value,
@@ -93,6 +93,64 @@ async def test_tlp_red_never_exported(client):
     assert all(b.tlp != "red" for b in bundles)
     assert any(b.primary and b.primary.value == "amber.example" for b in bundles)
     assert not any(b.primary and b.primary.value == "red.example" for b in bundles)
+
+
+async def test_tenant_default_tlp_applies_when_finding_tlp_null(client):
+    """NULL finding.tlp inherits tenant default; explicit RED never exports."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from koopa.core.models import Tenant
+    from koopa.db import admin_session
+    from koopa.sharing.stix import build_bundle
+
+    tid = client.tenant_id
+
+    async def _set_default(tlp: str) -> None:
+        async with admin_session() as s:
+            tenant = await s.get(Tenant, tid)
+            assert tenant is not None
+            settings = dict(tenant.settings or {})
+            sharing = dict(settings.get("sharing") or {})
+            sharing["default_tlp"] = tlp
+            settings["sharing"] = sharing
+            tenant.settings = settings
+            flag_modified(tenant, "settings")
+
+    await _set_default("amber+strict")
+    await _seed_finding(tid, tlp=None, value="inherit-strict.example")
+    await _seed_finding(tid, tlp=TLP.RED.value, value="explicit-red.example")
+
+    await _set_default("green")
+    await _seed_finding(tid, tlp=None, value="inherit-green.example")
+
+    async with tenant_session(tid) as s:
+        bundles = await load_findings(s, tenant_default_tlp="green", collection="all")
+    values = {b.primary.value: b.tlp for b in bundles if b.primary}
+    assert values.get("inherit-strict.example") == "green"
+    assert values.get("inherit-green.example") == "green"
+    assert "explicit-red.example" not in values
+
+    await _set_default("amber+strict")
+    await _seed_finding(tid, tlp=None, value="inherit-amber-strict.example")
+    async with tenant_session(tid) as s:
+        bundles = await load_findings(s, tenant_default_tlp="amber+strict", collection="all")
+    hit = next(
+        b for b in bundles if b.primary and b.primary.value == "inherit-amber-strict.example"
+    )
+    assert hit.tlp == "amber+strict"
+    bundle = build_bundle(
+        [hit],
+        tenant_id=tid,
+        tenant_name="T",
+        public_url="http://test",
+        default_tlp="amber+strict",
+    )
+    names = {
+        o.get("name")
+        for o in bundle["objects"]
+        if o.get("type") == "marking-definition" and o.get("definition_type") == "tlp"
+    }
+    assert "TLP:AMBER+STRICT" in names
 
 
 async def test_stix_bundle_and_validation(client):
@@ -264,27 +322,158 @@ async def test_sharing_config_tlp_default(client):
     assert ok.json()["default_tlp"] == "green"
 
 
-async def test_taxii2_client_roundtrip(client):
-    taxii2client = pytest.importorskip("taxii2client")
-    await _seed_finding(client.tenant_id, value="client-roundtrip.example")
-    key = client.headers["X-API-Key"]
-    app = await _app()
+async def test_taxii_object_limit_and_stable_cursor(client):
+    """``limit`` counts STIX objects; ``next`` is a stable (modified, id) cursor."""
+    from koopa.sharing.taxii import decode_cursor, encode_cursor, object_sort_key
 
-    # Drive TAXII through ASGI via httpx transport monkeypatch is heavy;
-    # instead exercise the same endpoints the client would hit.
+    tid = client.tenant_id
+    for i in range(6):
+        await _seed_finding(tid, value=f"page-{i}.example", title=f"Page {i}")
+
+    key = client.headers["X-API-Key"]
     async with AsyncClient(
-        transport=ASGITransport(app=app),
+        transport=ASGITransport(app=await _app()),
         base_url="http://test",
         headers={"Authorization": f"Bearer {key}"},
     ) as c:
-        root = await c.get("/taxii2/koopa/")
-        assert root.status_code == 200
-        coll = await c.get("/taxii2/koopa/collections/koopa-indicators/")
-        assert coll.status_code == 200
-        objs = await c.get(
-            "/taxii2/koopa/collections/koopa-indicators/objects/", params={"limit": 10}
+        first = await c.get("/taxii2/koopa/collections/koopa-all/objects/", params={"limit": 3})
+        assert first.status_code == 200
+        body1 = first.json()
+        assert len(body1["objects"]) == 3
+        assert body1.get("more") is True
+        assert body1.get("next")
+        cursor = decode_cursor(body1["next"])
+        assert cursor is not None
+        assert object_sort_key(body1["objects"][-1]) == cursor
+
+        second = await c.get(
+            "/taxii2/koopa/collections/koopa-all/objects/",
+            params={"limit": 3, "next": body1["next"]},
         )
-        assert objs.status_code == 200
-        assert isinstance(objs.json().get("objects"), list)
-    # Library import proves the test dependency is present for operators.
-    assert hasattr(taxii2client, "Server") or hasattr(taxii2client, "Collection")
+        body2 = second.json()
+        assert len(body2["objects"]) == 3
+        ids1 = [o["id"] for o in body1["objects"]]
+        ids2 = [o["id"] for o in body2["objects"]]
+        assert set(ids1).isdisjoint(ids2)
+        # Cursor page stays after the previous last object
+        assert all(object_sort_key(o) > cursor for o in body2["objects"])
+
+        # Re-fetch page 1: same ids (stable under no concurrent writes)
+        again = await c.get("/taxii2/koopa/collections/koopa-all/objects/", params={"limit": 3})
+        assert [o["id"] for o in again.json()["objects"]] == ids1
+
+    # encode/decode roundtrip
+    k = ("2024-01-01T00:00:00.000Z", "indicator--abc")
+    assert decode_cursor(encode_cursor(k)) == k
+
+
+async def test_taxii2_client_roundtrip(client):
+    """Real taxii2-client.v21 Server → ApiRoot → Collection → get_objects (+ pages).
+
+    Uvicorn runs in a *subprocess* so asyncpg engines bind to that process's event
+    loop. An in-thread Server shares the pytest loop and returns 500s on DB access.
+    """
+    import os
+    import socket
+    import subprocess
+    import sys
+    import time
+    import urllib.error
+    import urllib.request
+
+    pytest.importorskip("taxii2client")
+    from taxii2client.v21 import Server, as_pages
+
+    await _seed_finding(client.tenant_id, value="client-roundtrip.example")
+    for i in range(4):
+        await _seed_finding(client.tenant_id, value=f"client-page-{i}.example")
+    key = client.headers["X-API-Key"]
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+
+    env = os.environ.copy()
+    # Absolute TAXII URLs come from KOOPA_PUBLIC_URL; point them at this subprocess,
+    # not a sibling docker API that would reject the test-DB key.
+    public = f"http://127.0.0.1:{port}"
+    env["KOOPA_PUBLIC_URL"] = public
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "koopa.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            "--log-level",
+            "error",
+        ],
+        env=env,
+        cwd=os.path.dirname(os.path.dirname(__file__)),  # backend/
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    discovery = f"{public}/taxii2/"
+    deadline = time.time() + 20
+    ready = False
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            pytest.fail(f"uvicorn exited early with code {proc.returncode}")
+        try:
+            req = urllib.request.Request(discovery, method="GET")
+            with urllib.request.urlopen(req, timeout=0.5) as resp:  # noqa: S310 — localhost
+                resp.read(64)
+        except urllib.error.HTTPError as exc:
+            # 401/403/406 mean the app is up (auth or Accept negotiation).
+            try:
+                exc.read()
+            finally:
+                exc.close()
+            if exc.code in (401, 403, 406):
+                ready = True
+                break
+        except OSError:
+            pass
+        else:
+            ready = True
+            break
+        time.sleep(0.1)
+    if not ready:
+        proc.terminate()
+        proc.wait(timeout=5)
+        pytest.fail("uvicorn did not become ready")
+
+    try:
+        # taxii2-client only sets Basic auth when both user and password are truthy.
+        # KOOPA Basic auth uses password as the API key (user may be any non-empty string).
+        taxii = Server(discovery, user="taxii", password=key, verify=False)
+        assert taxii.title
+        assert taxii.api_roots
+        root = taxii.api_roots[0]
+        collections = {c.id: c for c in root.collections}
+        assert "koopa-indicators" in collections
+        assert "koopa-all" in collections
+        coll = collections["koopa-all"]
+        page = coll.get_objects(limit=2)
+        assert "objects" in page
+        assert 0 < len(page["objects"]) <= 2
+        seen: list[str] = []
+        for chunk in as_pages(coll.get_objects, per_request=2):
+            for obj in chunk.get("objects") or []:
+                seen.append(obj["id"])
+        assert seen
+        assert len(seen) == len(set(seen))
+        assert any(
+            x.startswith(("indicator--", "identity--", "domain-name--", "url--")) for x in seen
+        )
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
