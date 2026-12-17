@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import socket
 from typing import Any
 
 
@@ -43,3 +45,31 @@ def match_root_domain(fqdn: str, roots: list[str]) -> str | None:
 
 def crtsh_queries(roots: list[str]) -> list[str]:
     return [f"%.{r}" for r in roots]
+
+
+def bootstrap_hostnames(roots: list[str]) -> list[str]:
+    """Apex + www candidates for each tenant root (before DNS resolution)."""
+    out: list[str] = []
+    for root in roots:
+        r = normalize_fqdn(root)
+        if not r:
+            continue
+        for host in (r, f"www.{r}"):
+            if host not in out:
+                out.append(host)
+    return out
+
+
+async def resolve_bootstrap_hosts(roots: list[str]) -> dict[str, list[str]]:
+    """Resolve apex and www.<root>; return only hosts that answer DNS."""
+    loop = asyncio.get_running_loop()
+    resolved: dict[str, list[str]] = {}
+    for host in bootstrap_hostnames(roots):
+        try:
+            infos = await loop.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+        except OSError:
+            continue
+        addrs = sorted({str(i[4][0]) for i in infos})
+        if addrs:
+            resolved[host] = addrs
+    return resolved

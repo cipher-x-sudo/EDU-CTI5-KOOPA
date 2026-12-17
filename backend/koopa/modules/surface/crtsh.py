@@ -109,17 +109,20 @@ class CrtshClient:
                     try:
                         resp = await client.get(self.base_url, params={"q": q, "output": "json"})
                         if resp.status_code in (429, 502, 503):
+                            self.error = f"crt.sh HTTP {resp.status_code} for {q!r}"
                             await asyncio.sleep(delay)
                             delay = min(delay * 2, 30.0)
                             continue
                         if resp.status_code == 404:
                             self.ok = True
+                            self.error = None
                             break
                         resp.raise_for_status()
                         rows = resp.json()
                         if not isinstance(rows, list):
                             raise ValueError("crt.sh JSON was not a list")
                         self.ok = True
+                        self.error = None
                         for row in rows:
                             if not isinstance(row, dict):
                                 continue
@@ -145,8 +148,15 @@ class CrtshClient:
                         break
                     except Exception as exc:
                         log.warning("crt.sh query %r failed (attempt %s): %s", q, attempt + 1, exc)
+                        self.error = f"{type(exc).__name__}: {exc}"
                         await asyncio.sleep(delay)
                         delay = min(delay * 2, 30.0)
+                else:
+                    # retries exhausted without a successful JSON response
+                    if not self.ok:
+                        self.error = self.error or f"crt.sh query {q!r} failed after retries"
         finally:
             if own_client:
                 await client.aclose()
+            if not self.ok and self.error is None and self.queries:
+                self.error = "crt.sh did not return a successful response"

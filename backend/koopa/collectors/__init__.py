@@ -16,6 +16,13 @@ class NotConfigured(Exception):
     """
 
 
+class SourceFailed(Exception):
+    """Collector completed partial work but an upstream source failed.
+
+    Events already emitted should still be published; the scheduler records ``error``.
+    """
+
+
 @dataclass
 class CollectorContext:
     tenant_id: uuid.UUID

@@ -11,7 +11,7 @@ from typing import Any
 
 from sqlalchemy import select
 
-from koopa.collectors import CollectorContext, NotConfigured, register
+from koopa.collectors import CollectorContext, NotConfigured, SourceFailed, register
 from koopa.core.models.enums import Module
 from koopa.core.pipeline.events import RawEvent
 from koopa.db import tenant_session
@@ -38,6 +38,7 @@ from koopa.modules.surface.subdomains import (
     crtsh_queries,
     match_root_domain,
     normalize_fqdn,
+    resolve_bootstrap_hosts,
     tenant_domains,
 )
 
@@ -58,6 +59,11 @@ class SurfaceSubdomainsCollector:
     module = Module.SURFACE
     schedule = "0 2 * * *"
 
+    def __init__(self) -> None:
+        self.notes: list[str] = []
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         settings = effective_config(ctx.config)
         roots = tenant_domains(ctx.assets)
@@ -66,6 +72,11 @@ class SurfaceSubdomainsCollector:
             return
         asset_map = service.asset_by_root_from_snapshot(ctx.assets)
         fqdns: list[str] = []
+        # Always seed apex + www when they resolve (crt.sh/subfinder may be down).
+        bootstrap = await resolve_bootstrap_hosts(roots)
+        fqdns.extend(bootstrap.keys())
+        if bootstrap:
+            self.notes.append("bootstrap hosts: " + ", ".join(sorted(bootstrap.keys())))
         async with tenant_session(ctx.tenant_id) as session:
             hw = await service.get_feed_water(session, ctx.tenant_id, self.name)
             after_id = int(hw) if hw and hw.isdigit() else None
@@ -79,10 +90,16 @@ class SurfaceSubdomainsCollector:
             )
             async for entry in client.entries():
                 fqdns.extend(entry.domains)
-            if client.high_water_id is not None:
+            if client.high_water_id is not None and client.ok:
                 await service.set_feed_water(
                     session, ctx.tenant_id, self.name, str(client.high_water_id)
                 )
+            if client.ok:
+                self.source_ok = True
+            else:
+                self.source_ok = False
+                self.source_error = client.error or "crt.sh source failure"
+                self.notes.append(f"crt.sh source failure: {self.source_error}")
             try:
                 for root in roots:
                     subs = await run_subfinder(
@@ -90,13 +107,25 @@ class SurfaceSubdomainsCollector:
                     )
                     fqdns.extend(subs)
             except FileNotFoundError:
-                log.info("subfinder not installed; crt.sh only")
+                log.info("subfinder not installed; crt.sh / bootstrap only")
+                self.notes.append("subfinder not installed")
             stats = await service.ingest_subdomains(
-                session, ctx.tenant_id, fqdns, roots, asset_map, source="surface.subdomains"
+                session,
+                ctx.tenant_id,
+                fqdns,
+                roots,
+                asset_map,
+                source="surface.subdomains",
+                addresses_by_fqdn=bootstrap,
+                # Avoid marking historical hosts stale when discovery sources failed.
+                mark_stale=self.source_ok,
             )
             await session.commit()
         for ev in stats.events:
             yield ev
+        if not self.source_ok:
+            detail = self.source_error or "; ".join(self.notes) or "crt.sh source failure"
+            raise SourceFailed(detail)
 
 
 @register

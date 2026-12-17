@@ -358,16 +358,26 @@ async def _run_collector(
     *,
     limit: int | None = 50,
 ) -> tuple[list[RawEvent], dict[str, Any], list[str], bool | None, str | None]:
+    from koopa.collectors import SourceFailed
+
     discover()
     cls = registry().get(name)
     if cls is None:
         raise LookupError(f"unknown collector: {name}")
     inst = cls()
     events: list[RawEvent] = []
-    async for ev in inst.run(ctx):
-        events.append(ev)
-        if limit is not None and len(events) >= limit:
-            break
+    try:
+        async for ev in inst.run(ctx):
+            events.append(ev)
+            if limit is not None and len(events) >= limit:
+                break
+    except SourceFailed as exc:
+        stats = dict(getattr(inst, "stats", {}) or {})
+        notes = list(getattr(inst, "notes", []) or [])
+        source_error = getattr(inst, "source_error", None) or str(exc)
+        if str(exc) not in notes:
+            notes.append(str(exc))
+        return events, stats, notes, False, source_error
     stats = dict(getattr(inst, "stats", {}) or {})
     notes = list(getattr(inst, "notes", []) or [])
     source_ok = getattr(inst, "source_ok", None)

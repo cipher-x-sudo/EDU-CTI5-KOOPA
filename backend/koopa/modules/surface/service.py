@@ -110,7 +110,7 @@ async def upsert_host(
         "tenant_id": tenant_id,
         "fqdn": fqdn,
         "root_domain": root_domain,
-        "addresses": addresses or [],
+        "addresses": list(addresses) if addresses is not None else [],
         "cname_chain": chain,
         "sources": sources or [],
         "matched_asset_id": matched_asset_id,
@@ -121,9 +121,10 @@ async def upsert_host(
     update_set: dict[str, Any] = {
         "last_seen": now,
         "stale": False,
-        "addresses": addresses or [],
         "matched_asset_id": matched_asset_id or SurfaceHost.matched_asset_id,
     }
+    if addresses is not None:
+        update_set["addresses"] = list(addresses)
     if cname_chain is not None:
         update_set["cname_chain"] = chain
     stmt = (
@@ -310,9 +311,12 @@ async def ingest_subdomains(
     asset_by_root: dict[str, uuid.UUID],
     *,
     source: str = "crt.sh",
+    addresses_by_fqdn: dict[str, list[str]] | None = None,
+    mark_stale: bool = True,
 ) -> IngestStats:
     stats = IngestStats()
     seen: set[str] = set()
+    addr_map = addresses_by_fqdn or {}
     for raw in fqdns:
         fqdn = normalize_fqdn(raw)
         root = match_root_domain(fqdn, roots)
@@ -326,6 +330,7 @@ async def ingest_subdomains(
             fqdn,
             root,
             sources=[source],
+            addresses=addr_map.get(fqdn),
             matched_asset_id=asset_by_root.get(root),
         )
         if created or host.first_seen == host.last_seen:
@@ -344,7 +349,8 @@ async def ingest_subdomains(
             if ev:
                 stats.events.append(ev)
                 stats.exposures_created += 1
-    await mark_stale_hosts(session, tenant_id, seen, roots)
+    if mark_stale:
+        await mark_stale_hosts(session, tenant_id, seen, roots)
     return stats
 
 
