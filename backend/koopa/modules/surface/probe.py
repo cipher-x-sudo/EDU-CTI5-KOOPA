@@ -16,6 +16,14 @@ class PrivateHostError(ValueError):
     """Resolved addresses include private / loopback / link-local IPs."""
 
 
+def _looks_like_ip_literal(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value.strip())
+        return True
+    except ValueError:
+        return False
+
+
 def _is_public_ip(addr: str) -> bool:
     try:
         ip = ipaddress.ip_address(addr)
@@ -80,8 +88,17 @@ def parse_httpx_json(line: str | bytes | dict[str, Any]) -> ProbeResult | None:
     url = str(data.get("url") or data.get("input") or "")
     if not url:
         return None
+    if "://" not in url:
+        url = f"https://{url}"
     parsed = urlparse(url)
-    host = str(data.get("host") or parsed.hostname or "")
+    # Prefer URL/input hostname — httpx often puts the resolved IP in ``host``.
+    host = str(parsed.hostname or data.get("input") or data.get("host") or "")
+    if host and _looks_like_ip_literal(host):
+        # Fall back to input URL host when ``host`` is an address.
+        inp = str(data.get("input") or "")
+        if "://" not in inp and inp:
+            inp = f"https://{inp}"
+        host = str(urlparse(inp).hostname or host)
     tech = data.get("tech") or data.get("technologies") or []
     if isinstance(tech, str):
         tech = [tech]
