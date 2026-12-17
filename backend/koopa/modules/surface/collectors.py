@@ -18,7 +18,7 @@ from koopa.db import tenant_session
 from koopa.modules.surface import service
 from koopa.modules.surface.authz import (
     NotAuthorized,
-    host_in_authorized_scope,
+    authorized_targets,
     require_active_auth,
 )
 from koopa.modules.surface.binaries import run_httpx, run_nuclei, run_subfinder
@@ -27,7 +27,11 @@ from koopa.modules.surface.email_security import DnspythonResolver, FakeDns, aud
 from koopa.modules.surface.epss import EpssClient, FakeEpssClient
 from koopa.modules.surface.kev import FakeKevClient, KevClient
 from koopa.modules.surface.models import SurfaceHost
-from koopa.modules.surface.nuclei_parse import excluded_tags, parse_nuclei_line
+from koopa.modules.surface.nuclei_parse import (
+    excluded_tags,
+    load_nuclei_templates,
+    parse_nuclei_line,
+)
 from koopa.modules.surface.probe import PythonHttpProbe, parse_httpx_json
 from koopa.modules.surface.settings import default_nuclei_allowlist, effective_config
 from koopa.modules.surface.subdomains import (
@@ -112,21 +116,18 @@ class SurfaceHttpProbeCollector:
             lines = Path(ctx.config["jsonl_path"]).read_text(encoding="utf-8").splitlines()
         else:
             hosts = await _list_hosts(ctx.tenant_id)
-            targets: list[str] = []
-            for h in hosts:
-                addrs = [str(a) for a in (h.addresses or [])]
-                if host_in_authorized_scope(h.fqdn, addrs, authorized, h.root_domain):
-                    targets.append(f"https://{h.fqdn}")
-            targets = targets[: settings.max_hosts_per_run]
+            targets = authorized_targets(
+                hosts, authorized, scheme="https", max_hosts=settings.max_hosts_per_run
+            )
             if not targets:
                 log.info("surface.http-probe: no in-scope authorised hosts")
                 return
             # Go httpx silently drops private RFC1918 targets; use Python when lab allow is on.
             use_python = settings.allow_private_targets
-            lines: list[str] = []
+            lines = []
             if not use_python:
                 try:
-                    lines = await run_httpx(targets)
+                    lines = await run_httpx(targets, rate_limit=settings.httpx_rate_limit)
                 except FileNotFoundError:
                     use_python = True
             if use_python:
@@ -183,7 +184,7 @@ class SurfaceVulnScanCollector:
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         settings = effective_config(ctx.config)
         try:
-            require_active_auth(ctx.assets, operation="vuln-scan")
+            authorized = require_active_auth(ctx.assets, operation="vuln-scan")
         except NotAuthorized as exc:
             log.info("surface.vuln-scan skipped: %s", exc)
             return
@@ -191,24 +192,35 @@ class SurfaceVulnScanCollector:
         allow_path = ctx.config.get("nuclei_allowlist") or settings.nuclei_allowlist_path
         if not allow_path:
             allow_path = str(default_nuclei_allowlist())
-        templates = [
-            ln.strip()
-            for ln in Path(allow_path).read_text(encoding="utf-8").splitlines()
-            if ln.strip() and not ln.strip().startswith("#")
-        ]
+        if not Path(allow_path).is_file():
+            raise NotConfigured("surface.vuln-scan: nuclei allowlist file missing")
+        templates = load_nuclei_templates(allow_path, banned)
+        if not templates:
+            raise NotConfigured(
+                "surface.vuln-scan: empty nuclei allowlist (refusing all-templates fallback)"
+            )
         if ctx.config.get("jsonl_path"):
             raw_lines = Path(ctx.config["jsonl_path"]).read_text(encoding="utf-8").splitlines()
         else:
             hosts = await _list_hosts(ctx.tenant_id)
-            urls = [f"https://{h.fqdn}" for h in hosts][: settings.max_hosts_per_run]
+            urls = authorized_targets(
+                hosts, authorized, scheme="https", max_hosts=settings.max_hosts_per_run
+            )
             if not urls:
+                log.info("surface.vuln-scan: no in-scope authorised hosts")
                 return
             try:
-                raw_lines = await run_nuclei(urls, templates=templates or None)
+                raw_lines = await run_nuclei(
+                    urls,
+                    templates=templates,
+                    excluded_tags=sorted(banned),
+                )
             except FileNotFoundError as exc:
                 raise NotConfigured(
                     "surface.vuln-scan needs nuclei binary or config.jsonl_path fixture"
                 ) from exc
+            except ValueError as exc:
+                raise NotConfigured(str(exc)) from exc
         kev = (
             FakeKevClient(ctx.config.get("kev_cves"))
             if ctx.config.get("fake")

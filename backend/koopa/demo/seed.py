@@ -611,6 +611,7 @@ async def _seed_surface(session, tenant_id: uuid.UUID) -> dict[str, int]:
         "pages.demobank.com.pk",
         DEMO_DOMAIN,
         addresses=["203.0.113.22"],
+        cname_chain=["pages.github.io"],
         matched_asset_id=domain_asset.id,
         sources=["seed-demo"],
     )

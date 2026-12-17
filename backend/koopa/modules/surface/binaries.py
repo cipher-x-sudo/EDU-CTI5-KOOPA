@@ -54,6 +54,71 @@ async def probe_binaries(settings: SurfaceSettings | None = None) -> dict[str, A
     }
 
 
+def httpx_argv(
+    bin_path: str,
+    *,
+    rate_limit: int | None = None,
+    settings: SurfaceSettings | None = None,
+) -> list[str]:
+    """Build httpx CLI args (no URLs; those go on stdin)."""
+    settings = settings or get_surface_settings()
+    rl = settings.httpx_rate_limit if rate_limit is None else rate_limit
+    return [
+        bin_path,
+        "-json",
+        "-silent",
+        "-title",
+        "-tech-detect",
+        "-status-code",
+        "-follow-redirects",
+        "-rl",
+        str(rl),
+    ]
+
+
+def nuclei_argv(
+    bin_path: str,
+    templates: list[str],
+    *,
+    excluded_tags: list[str] | None = None,
+    exclude_severity: str | None = None,
+    rate_limit: int | None = None,
+    concurrency: int | None = None,
+    bulk_size: int | None = None,
+    settings: SurfaceSettings | None = None,
+) -> list[str]:
+    """Build nuclei CLI args. Requires a non-empty ``templates`` list (``-t``)."""
+    if not templates:
+        raise ValueError("nuclei refuses to run without explicit -t templates")
+    settings = settings or get_surface_settings()
+    tags = excluded_tags
+    if tags is None:
+        tags = [t.strip() for t in settings.nuclei_excluded_tags.split(",") if t.strip()]
+    sev = settings.nuclei_exclude_severity if exclude_severity is None else exclude_severity
+    rl = settings.nuclei_rate_limit if rate_limit is None else rate_limit
+    conc = settings.nuclei_concurrency if concurrency is None else concurrency
+    bs = settings.nuclei_bulk_size if bulk_size is None else bulk_size
+    args = [
+        bin_path,
+        "-jsonl",
+        "-silent",
+        "-no-color",
+        "-rl",
+        str(rl),
+        "-c",
+        str(conc),
+        "-bs",
+        str(bs),
+    ]
+    if tags:
+        args.extend(["-etags", ",".join(tags)])
+    if sev:
+        args.extend(["-exclude-severity", sev])
+    for t in templates:
+        args.extend(["-t", t])
+    return args
+
+
 async def run_subfinder(
     domain: str,
     *,
@@ -100,6 +165,7 @@ async def run_httpx(
     *,
     path: str | None = None,
     timeout: float = 180.0,
+    rate_limit: int | None = None,
 ) -> list[str]:
     settings = get_surface_settings()
     bin_path = path or _resolve("httpx", settings.httpx_path)
@@ -107,15 +173,7 @@ async def run_httpx(
         raise FileNotFoundError("httpx binary not found")
     if not urls:
         return []
-    args = [
-        bin_path,
-        "-json",
-        "-silent",
-        "-title",
-        "-tech-detect",
-        "-status-code",
-        "-follow-redirects",
-    ]
+    args = httpx_argv(bin_path, rate_limit=rate_limit, settings=settings)
     proc = await asyncio.create_subprocess_exec(
         *args,
         stdin=asyncio.subprocess.PIPE,
@@ -135,7 +193,8 @@ async def run_nuclei(
     urls: list[str],
     *,
     path: str | None = None,
-    templates: list[str] | None = None,
+    templates: list[str],
+    excluded_tags: list[str] | None = None,
     timeout: float = 300.0,
 ) -> list[str]:
     settings = get_surface_settings()
@@ -144,9 +203,12 @@ async def run_nuclei(
         raise FileNotFoundError("nuclei binary not found")
     if not urls:
         return []
-    args = [bin_path, "-jsonl", "-silent", "-no-color"]
-    for t in templates or []:
-        args.extend(["-t", t])
+    args = nuclei_argv(
+        bin_path,
+        templates,
+        excluded_tags=excluded_tags,
+        settings=settings,
+    )
     proc = await asyncio.create_subprocess_exec(
         *args,
         stdin=asyncio.subprocess.PIPE,

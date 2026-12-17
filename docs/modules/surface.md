@@ -13,10 +13,16 @@ transparency expiry warnings, and passive takeover **candidates**.
 - **Active probing** (`surface.http-probe`, `surface.vuln-scan`) runs only when a
   `domain` or `ip_range` asset has `attributes.scan_authorized=true` and an admin has
   submitted the exact attestation sentence returned by `GET /v1/surface/status`.
-- Nuclei output is filtered (`KOOPA_SURFACE_NUCLEI_EXCLUDED_TAGS`) and limited to a
-  bundled allowlist; intrusive / DoS / fuzzing / brute templates are dropped.
+  Consent cannot be set via `POST /v1/assets` (keys are stripped); only
+  `POST /v1/surface/assets/{id}/authorize` writes them (with an audit row).
+- Both active collectors share `authorized_targets()`: hosts must match authorised
+  domain/IP scope. A subdomain whose stored `cname_chain` points outside authorised
+  domains (CDN/SaaS) is **passive-only** unless its IPs sit in an authorised `ip_range`.
+- Nuclei is invoked with `-etags` / `-exclude-severity`, rate limits (`-rl`/`-c`/`-bs`),
+  and an explicit `-t` allowlist only — empty allowlist raises `NotConfigured` (never
+  falls back to all templates). httpx uses `-rl`.
 - HTTP probes resolve targets and **refuse private, loopback and link-local** addresses
-  (SSRF guard).
+  (SSRF guard) unless `KOOPA_SURFACE_ALLOW_PRIVATE_TARGETS` (lab only).
 - Do not point active collectors at third-party brands without written permission; the
   verify harness uses passive checks only for HBL.
 

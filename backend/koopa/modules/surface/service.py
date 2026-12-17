@@ -100,31 +100,38 @@ async def upsert_host(
     *,
     sources: list[str] | None = None,
     addresses: list[str] | None = None,
+    cname_chain: list[str] | None = None,
     matched_asset_id: uuid.UUID | None = None,
 ) -> tuple[SurfaceHost, bool]:
     fqdn = normalize_fqdn(fqdn)
     now = datetime.now(UTC)
+    chain = [str(c).lower().strip().rstrip(".") for c in (cname_chain or []) if str(c).strip()]
+    values: dict[str, Any] = {
+        "tenant_id": tenant_id,
+        "fqdn": fqdn,
+        "root_domain": root_domain,
+        "addresses": addresses or [],
+        "cname_chain": chain,
+        "sources": sources or [],
+        "matched_asset_id": matched_asset_id,
+        "stale": False,
+        "first_seen": now,
+        "last_seen": now,
+    }
+    update_set: dict[str, Any] = {
+        "last_seen": now,
+        "stale": False,
+        "addresses": addresses or [],
+        "matched_asset_id": matched_asset_id or SurfaceHost.matched_asset_id,
+    }
+    if cname_chain is not None:
+        update_set["cname_chain"] = chain
     stmt = (
         insert(SurfaceHost)
-        .values(
-            tenant_id=tenant_id,
-            fqdn=fqdn,
-            root_domain=root_domain,
-            addresses=addresses or [],
-            sources=sources or [],
-            matched_asset_id=matched_asset_id,
-            stale=False,
-            first_seen=now,
-            last_seen=now,
-        )
+        .values(**values)
         .on_conflict_do_update(
             index_elements=[SurfaceHost.tenant_id, SurfaceHost.fqdn],
-            set_={
-                "last_seen": now,
-                "stale": False,
-                "addresses": addresses or [],
-                "matched_asset_id": matched_asset_id or SurfaceHost.matched_asset_id,
-            },
+            set_=update_set,
         )
         .returning(SurfaceHost)
     )
@@ -504,6 +511,7 @@ def host_out(row: SurfaceHost) -> dict[str, Any]:
         "fqdn": row.fqdn,
         "root_domain": row.root_domain,
         "addresses": row.addresses,
+        "cname_chain": list(row.cname_chain or []),
         "stale": row.stale,
         "sources": row.sources,
         "matched_asset_id": str(row.matched_asset_id) if row.matched_asset_id else None,

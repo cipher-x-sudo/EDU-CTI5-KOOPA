@@ -1,8 +1,8 @@
 # Safe nuclei template IDs / tags for KOOPA surface scans (one per line).
-# Lines starting with # are ignored.
+# Lines starting with # are ignored. Entries matching banned tags are dropped.
 exposures/
 misconfiguration/
 cves/
 ssl/
 dns/
-token-spray/  # disabled by tag filter; listed for documentation only
+# token-spray/ — excluded (spray/brute family; also filtered by -etags)

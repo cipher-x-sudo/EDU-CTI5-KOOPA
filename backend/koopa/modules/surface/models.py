@@ -59,6 +59,7 @@ class SurfaceHost(TenantMixin, Base):
     fqdn: Mapped[str] = mapped_column(String(255))
     root_domain: Mapped[str] = mapped_column(String(255))
     addresses: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    cname_chain: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     stale: Mapped[bool] = mapped_column(Boolean, default=False)
     sources: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     matched_asset_id: Mapped[uuid.UUID | None] = mapped_column(

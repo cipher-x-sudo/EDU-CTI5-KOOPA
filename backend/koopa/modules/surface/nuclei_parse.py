@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 
@@ -26,6 +27,22 @@ def excluded_tags(settings_csv: str) -> set[str]:
 def is_safe_template(tags: list[str], banned: set[str]) -> bool:
     low = {t.lower() for t in tags}
     return not (low & banned)
+
+
+def load_nuclei_templates(path: str | Path, banned: set[str]) -> list[str]:
+    """Load allowlist entries; drop lines that embed a banned tag token."""
+    text = Path(path).read_text(encoding="utf-8")
+    templates: list[str] = []
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        low = line.lower().replace("\\", "/")
+        parts = {p for p in low.replace("-", "/").split("/") if p}
+        if parts & banned or any(b in low for b in banned):
+            continue
+        templates.append(line)
+    return templates
 
 
 def parse_nuclei_line(

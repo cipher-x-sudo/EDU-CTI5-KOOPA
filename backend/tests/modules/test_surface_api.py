@@ -150,3 +150,47 @@ async def test_authorize_audit_row_persisted(client):
             .where(SurfaceAuditEvent.action == "authorize")
         )
         assert (n or 0) >= 1
+
+
+async def test_asset_api_strips_scan_authorized_bypass(client):
+    created = await client.post(
+        "/v1/assets",
+        json={
+            "type": "domain",
+            "value": "bypass.demobank.com.pk",
+            "criticality": 5,
+            "attributes": {
+                "scan_authorized": True,
+                "scan_attestation": ATTESTATION,
+                "label": "keep-me",
+            },
+        },
+    )
+    assert created.status_code == 201
+    body = created.json()
+    assert body["attributes"].get("scan_authorized") is not True
+    assert "scan_attestation" not in body["attributes"]
+    assert body["attributes"].get("label") == "keep-me"
+
+    # Legitimate authorize still works.
+    ok = await client.post(
+        f"/v1/surface/assets/{body['id']}/authorize",
+        json={"attestation": ATTESTATION},
+    )
+    assert ok.status_code == 201
+    assert ok.json()["asset"]["scan_authorized"] is True
+
+    # Re-upsert via assets API cannot clear or forge consent.
+    again = await client.post(
+        "/v1/assets",
+        json={
+            "type": "domain",
+            "value": "bypass.demobank.com.pk",
+            "criticality": 4,
+            "attributes": {"scan_authorized": False, "label": "updated"},
+        },
+    )
+    assert again.status_code == 201
+    attrs = again.json()["attributes"]
+    assert attrs.get("scan_authorized") is True
+    assert attrs.get("label") == "updated"

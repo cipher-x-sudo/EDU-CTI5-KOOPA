@@ -31,6 +31,11 @@ class SurfaceSettings(BaseSettings):
     epss_cache_hours: int = 12
     nuclei_allowlist_path: str = ""
     nuclei_excluded_tags: str = "intrusive,dos,fuzzing,brute"
+    nuclei_exclude_severity: str = "unknown"
+    nuclei_rate_limit: int = 10
+    nuclei_concurrency: int = 5
+    nuclei_bulk_size: int = 25
+    httpx_rate_limit: int = 10
     cert_warn_days: tuple[int, ...] = (30, 14, 7)
     spf_max_lookups: int = 10
     subfinder_passive: bool = True
