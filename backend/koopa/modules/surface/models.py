@@ -62,6 +62,7 @@ class SurfaceHost(TenantMixin, Base):
     cname_chain: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     stale: Mapped[bool] = mapped_column(Boolean, default=False)
     sources: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     matched_asset_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("assets.id", ondelete="SET NULL")
     )
@@ -90,6 +91,7 @@ class SurfaceService(TenantMixin, Base):
     technologies: Mapped[list[Any]] = mapped_column(JSONB, default=list)
     tls: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     redirect_chain: Mapped[list[Any]] = mapped_column(JSONB, default=list)
+    attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     last_seen: Mapped[datetime] = mapped_column(default=utcnow)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 

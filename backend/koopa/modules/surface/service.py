@@ -9,9 +9,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from koopa.core.models import Asset
 from koopa.core.models.enums import EntityType, Module
@@ -25,7 +26,7 @@ from koopa.modules.surface.models import (
     SurfaceHost,
     SurfaceService,
 )
-from koopa.modules.surface.nuclei_parse import NucleiFinding
+from koopa.modules.surface.nuclei_parse import NucleiFinding, nuclei_info_is_inventory_metadata
 from koopa.modules.surface.probe import ProbeResult
 from koopa.modules.surface.remediation import REMEDIATION
 from koopa.modules.surface.settings import get_surface_settings
@@ -113,6 +114,7 @@ async def upsert_host(
         "addresses": list(addresses) if addresses is not None else [],
         "cname_chain": chain,
         "sources": sources or [],
+        "attributes": {},
         "matched_asset_id": matched_asset_id,
         "stale": False,
         "first_seen": now,
@@ -181,6 +183,7 @@ async def upsert_service(
             technologies=probe.technologies,
             tls=probe.tls,
             redirect_chain=probe.redirect_chain,
+            attributes={},
             last_seen=now,
         )
         .on_conflict_do_update(
@@ -401,6 +404,121 @@ async def ingest_probe(
     return events
 
 
+def _nuclei_meta_entry(finding: NucleiFinding) -> dict[str, Any]:
+    return {
+        "template_id": finding.template_id,
+        "name": finding.name,
+        "severity": finding.severity,
+        "matched_at": finding.matched_at,
+        "tags": list(finding.tags),
+    }
+
+
+async def _merge_nuclei_inventory_metadata(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    host: SurfaceHost,
+    finding: NucleiFinding,
+) -> None:
+    """Attach info-level nuclei hits to host/service attributes (not exposures)."""
+    entry = _nuclei_meta_entry(finding)
+    host_attrs = dict(host.attributes or {})
+    detections = [
+        d
+        for d in list(host_attrs.get("nuclei_info") or [])
+        if not (isinstance(d, dict) and d.get("template_id") == finding.template_id)
+    ]
+    detections.append(entry)
+    host_attrs["nuclei_info"] = detections
+    host.attributes = host_attrs
+    flag_modified(host, "attributes")
+
+    matched = (finding.matched_at or "").rstrip("/")
+    services = (
+        (
+            await session.execute(
+                select(SurfaceService).where(
+                    SurfaceService.tenant_id == tenant_id,
+                    SurfaceService.host_id == host.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    target: SurfaceService | None = None
+    for svc in services:
+        if matched and svc.url.rstrip("/") == matched:
+            target = svc
+            break
+    if target is None and services:
+        target = services[0]
+    if target is not None:
+        svc_attrs = dict(target.attributes or {})
+        svc_dets = [
+            d
+            for d in list(svc_attrs.get("nuclei_info") or [])
+            if not (isinstance(d, dict) and d.get("template_id") == finding.template_id)
+        ]
+        svc_dets.append(entry)
+        svc_attrs["nuclei_info"] = svc_dets
+        target.attributes = svc_attrs
+        flag_modified(target, "attributes")
+
+    fp = exposure_fingerprint("misconfiguration", f"{finding.template_id}:{finding.matched_at}")
+    await session.execute(
+        delete(SurfaceExposure).where(
+            SurfaceExposure.tenant_id == tenant_id,
+            SurfaceExposure.fingerprint == fp,
+            SurfaceExposure.source == "surface.vuln-scan",
+        )
+    )
+
+
+async def purge_non_actionable_info_vuln_exposures(
+    session: AsyncSession, tenant_id: uuid.UUID
+) -> int:
+    """Move prior info-severity vuln-scan noise into inventory attributes, then drop rows."""
+    rows = (
+        (
+            await session.execute(
+                select(SurfaceExposure).where(
+                    SurfaceExposure.tenant_id == tenant_id,
+                    SurfaceExposure.source == "surface.vuln-scan",
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    removed = 0
+    for row in rows:
+        sev = str((row.evidence or {}).get("severity") or "").strip().lower()
+        if sev != "info":
+            continue
+        host: SurfaceHost | None = None
+        if row.host_id:
+            host = await session.get(SurfaceHost, row.host_id)
+        matched = ""
+        if host:
+            matched = f"https://{host.fqdn}"
+        stub = NucleiFinding(
+            template_id=row.detail or "",
+            name=row.title or "",
+            severity="info",
+            host=host.fqdn if host else "",
+            matched_at=matched,
+            tags=list((row.evidence or {}).get("tags") or []),
+            cve_ids=[row.cve_id] if row.cve_id else [],
+        )
+        if nuclei_info_is_inventory_metadata(stub):
+            if host is not None:
+                await _merge_nuclei_inventory_metadata(session, tenant_id, host, stub)
+            await session.delete(row)
+            removed += 1
+    return removed
+
+
 async def ingest_nuclei(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -410,6 +528,9 @@ async def ingest_nuclei(
     in_kev: bool = False,
     epss: float | None = None,
 ) -> RawEvent | None:
+    if nuclei_info_is_inventory_metadata(finding):
+        await _merge_nuclei_inventory_metadata(session, tenant_id, host, finding)
+        return None
     cve = finding.cve_ids[0] if finding.cve_ids else None
     cat = "vulnerable-service" if cve else "misconfiguration"
     _, ev = await store_exposure(
@@ -520,6 +641,7 @@ def host_out(row: SurfaceHost) -> dict[str, Any]:
         "cname_chain": list(row.cname_chain or []),
         "stale": row.stale,
         "sources": row.sources,
+        "attributes": dict(row.attributes or {}),
         "matched_asset_id": str(row.matched_asset_id) if row.matched_asset_id else None,
         "first_seen": row.first_seen.isoformat(),
         "last_seen": row.last_seen.isoformat(),
@@ -539,6 +661,7 @@ def service_out(row: SurfaceService) -> dict[str, Any]:
         "technologies": row.technologies,
         "tls": row.tls,
         "redirect_chain": row.redirect_chain,
+        "attributes": dict(row.attributes or {}),
         "last_seen": row.last_seen.isoformat(),
     }
 

@@ -260,6 +260,7 @@ class SurfaceVulnScanCollector:
         cves_needed: list[str] = []
         parsed_rows: list[tuple[SurfaceHost, Any]] = []
         async with tenant_session(ctx.tenant_id) as session:
+            await service.purge_non_actionable_info_vuln_exposures(session, ctx.tenant_id)
             for line in raw_lines:
                 finding = parse_nuclei_line(line, banned_tags=banned)
                 if not finding:

@@ -7,6 +7,35 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+# Nuclei severity "info" stays inventory metadata unless the template ID matches
+# one of these actionable entries (exact basename or substring of template-id).
+ACTIONABLE_NUCLEI_INFO_TEMPLATES: frozenset[str] = frozenset(
+    {
+        "ssl-expired",
+        "expired-ssl-certificate",
+        "detect-expired-ssl",
+        "ssl-issuer-expired",
+        "weak-cipher-suites",
+        "ssl-weak-cipher-suites",
+        "deprecated-tls",
+        "deprecated-tls-version",
+        "tls-1.0-enabled",
+        "tls-1.1-enabled",
+        "tls10-detect",
+        "tls11-detect",
+        "sslv2-detect",
+        "sslv3-detect",
+        "spf-missing",
+        "missing-spf",
+        "missing-spf-record",
+        "dns-missing-spf",
+        "dmarc-missing",
+        "missing-dmarc",
+        "missing-dmarc-record",
+        "dns-missing-dmarc",
+    }
+)
+
 
 @dataclass
 class NucleiFinding:
@@ -27,6 +56,36 @@ def excluded_tags(settings_csv: str) -> set[str]:
 def is_safe_template(tags: list[str], banned: set[str]) -> bool:
     low = {t.lower() for t in tags}
     return not (low & banned)
+
+
+def nuclei_template_basename(template_id: str) -> str:
+    tid = (template_id or "").lower().replace("\\", "/").strip()
+    base = tid.rsplit("/", 1)[-1]
+    for suffix in (".yaml", ".yml"):
+        if base.endswith(suffix):
+            base = base[: -len(suffix)]
+    return base
+
+
+def is_actionable_nuclei_info(finding: NucleiFinding) -> bool:
+    """True when an info-severity template is explicitly actionable."""
+    tid = (finding.template_id or "").lower().replace("\\", "/")
+    base = nuclei_template_basename(finding.template_id)
+    for entry in ACTIONABLE_NUCLEI_INFO_TEMPLATES:
+        e = entry.lower().replace("\\", "/")
+        ebase = nuclei_template_basename(entry)
+        if e == tid or ebase == base or e in tid or ebase in tid:
+            return True
+    return False
+
+
+def nuclei_info_is_inventory_metadata(finding: NucleiFinding) -> bool:
+    """Info detections (issuer/WAF/tech/TLS listing) go to host/service attributes."""
+    if (finding.severity or "").strip().lower() != "info":
+        return False
+    if finding.cve_ids:
+        return False
+    return not is_actionable_nuclei_info(finding)
 
 
 def load_nuclei_templates(path: str | Path, banned: set[str]) -> list[str]:
