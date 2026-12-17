@@ -1,0 +1,32 @@
+[
+  {
+    "id": "github-pages",
+    "provider": "GitHub Pages",
+    "cname_suffix": "github.io",
+    "body_contains": ["there isn't a github pages site here"]
+  },
+  {
+    "id": "heroku",
+    "provider": "Heroku",
+    "cname_suffix": "herokudns.com",
+    "body_contains": ["no such app", "herokucdn.com/error-pages"]
+  },
+  {
+    "id": "shopify",
+    "provider": "Shopify",
+    "cname_suffix": "myshopify.com",
+    "body_contains": ["only one step left", "sorry, this shop is currently unavailable"]
+  },
+  {
+    "id": "azure",
+    "provider": "Azure",
+    "cname_suffix": "azurewebsites.net",
+    "body_contains": ["404 web site not found"]
+  },
+  {
+    "id": "s3",
+    "provider": "Amazon S3",
+    "cname_suffix": "amazonaws.com",
+    "body_contains": ["nosuchbucket", "the specified bucket does not exist"]
+  }
+]

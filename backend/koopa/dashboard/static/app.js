@@ -99,6 +99,7 @@ const ICON = {
   exposure: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8 8 0 0 1 0-4h3.4a16 16 0 0 0 0 4H4.3zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6A15.7 15.7 0 0 0 8.1 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.6 14.6 0 0 1 0-4h4.6a14.6 14.6 0 0 1 0 4z"/>',
   identity: '<path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/>',
   darkweb: '<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 15h-2v-2h2zm0-4h-2V7h2z"/>',
+  surface: '<path d="M4 6h16v2H4zm0 5h10v2H4zm0 5h16v2H4zm12-8 6 3-6 3-6-3z"/>',
   fraud: '<path d="M20 15.5c-1.2 0-2.4-.2-3.6-.6a1 1 0 0 0-1 .2l-2.2 2.2a15 15 0 0 1-6.6-6.6l2.2-2.2a1 1 0 0 0 .3-1A11.4 11.4 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/>',
   analyst: '<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1z"/>',
   aithreats: '<path d="M21 10.1V8h-2V6a2 2 0 0 0-2-2h-2V2h-2v2h-2V2H9v2H7a2 2 0 0 0-2 2v2H3v2h2v2H3v2h2v2a2 2 0 0 0 2 2h2v2h2v-2h2v2h2v-2h2a2 2 0 0 0 2-2v-2h2v-2h-2v-2h2zM15 15H9V9h6v6z"/>',
@@ -121,6 +122,7 @@ const PAGES = [
   { id: "exposure", title: "Exposure", render: pageExposure },
   { id: "identity", title: "Identity", render: pageIdentity },
   { id: "darkweb", title: "Dark Web", render: pageDarkWeb },
+  { id: "surface", title: "Attack Surface", render: pageSurface },
   { id: "fraud", title: "Fraud", render: pageFraud },
   { id: "analyst", title: "AI Analyst", render: pageAnalyst },
   { id: "detection", title: "Detection", render: pageDetection },
@@ -466,7 +468,13 @@ async function showCase(c, reload) {
 
 // ------------------------------------------------------------------ Assets
 
+let SURFACE_ATTESTATION = "";
+
 async function pageAssets(el) {
+  if (!SURFACE_ATTESTATION) {
+    const st = await safe(() => api("/v1/surface/status"), {});
+    SURFACE_ATTESTATION = st.attestation_required || "";
+  }
   el.innerHTML = header("Assets", "What KOOPA protects: your domains, brands, people, helplines and apps") + `
     <div class="card" style="margin-bottom:16px"><h2>Add an asset</h2>
       <form class="row" id="af">
@@ -476,19 +484,59 @@ async function pageAssets(el) {
         <div class="grow"><label>Aliases / email / vendor domains</label><input name="aliases" style="width:100%" placeholder="brand aliases, person email, or vendor domains"></div>
         <label class="row" style="align-items:center;gap:6px"><input type="checkbox" name="vip"> VIP person</label>
         <button type="submit">Add</button>
-      </form></div>
+      </form>
+      <div id="authzPanel" class="small muted" style="margin-top:10px;display:none"></div></div>
     <div class="card" id="alist"><div class="loading">Loading…</div></div>`;
+  const syncAuthzPanel = () => {
+    const t = $("#af [name=type]")?.value;
+    const panel = $("#authzPanel");
+    if (!panel) return;
+    if (t === "domain" || t === "ip_range") {
+      panel.style.display = "block";
+      panel.innerHTML = `<b>Active scan consent</b> (admin, after the asset is saved): tick the exact attestation below, then Authorize.<br>
+        <label class="row" style="margin-top:6px;align-items:flex-start;gap:6px"><input type="checkbox" id="attestChk" disabled>
+        <span>${esc(SURFACE_ATTESTATION || "Loading attestation…")}</span></label>
+        <span class="muted">Use Authorize in the table row once the asset exists.</span>`;
+    } else {
+      panel.style.display = "none";
+      panel.innerHTML = "";
+    }
+  };
   const load = async () => {
     const page = await api("/v1/assets?limit=500");
-    $("#alist").innerHTML = page.items.length ? `<table><thead><tr><th>Type</th><th>Value</th><th>Criticality</th><th>Details</th><th>Added</th><th></th></tr></thead><tbody>
-      ${page.items.map((a) => `<tr><td><span class="tag">${label(a.type)}</span></td><td class="mono">${esc(a.value)}</td><td>${"★".repeat(a.criticality)}<span class="muted">${"★".repeat(5 - a.criticality)}</span></td>
-        <td class="muted small">${Object.entries(a.attributes || {}).map(([k, v]) => `${esc(k)}: ${esc(Array.isArray(v) ? v.join(", ") : v)}`).join("; ") || "—"}</td><td class="muted small">${fmtDate(a.created_at)}</td>
-        <td><button class="danger small" data-del="${esc(a.id)}">Delete</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">No assets yet. Add your main domain and brand name first.</div>`;
+    $("#alist").innerHTML = page.items.length ? `<table><thead><tr><th>Type</th><th>Value</th><th>Criticality</th><th>Details</th><th>Scan</th><th>Added</th><th></th></tr></thead><tbody>
+      ${page.items.map((a) => {
+        const scan = a.type === "domain" || a.type === "ip_range";
+        const on = a.attributes?.scan_authorized;
+        return `<tr data-aid="${esc(a.id)}"><td><span class="tag">${label(a.type)}</span></td><td class="mono">${esc(a.value)}</td><td>${"★".repeat(a.criticality)}<span class="muted">${"★".repeat(5 - a.criticality)}</span></td>
+        <td class="muted small">${Object.entries(a.attributes || {}).filter(([k]) => !k.startsWith("scan_authorized")).map(([k, v]) => `${esc(k)}: ${esc(Array.isArray(v) ? v.join(", ") : v)}`).join("; ") || "—"}</td>
+        <td class="small">${scan ? (on ? '<span class="pill sev-low">authorized</span>' : '<span class="pill sev-info">not authorized</span>') : "—"}
+          ${scan ? `<div class="row" style="margin-top:4px;gap:4px"><button class="small" data-auth="${esc(a.id)}">Authorize</button><button class="small danger" data-revoke="${esc(a.id)}">Revoke</button></div>` : ""}</td>
+        <td class="muted small">${fmtDate(a.created_at)}</td>
+        <td><button class="danger small" data-del="${esc(a.id)}">Delete</button></td></tr>`;
+      }).join("")}</tbody></table>` : `<div class="empty">No assets yet. Add your main domain and brand name first.</div>`;
     $$("[data-del]", el).forEach((b) => b.onclick = async () => {
       if (!confirm("Delete this asset? KOOPA will stop matching against it.")) return;
       try { await api(`/v1/assets/${b.dataset.del}`, { method: "DELETE" }); toast("Asset deleted"); load(); } catch (err) { toast(err.message, true); }
     });
+    $$("[data-auth]", el).forEach((b) => b.onclick = async () => {
+      if (!SURFACE_ATTESTATION) { toast("Attestation text not loaded", true); return; }
+      if (!confirm(`Authorize active scanning?\n\n${SURFACE_ATTESTATION}`)) return;
+      try {
+        await api(`/v1/surface/assets/${b.dataset.auth}/authorize`, { method: "POST", body: { attestation: SURFACE_ATTESTATION } });
+        toast("Scan authorized"); load();
+      } catch (err) { toast(err.message, true); }
+    });
+    $$("[data-revoke]", el).forEach((b) => b.onclick = async () => {
+      if (!confirm("Revoke active scan consent for this asset?")) return;
+      try {
+        await api(`/v1/surface/assets/${b.dataset.revoke}/revoke`, { method: "POST" });
+        toast("Scan consent revoked"); load();
+      } catch (err) { toast(err.message, true); }
+    });
   };
+  $("#af [name=type]").onchange = syncAuthzPanel;
+  syncAuthzPanel();
   $("#af").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -506,6 +554,93 @@ async function pageAssets(el) {
       toast("Asset added"); e.target.reset(); load();
     } catch (err) { toast(err.message, true); }
   };
+  await load();
+}
+
+// ------------------------------------------------------------------ Attack Surface
+
+async function pageSurface(el) {
+  el.innerHTML = header("Attack Surface", "Owned domains: subdomains, live services, CVE exposure, email authentication — active scans need per-asset consent") + `
+    <div class="grid g4" style="margin-bottom:16px" id="sfcards"><div class="loading">Loading…</div></div>
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card span2"><h2>Host inventory</h2><div id="sfinv"><div class="loading">Loading…</div></div></div>
+    </div>
+    <div class="card" style="margin-bottom:16px" id="sfdrawer"></div>
+  <div class="grid g2">
+      <div class="card"><h2>Exposures</h2><div id="sfexps"><div class="loading">Loading…</div></div></div>
+      <div class="card"><h2>Email security preview</h2>
+        <form class="row" id="sfem"><input class="grow" name="domain" placeholder="demobank.com.pk" required>
+          <button type="submit">Check DNS</button></form>
+        <div id="sfemout" class="small" style="margin-top:8px"></div></div>
+    </div>`;
+
+  const showHost = async (id) => {
+    const d = await api(`/v1/surface/hosts/${id}`);
+    const h = d.host || {};
+    $("#sfdrawer").innerHTML = `<h3>${esc(h.fqdn || "Host")}</h3>
+      <dl class="kv"><dt>Root</dt><dd>${esc(h.root_domain)}</dd>
+      <dt>Addresses</dt><dd class="mono">${(h.addresses || []).map(esc).join(", ") || "—"}</dd>
+      <dt>Stale</dt><dd>${h.stale ? '<span class="pill sev-medium">stale</span>' : '<span class="pill sev-low">live</span>'}</dd>
+      <dt>Sources</dt><dd>${(h.sources || []).map((s) => `<span class="tag">${esc(s)}</span>`).join("") || "—"}</dd></dl>
+      <h3>Services</h3>${(d.services || []).length ? `<table><thead><tr><th>URL</th><th>Status</th><th>Server</th></tr></thead><tbody>
+        ${d.services.map((s) => `<tr><td class="mono small">${esc(s.url)}</td><td>${esc(s.status_code)}</td><td>${esc(s.server || s.title || "—")}</td></tr>`).join("")}
+        </tbody></table>` : `<div class="muted small">No HTTP services probed yet</div>`}
+      ${d.asset ? `<p class="small muted">Linked asset scan: ${d.asset.scan_authorized ? "authorized" : "not authorized"}</p>` : ""}`;
+  };
+
+  const load = async () => {
+    const [st, inv, exps] = await Promise.all([
+      safe(() => api("/v1/surface/status"), {}),
+      api("/v1/surface/inventory?limit=200"),
+      api("/v1/surface/exposures?limit=80"),
+    ]);
+    const items = inv.items || [];
+    const now = Date.now();
+    const new7 = items.filter((h) => (now - Date.parse(h.first_seen || 0)) < 7 * 864e5).length;
+    const liveHosts = items.filter((h) => !h.stale).length;
+    const kev = (exps.items || []).filter((e) => e.in_kev).length;
+    const emailScores = (exps.items || []).filter((e) => e.category === "email-security");
+    const emailScore = emailScores.length ? Math.min(...emailScores.map((e) => e.signals?.email_score ?? 100)) : "—";
+    $("#sfcards").innerHTML = [
+      ["New subdomains (7d)", new7],
+      ["Live hosts", liveHosts],
+      ["KEV exposures", kev],
+      ["Email security score", emailScore],
+    ].map(([t, n]) => `<div class="card"><div class="muted small">${esc(t)}</div><div style="font-size:28px;font-weight:700">${esc(n)}</div></div>`).join("");
+
+    $("#sfinv").innerHTML = items.length ? `<table><thead><tr><th>FQDN</th><th>Root</th><th>IPs</th><th>Stale</th><th>Last seen</th></tr></thead><tbody>
+      ${items.map((h) => `<tr data-hid="${esc(h.id)}" style="cursor:pointer"><td class="mono">${esc(h.fqdn)}</td><td class="muted small">${esc(h.root_domain)}</td>
+        <td class="mono small">${(h.addresses || []).slice(0, 2).map(esc).join(", ")}</td>
+        <td>${h.stale ? '<span class="pill sev-medium">yes</span>' : "—"}</td>
+        <td class="muted small">${ago(h.last_seen)}</td></tr>`).join("")}
+      </tbody></table>` : `<div class="empty">No hosts — run surface collectors or seed-demo</div>`;
+    $$("[data-hid]", $("#sfinv")).forEach((r) => r.onclick = () => showHost(r.dataset.hid));
+
+    $("#sfexps").innerHTML = (exps.items || []).length ? `<table><thead><tr><th>Category</th><th>Title</th><th>KEV</th><th>EPSS</th><th>When</th></tr></thead><tbody>
+      ${exps.items.map((e) => `<tr>
+        <td><span class="tag">${label(e.category)}</span></td>
+        <td class="small">${esc(e.title)}${e.cve_id ? `<div class="mono muted">${esc(e.cve_id)}</div>` : ""}</td>
+        <td>${e.in_kev ? '<span class="pill sev-high">KEV</span>' : "—"}</td>
+        <td>${e.epss != null ? `<span class="pill${e.epss >= 0.5 ? " sev-medium" : ""}">${Math.round(e.epss * 100)}%</span>` : "—"}</td>
+        <td class="muted small">${ago(e.observed_at)}</td></tr>`).join("")}
+      </tbody></table>` : `<div class="empty">No exposures recorded</div>`;
+
+    if (st.attestation_required) {
+      SURFACE_ATTESTATION = st.attestation_required;
+    }
+  };
+
+  $("#sfem").onsubmit = async (e) => {
+    e.preventDefault();
+    const domain = new FormData(e.target).get("domain");
+    busy(e.submitter, true);
+    try {
+      const r = await api(`/v1/surface/email-security?domain=${encodeURIComponent(domain)}`);
+      $("#sfemout").innerHTML = `<div class="banner ok">Score ${r.score} (not stored)</div>
+        ${(r.issues || []).map((i) => `<div><span class="tag">${esc(i.code)}</span> ${esc(i.detail)}</div>`).join("") || "<div class='muted'>No issues</div>"}`;
+    } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
+  };
+
   await load();
 }
 

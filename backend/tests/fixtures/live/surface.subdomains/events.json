@@ -1,0 +1,19 @@
+{
+  "recorded_at": "2026-12-17T00:00:00+00:00",
+  "stats": {"hosts_new": 2},
+  "events": [
+    {
+      "source": "surface.subdomains",
+      "module": "surface",
+      "category": "new-subdomain",
+      "observables": [{"type": "domain-name", "value": "portal.demobank.com.pk"}],
+      "relations": [],
+      "title": "New subdomain: portal.demobank.com.pk",
+      "description": "Discovered under demobank.com.pk",
+      "evidence": {},
+      "signals": {},
+      "confidence": 0.7,
+      "require_match": false
+    }
+  ]
+}

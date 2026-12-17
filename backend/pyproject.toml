@@ -53,6 +53,10 @@ detection = [
 darkweb = [
     "httpx[socks]>=0.27",
 ]
+surface = [
+    "dnspython>=2.6",
+    "httpx>=0.27",
+]
 
 [project.scripts]
 koopa = "koopa.cli:main"

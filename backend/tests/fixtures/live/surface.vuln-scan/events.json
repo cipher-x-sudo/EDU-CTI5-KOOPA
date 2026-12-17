@@ -1,0 +1,20 @@
+{
+  "recorded_at": "2026-12-17T00:00:00+00:00",
+  "stats": {},
+  "notes": ["fixture/lab only"],
+  "events": [
+    {
+      "source": "surface.vuln-scan",
+      "module": "surface",
+      "category": "vulnerable-service",
+      "observables": [{"type": "vulnerability", "value": "CVE-2024-34001"}],
+      "relations": [{"source": 0, "target": 0, "type": "indicates", "weight": 0.8}],
+      "title": "Demo CVE check on portal.demobank.com.pk",
+      "description": "cve-2024-demo",
+      "evidence": {"tags": ["cves"], "severity": "medium"},
+      "signals": {"in_kev": true, "active_exploitation": true, "epss": 0.72},
+      "confidence": 0.85,
+      "require_match": false
+    }
+  ]
+}

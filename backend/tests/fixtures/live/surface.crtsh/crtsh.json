@@ -1,0 +1,21 @@
+[
+  {
+    "id": 90001001,
+    "issuer_name": "C=US, O=Let's Encrypt, CN=R3",
+    "common_name": "portal.demobank.com.pk",
+    "name_value": "portal.demobank.com.pk\n*.portal.demobank.com.pk",
+    "not_before": "2025-01-10T00:00:00",
+    "not_after": "2026-01-10T00:00:00",
+    "serial_number": "demo-portal-001",
+    "sha256": "ab12cd34ef56"
+  },
+  {
+    "id": 90001002,
+    "issuer_name": "C=US, O=Let's Encrypt, CN=R3",
+    "common_name": "vpn.demobank.com.pk",
+    "name_value": "vpn.demobank.com.pk",
+    "not_before": "2024-06-01T00:00:00",
+    "not_after": "2025-06-01T00:00:00",
+    "serial_number": "demo-vpn-002"
+  }
+]

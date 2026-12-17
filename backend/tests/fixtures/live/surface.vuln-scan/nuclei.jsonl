@@ -1,0 +1,2 @@
+{"template-id":"cve-2024-demo","info":{"name":"Demo CVE check","severity":"medium","tags":["cves","demo"],"classification":{"cve-id":"CVE-2024-34001"}},"host":"portal.demobank.com.pk","matched-at":"https://portal.demobank.com.pk/"}
+{"template-id":"intrusive-scan","info":{"name":"Should be filtered","severity":"info","tags":["intrusive","dos"]},"host":"portal.demobank.com.pk","matched-at":"https://portal.demobank.com.pk/"}

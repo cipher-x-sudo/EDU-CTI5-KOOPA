@@ -246,6 +246,26 @@ def _safe_configs(
         "darkweb.keyword-feed": {
             "path": str(FIXTURES_ROOT / "darkweb.keyword-feed" / "mentions.json"),
         },
+        "surface.subdomains": {},
+        "surface.email-security": {
+            "fake": True,
+            "dns": {
+                domains[0]: ["v=spf1 -all"],
+                f"_dmarc.{domains[0]}": [f"v=DMARC1; p=reject; rua=mailto:dmarc@{domains[0]}"],
+            },
+        }
+        if not opts.live
+        else {},
+        "surface.http-probe": {
+            "jsonl_path": str(FIXTURES_ROOT / "surface.http-probe" / "httpx.jsonl"),
+        },
+        "surface.vuln-scan": {
+            "jsonl_path": str(FIXTURES_ROOT / "surface.vuln-scan" / "nuclei.jsonl"),
+            "fake": True,
+            "kev_cves": ["CVE-2024-34001"],
+            "epss_scores": {"CVE-2024-34001": 0.72},
+        },
+        "surface.tls-cert": {},
     }
 
 
@@ -464,6 +484,147 @@ async def _verify_typosquat(
         )
 
 
+def _assets_scan_authorized(assets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for a in assets:
+        row = dict(a)
+        if row.get("type") in ("domain", "ip_range"):
+            attrs = dict(row.get("attributes") or {})
+            attrs["scan_authorized"] = True
+            row["attributes"] = attrs
+        out.append(row)
+    return out
+
+
+async def _verify_surface_subdomains_live(opts: VerifyOptions) -> Row:
+    t0 = time.perf_counter()
+    name = "surface.subdomains"
+    try:
+        from koopa.modules.surface.crtsh import CrtshClient
+
+        domains = [d.strip().lower() for d in opts.domains if d.strip()]
+        client = CrtshClient(
+            [f"%.{d}" for d in domains[:2]],
+            limit=30,
+            user_agent=USER_AGENT,
+        )
+        names: set[str] = set()
+        async for entry in client.entries():
+            names.update(entry.domains)
+        status = "ok" if client.ok else "not-verified"
+        note = f"live passive crt.sh; unique_names={len(names)}; no ingest"
+        return Row(name, status, duration_s=time.perf_counter() - t0, notes=note)
+    except Exception as exc:  # noqa: BLE001
+        return Row(
+            name,
+            "error",
+            duration_s=time.perf_counter() - t0,
+            notes=f"{type(exc).__name__}: {exc}",
+        )
+
+
+async def _verify_surface_email_live(opts: VerifyOptions) -> Row:
+    t0 = time.perf_counter()
+    name = "surface.email-security"
+    try:
+        from koopa.modules.surface.email_security import DnspythonResolver, audit_domain
+
+        domain = opts.domains[0].strip().lower()
+        audit = audit_domain(domain, DnspythonResolver())
+        note = f"live passive DNS; score={audit.score}; issues={len(audit.issues)}; not stored"
+        return Row(name, "ok", duration_s=time.perf_counter() - t0, notes=note)
+    except Exception as exc:  # noqa: BLE001
+        return Row(
+            name,
+            "error",
+            duration_s=time.perf_counter() - t0,
+            notes=f"{type(exc).__name__}: {exc}",
+        )
+
+
+async def _helper_kev(opts: VerifyOptions) -> Row:
+    t0 = time.perf_counter()
+    name = "helper.kev"
+    try:
+        if not opts.live:
+            fixture = opts.fixtures_dir / "helper.kev" / "catalog.json"
+            if fixture.is_file():
+                raw = json.loads(fixture.read_text(encoding="utf-8"))
+                n = len(raw.get("vulnerabilities") or [])
+                return Row(
+                    name, "ok", 1, 1, 0, time.perf_counter() - t0, f"fixture replay; cves={n}"
+                )
+            return Row(
+                name, "not-verified", duration_s=time.perf_counter() - t0, notes="no fixture"
+            )
+        from koopa.modules.surface.kev import KevClient
+
+        cat = await KevClient().fetch()
+        n = len(cat.cves)
+        if opts.record:
+            save_fixture(
+                "helper.kev",
+                "catalog.json",
+                {"vulnerabilities": list(cat.cves.values())[:8]},
+                opts.fixtures_dir,
+            )
+        return Row(
+            name,
+            "ok",
+            events=1,
+            accepted=1,
+            duration_s=time.perf_counter() - t0,
+            notes=f"live reachability; catalog_size={n}",
+        )
+    except Exception as exc:  # noqa: BLE001
+        return Row(
+            name,
+            "not-verified",
+            duration_s=time.perf_counter() - t0,
+            notes=f"{type(exc).__name__}: {exc}",
+        )
+
+
+async def _helper_epss(opts: VerifyOptions) -> Row:
+    t0 = time.perf_counter()
+    name = "helper.epss"
+    probe = "CVE-2024-0001"
+    try:
+        if not opts.live:
+            fixture = opts.fixtures_dir / "helper.epss" / "scores.json"
+            if fixture.is_file():
+                return Row(name, "ok", 1, 1, 0, time.perf_counter() - t0, "fixture replay")
+            return Row(
+                name, "not-verified", duration_s=time.perf_counter() - t0, notes="no fixture"
+            )
+        from koopa.modules.surface.epss import EpssClient
+
+        scores = await EpssClient().lookup([probe])
+        val = scores.get(probe)
+        if opts.record:
+            save_fixture(
+                "helper.epss",
+                "scores.json",
+                {"data": [{"cve": probe, "epss": val}]},
+                opts.fixtures_dir,
+            )
+        return Row(
+            name,
+            "ok",
+            events=1,
+            accepted=1,
+            duration_s=time.perf_counter() - t0,
+            notes=f"live reachability; {probe} epss={val}",
+        )
+    except Exception as exc:  # noqa: BLE001
+        return Row(
+            name,
+            "not-verified",
+            duration_s=time.perf_counter() - t0,
+            notes=f"{type(exc).__name__}: {exc}",
+        )
+
+
 async def _verify_ransomware_feed(
     opts: VerifyOptions,
     ctx: CollectorContext,
@@ -629,6 +790,11 @@ async def _verify_named(
             "darkweb.onion-watch",
             "darkweb.telegram",
             "darkweb.keyword-feed",
+            "surface.subdomains",
+            "surface.email-security",
+            "surface.http-probe",
+            "surface.vuln-scan",
+            "surface.tls-cert",
         }
         if not opts.live and name not in offline_runnable:
             fixture = opts.fixtures_dir / name / "events.json"
@@ -1124,6 +1290,43 @@ async def run_verify(opts: VerifyOptions) -> list[Row]:
             )
         )
 
+    surface_active = ("surface.http-probe", "surface.vuln-scan")
+    for name in (
+        "surface.subdomains",
+        "surface.email-security",
+        "surface.tls-cert",
+        *surface_active,
+    ):
+        if not include(name):
+            continue
+        if name == "surface.subdomains" and opts.live:
+            rows.append(await _verify_surface_subdomains_live(opts))
+            continue
+        if name == "surface.email-security" and opts.live:
+            rows.append(await _verify_surface_email_live(opts))
+            continue
+        if name in surface_active and opts.live:
+            rows.append(
+                Row(
+                    name,
+                    "skipped",
+                    duration_s=0.0,
+                    notes="active collector; fixture/lab only on live HBL passive verify",
+                )
+            )
+            continue
+        cfg = dict(configs.get(name) or {})
+        ctx_assets = _assets_scan_authorized(assets) if name in surface_active else assets
+        row = await _verify_named(
+            name,
+            opts,
+            CollectorContext(tenant_id=tid, assets=ctx_assets, config=cfg),
+            matcher,
+        )
+        if name in surface_active and not opts.live:
+            row.notes = f"{row.notes}; fixture/lab only".strip("; ")
+        rows.append(row)
+
     # helpers (RDAP / registries / analyst)
     if include("helper.rdap"):
         rows.append(await _helper_rdap(opts))
@@ -1133,6 +1336,10 @@ async def run_verify(opts: VerifyOptions) -> list[Row]:
         rows.append(await _helper_registry("helper.npm", "npm", "lodash", opts))
     if include("helper.huggingface"):
         rows.append(await _helper_hf(opts))
+    if include("helper.kev"):
+        rows.append(await _helper_kev(opts))
+    if include("helper.epss"):
+        rows.append(await _helper_epss(opts))
     if any(include(x) for x in ("helper.analyst-fetch", "helper.analyst-llm", "helper.smtp")):
         for row in await _helper_analyst(opts):
             if include(row.name):

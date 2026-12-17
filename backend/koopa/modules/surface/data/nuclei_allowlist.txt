@@ -1,0 +1,8 @@
+# Safe nuclei template IDs / tags for KOOPA surface scans (one per line).
+# Lines starting with # are ignored.
+exposures/
+misconfiguration/
+cves/
+ssl/
+dns/
+token-spray/  # disabled by tag filter; listed for documentation only

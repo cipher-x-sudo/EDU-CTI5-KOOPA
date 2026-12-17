@@ -290,7 +290,7 @@ Topic & Unified external threat intelligence: brand abuse, fraud and threat-repo
 
 Phase~1 established the problem statement, literature review and layered design for KOOPA, an open-source external threat exposure platform built around a multi-tenant CTI core. Phase~2 reports implementation and measurement: collectors can run on a schedule, analysts receive outbound alerts, abuse reports follow a structured takedown workflow, and findings can be exported under explicit Traffic Light Protocol (TLP) rules via STIX~2.1 and TAXII~2.1~\cite{ref13,ref15,ref17}.
 
-This document describes the engineering work completed in the repository (scheduler, offline demo seed, alert notifier, takedown engine, collector verification harness, Certificate Transparency honesty fixes, and intelligence sharing), presents quantitative offline evaluations---typosquat recall \textbf{1.0} / precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$---and records regression-test coverage that grew through Identity and Dark Web modules to \textbf{458 passed, 1 skipped} (\texttt{scripts/check.ps1} / \texttt{pytest -q}). Earlier Phase~2 sharing fixes stabilised at 417 passed / 1 skipped (commit \texttt{cea5154}). These offline metrics use small controlled fixtures, not real-world benchmarks.
+This document describes the engineering work completed in the repository (scheduler, offline demo seed, alert notifier, takedown engine, collector verification harness, Certificate Transparency honesty fixes, and intelligence sharing), presents quantitative offline evaluations---typosquat recall \textbf{1.0} / precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$---and records regression-test coverage that grew through Identity, Dark Web, and Attack Surface modules to \textbf{485 passed, 1 skipped} (\texttt{scripts/check.ps1} / \texttt{pytest -q}). Earlier Phase~2 sharing fixes stabilised at 417 passed / 1 skipped (commit \texttt{cea5154}). These offline metrics use small controlled fixtures, not real-world benchmarks.
 
 Demonstration screenshots were captured from the fictional Demo Bank tenant, which requires no external API keys. Passive live verification against the HBL brand (domains \textit{hbl.com}, \textit{hblibank.com.pk}) confirms typosquat DNS, RDAP, and several registry helpers; Telegram, optional language-model API, and SMTP paths remain unverified when credentials are absent, and \texttt{crt.sh} intermittently returns HTTP~502.
 
@@ -404,7 +404,7 @@ Decoupling prevents collector scheduling from stalling when the pipeline is back
   \begin{scope}[on background layer]\node[layer=au_gold, fit=(sh1)(sh3)] (share) {};\end{scope}
   \node[layertitle=au_gold] at (share.north west) {Sharing (TLP-aware)};
   % modules
-  \foreach \t/\x [count=\i] in {Exposure/2.2,Identity/3.8,Dark Web/5.5,Fraud/7.2,AI Analyst/8.9,Detection/10.6,AI Threats/12.4} {
+  \foreach \t/\x [count=\i] in {Exposure/2.2,Identity/3.8,Dark Web/5.5,Attack Surface/6.8,Fraud/7.2,AI Analyst/8.9,Detection/10.6,AI Threats/12.4} {
     \node[novel, text width=1.45cm, minimum height=0.75cm] (m\i) at (\x,5.05) {\t};
   }
   \begin{scope}[on background layer]\node[layer=au_gold, fit=(m1)(m7)] (mdl) {};\end{scope}
@@ -502,6 +502,9 @@ The Identity module stores stealer-log credentials, session-cookie metadata, and
 \subsection{Dark Web}
 The Dark Web module watches ransomware leak-site claims and related chatter for tenant brands and vendors, storing \textbf{metadata only} (victim name, domain, group, post date, short snippet, claim URL). It never downloads dumps, screenshots victim PII, or follows purchase links. The primary feed is the public ransomware.live~v2 API with fingerprint dedupe; Tor onion index crawling is \textbf{OFF by default} (\texttt{KOOPA\_DARKWEB\_TOR\_ENABLED=false}) and uses fixtures in tests. Matching uses domain (0.95), exact name (0.80), and alias (0.60) scores; anything below confidence~0.6 is dropped, and alias-tier hits are flagged \texttt{suspicious}. Name matches are capped when the victim website conflicts with tenant domains, and short acronym brands (for example \texttt{HBL}) require exact-case plus domain or country/sector corroboration---so real \texttt{searchvictims/HBL} hits such as \textit{Hbl Cpas, P.C.} (\texttt{hblcpa.com}) do not create findings. Seed vendors include critical Demo Cloud Hosting and non-critical Demo Card Services.
 
+\subsection{Attack Surface}
+The Attack Surface module inventories tenant-owned subdomains (crt.sh and optional subfinder), stores live HTTP/TLS probes and safe nuclei findings with CISA KEV and FIRST EPSS enrichment, audits email authentication records over DNS, and flags certificate-expiry and passive subdomain-takeover candidates. Active httpx/nuclei collectors require per-asset consent: admins must post the exact attestation string from \texttt{GET /v1/surface/status} before \texttt{scan\_authorized} is set on a \texttt{domain} or \texttt{ip\_range} asset. Nuclei tags such as \texttt{intrusive} and \texttt{dos} are excluded; outbound probes reject private and loopback addresses. The dashboard Attack Surface page lists inventory, KEV/EPSS exposures, and a DNS email-security preview; seed-demo authorises only \texttt{demobank.com.pk}.
+
 \subsection{AI Analyst}
 The AI Analyst module provides report ingestion, IOC and TTP extraction, STIX bundle export, natural-language Q\&A with citations, and briefings. Retrieval is tenant-scoped; when no optional language-model API key is configured, narrative features degrade gracefully (for example, briefings without generated prose). Every answer is expected to cite finding and entity identifiers drawn from the database, not from model parametric knowledge.
 
@@ -564,16 +567,16 @@ Eight benign synthetic package layouts (requests, numpy, transformers, fastapi, 
 \hline
 \rowcolor{TableHeader}\textbf{Measurement} & \textbf{Result} \\
 \hline
-Full run (\texttt{pytest -q}, after commit \texttt{cea5154}) & 417 passed, 1 skipped \\
+Full run (\texttt{pytest -q}, Attack Surface module) & 485 passed, 1 skipped \\
 \hline
-Collect-only (\texttt{eval/suite\_stats.py}) & 418 tests collected \\
+Collect-only (\texttt{eval/suite\_stats.py}) & 486 tests collected \\
 \hline
 Skipped test & YARA rule generation when \texttt{yara-python} is absent \\
 \hline
 \end{tabularx}
 \end{center}
 
-The growth from 231 tests (Phase~1 report) to 418 collected tests reflects scheduler, alerts, takedowns, sharing/TAXII, verify-collectors, and expanded module coverage.
+The growth from 231 tests (Phase~1 report) to 486 collected tests reflects scheduler, alerts, takedowns, sharing/TAXII, verify-collectors, Identity, Dark Web, and Attack Surface coverage.
 
 
 % =====================================================================
@@ -639,6 +642,8 @@ The web dashboard at \texttt{/app} exposes findings, cases, campaign graph, per-
 
 \reportscreenshot{08-darkweb.png}{Dark Web: ransomware/vendor mentions, Tor source OFF, confidence badges.}{fig:scr-darkweb}
 
+\reportscreenshot{09-surface.png}{Attack Surface: host inventory, KEV exposure pills, email-security preview.}{fig:scr-surface}
+
 \reportscreenshot{05-collectors.png}{Collector schedules and last run status.}{fig:scr-collectors}
 
 \reportscreenshot{06-graph.png}{Campaign graph cluster linking shared infrastructure.}{fig:scr-graph}
@@ -679,6 +684,12 @@ On 2026-12-16 the team ran \texttt{koopa verify-collectors --live --record --bra
 \texttt{darkweb.onion-watch} & 2026-12-17 & not-configured & Tor OFF (\texttt{KOOPA\_DARKWEB\_TOR\_ENABLED=false}) \\ \hline
 \texttt{darkweb.telegram} & --- & not-configured & No Telethon credentials \\ \hline
 \texttt{darkweb.keyword-feed} & 2026-12-17 & ok-empty & Local JSON fixture against verify tenant assets \\ \hline
+\texttt{surface.subdomains} & 2026-12-17 & ok (live passive) & crt.sh unique\_names=3; no ingest \\ \hline
+\texttt{surface.email-security} & 2026-12-17 & ok (live passive) & DNS audit score=30; not stored \\ \hline
+\texttt{surface.tls-cert} & 2026-12-17 & ok-empty & Passive crt.sh expiry; no warn hits \\ \hline
+\texttt{surface.http-probe} & --- & skipped (live) & Active; fixture/lab only \\ \hline
+\texttt{surface.vuln-scan} & --- & skipped (live) & Active; fixture/lab only \\ \hline
+\texttt{helper.kev} / \texttt{helper.epss} & 2026-12-17 & ok & KEV catalog$\approx$1850; EPSS sample score \\ \hline
 \texttt{helper.rdap} & 2026-12-16 & ok & Abuse contact for \textit{hbl.com} via rdap.org \\ \hline
 \texttt{helper.pypi} / \texttt{npm} / \texttt{huggingface} & 2026-12-16 & ok & Metadata probes \\ \hline
 \texttt{helper.analyst-fetch} & 2026-12-16 & ok & SSRF-guarded GET to \textit{example.com} \\ \hline
@@ -755,6 +766,8 @@ Identity Exposure & Architecture module & Stealer import, Hudson Rock aggregates
 \hline
 Dark web & Architecture module & ransomware.live feed, Tor OFF+fixtures, match $\geq$0.6, vendor seed, dashboard & Live Tor onion crawl in production \\
 \hline
+Attack Surface & Architecture module & crt.sh/subdomains, safe nuclei+KEV/EPSS, email DNS audit, authorisation, dashboard, lab profile & Continuous wide-scale active scanning \\
+\hline
 \end{tabularx}
 \end{center}
 
@@ -772,7 +785,7 @@ Dark web & Architecture module & ransomware.live feed, Tor OFF+fixtures, match $
 \end{itemize}
 
 \subsection{Planned Enhancements}
-Attack-surface collectors from the architecture roadmap (subdomain discovery, nuclei) remain future work. Live Tor onion crawling (currently OFF with fixtures), production Telegram ingestion with stored credentials, full local LLM deployment for air-gapped tenants, and non-dry-run SMTP with organisational approval are deployment tasks rather than coursework blockers.
+Live Tor onion crawling (currently OFF with fixtures), production Telegram ingestion with stored credentials, full local LLM deployment for air-gapped tenants, and non-dry-run SMTP with organisational approval are deployment tasks rather than coursework blockers.
 
 
 % =====================================================================
@@ -811,11 +824,11 @@ Attack-surface collectors from the architecture roadmap (subdomain discovery, nu
 \reportbreak
 \reportsection{}{Conclusion}
 
-Phase~2 transformed KOOPA from a core-plus-modules prototype into an operable external threat exposure platform with scheduled collection, analyst notification, abuse reporting, and standards-aligned sharing. Engineering evidence includes 417 passing automated tests, honest CT verification semantics, and offline metrics with explicit sample sizes: typosquat F1 \textbf{0.926} on 35 labelled rows, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets. These figures come from small controlled fixtures rather than real-world benchmarks.
+Phase~2 transformed KOOPA from a core-plus-modules prototype into an operable external threat exposure platform with scheduled collection, analyst notification, abuse reporting, and standards-aligned sharing. Engineering evidence includes 485 passing automated tests, honest CT verification semantics, and offline metrics with explicit sample sizes: typosquat F1 \textbf{0.926} on 35 labelled rows, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets. These figures come from small controlled fixtures rather than real-world benchmarks.
 
 The dashboard and \texttt{seed-demo} tenant allow an academic audience to inspect realistic workflows without relying on commercial threat feeds or paid LLM keys. Passive verification against HBL domains confirms that DNS typosquat and RDAP helpers behave as designed, while documenting real-world fragility of the public \texttt{crt.sh} dependency.
 
-Remaining gaps---Telegram fraud ingestion, optional language-model API integration in production, SMTP-delivered takedowns, and expanded attack-surface collectors---are bounded by credentials and scope rather than unknown design. KOOPA therefore meets the Phase-2 goal of demonstrating unified external threat intelligence from collection through correlation, response, and controlled export.
+Remaining gaps---Telegram fraud ingestion, optional language-model API integration in production, and SMTP-delivered takedowns---are bounded by credentials and scope rather than unknown design. KOOPA therefore meets the Phase-2 goal of demonstrating unified external threat intelligence from collection through correlation, response, and controlled export.
 
 
 % =====================================================================

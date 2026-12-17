@@ -30,6 +30,13 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 | `darkweb.onion-watch` | Curated `.onion` via SOCKS | Tor SOCKS | size-capped HTML | 2026-12-17 | **not-configured** | Tor OFF (`KOOPA_DARKWEB_TOR_ENABLED=false`); fixtures offline. |
 | `darkweb.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not-configured** | Same creds as fraud.telegram. |
 | `darkweb.keyword-feed` | Local JSON/CSV path | none | n/a | 2026-12-17 | **ok-empty** (fixture) | Sample under `fixtures/live/darkweb.keyword-feed/`. |
+| `surface.subdomains` | `https://crt.sh/` (+ optional subfinder) | none | crt.sh backoff; passive only on live HBL verify | 2026-12-17 | fixture **ok**; live **ok** (unique_names=3) | Live verify does **not** ingest. |
+| `surface.email-security` | DNS (SPF/DMARC/…) | none | resolver timeout | 2026-12-17 | fixture **ok**; live **ok** (score=30) | `FakeDns` offline; not stored on preview API. |
+| `surface.http-probe` | httpx / Python GET | none | authorised assets; SSRF guard | — | fixture / lab | **skipped** on `--live` HBL; lab compose profile. |
+| `surface.vuln-scan` | nuclei + KEV + EPSS | none | safe templates only | — | fixture / lab | **skipped** on `--live` HBL; needs `jsonl_path` or nuclei binary. |
+| `surface.tls-cert` | crt.sh expiry | none | passive | 2026-12-17 | fixture **ok**; live **ok-empty** | Warns inside `cert_warn_days`. |
+| `helper.kev` | CISA KEV JSON | none | file cache | 2026-12-17 | fixture **ok**; live **ok** (catalog≈1850) | Reachability helper; no findings. |
+| `helper.epss` | FIRST EPSS API | none | file cache | 2026-12-17 | fixture **ok**; live **ok** | Batch CVE lookup / reachability helper. |
 | `helper.rdap` | `https://rdap.org/domain/{name}` | none | short timeout | 2026-12-16 | **ok** | Abuse contact discovery for `hbl.com`. |
 | `helper.pypi` | `https://pypi.org/pypi/{name}/json` | none | — | 2026-12-16 | **ok** | Metadata probe (`requests`). |
 | `helper.npm` | `https://registry.npmjs.org/{name}` | none | — | 2026-12-16 | **ok** | Metadata probe (`lodash`). |
@@ -55,3 +62,4 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 - Telegram / LLM / SMTP paths are intentionally gated on credentials.
 - Identity: Hudson Rock free API returns public aggregates; HIBP stays off; GitHub secret search waits on `KOOPA_GITHUB_TOKEN`.
 - Dark Web: Tor crawler stays OFF unless explicitly enabled; live ransomware.live verify is metadata search only (no ingest of real victim rows). Matches below confidence 0.6 are dropped.
+- Attack Surface: live HBL verify is passive (crt.sh counts, DNS email audit, KEV/EPSS reachability). httpx/nuclei are fixture/lab-only until a tenant asset is explicitly `scan_authorized`.

@@ -29,3 +29,7 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [Telethon](https://github.com/LonamiWebs/Telethon) | MIT | Dark Web: optional public Telegram channel watch (shares `fraud` extra / `KOOPA_TELEGRAM_*`) |
 | [ransomware.live](https://www.ransomware.live/) public API | Terms of service (attribution) | Dark Web: victim listing metadata (names, domains, groups, dates — never dumps) |
 | [ransomwatch](https://github.com/joshhighet/ransomwatch) posts feed (optional legacy) | MIT | Dark Web: optional archived posts.json when `ransomwatch_enabled` |
+| [subfinder](https://github.com/projectdiscovery/subfinder) | MIT | Attack Surface: optional passive subdomain enumeration (external binary) |
+| [httpx](https://github.com/projectdiscovery/httpx) | MIT | Attack Surface: live HTTP/TLS probing (external binary) |
+| [nuclei](https://github.com/projectdiscovery/nuclei) | MIT | Attack Surface: template-based misconfiguration/CVE checks (external binary) |
+| CyberNexus `email_audit.py` (ideas only, rewritten in KOOPA) | MIT (if applicable) | Attack Surface: SPF/DMARC/DKIM audit shape; no code copied |

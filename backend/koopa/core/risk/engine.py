@@ -33,8 +33,13 @@ CATEGORY_BASE: dict[str, float] = {
     "secret-leak": 0.70,
     "vip-exposure": 0.75,
     "exposed-service": 0.40,
+    "new-subdomain": 0.25,
+    "vulnerable-service": 0.55,
     "vulnerability": 0.45,
     "misconfiguration": 0.35,
+    "email-security": 0.30,
+    "certificate-issue": 0.35,
+    "subdomain-takeover-candidate": 0.50,
     "dark-web-mention": 0.40,
     "darkweb-chatter": 0.35,
     "data-leak": 0.75,
@@ -71,6 +76,13 @@ SIGNALS: dict[str, float] = {
     "vendor_critical": 0.12,  # vendor asset criticality ≥ 5
     "identity_correlated": 0.15,  # same domain has Identity exposures
     "recent_listing": 0.10,  # leak-site claim within ~14 days
+    # Attack surface
+    "in_kev": 0.25,
+    "epss_high": 0.12,
+    "admin_panel": 0.15,
+    "expired_cert": 0.10,
+    "dmarc_none": 0.08,
+    "dangling_cname": 0.18,
     # AI threats (malicious models / packages)
     "code_execution": 0.25,  # runs code on load / install
     "exfiltration": 0.15,  # sends secrets or data out

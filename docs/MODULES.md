@@ -21,7 +21,7 @@ backend/tests/modules/test_<name>_*.py
 3. **Extra tables** need an Alembic revision in `backend/migrations/versions/` with
    `down_revision = "0001"` and the module's revision id:
    exposure `1001`, fraud `2001`, analyst `3001`, detection `4001`, ai_threats `5001`,
-   identity `6001`, darkweb `7001`.
+   identity `6001`, darkweb `7001`, surface `8001`.
    Tenant-owned tables must have `tenant_id` and the same RLS policy as the core tables
    (see `0001_initial_schema.py`) and grants for the runtime role.
 4. **Network access is optional at test time.** Every external source (CT logs, DNS, model

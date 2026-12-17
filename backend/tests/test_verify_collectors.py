@@ -33,6 +33,10 @@ def test_fixtures_exist_and_are_small():
         LIVE / "helper.pypi" / "info.json",
         LIVE / "helper.npm" / "info.json",
         LIVE / "helper.huggingface" / "search.json",
+        LIVE / "surface.crtsh" / "crtsh.json",
+        LIVE / "surface.subdomains" / "events.json",
+        LIVE / "helper.kev" / "catalog.json",
+        LIVE / "helper.epss" / "scores.json",
     ]
     missing = [str(p) for p in required if not p.is_file()]
     assert not missing, missing
@@ -116,6 +120,14 @@ async def test_fraud_reports_file_fixture():
     assert events
     recorded = _load(LIVE / "fraud.reports-file" / "events.json")
     assert len(recorded["events"]) >= 1
+
+
+def test_surface_crtsh_fixture_parses():
+    from koopa.modules.surface.crtsh import parse_crtsh_row
+
+    rows = _load(LIVE / "surface.crtsh" / "crtsh.json")
+    entries = [parse_crtsh_row(r) for r in rows]
+    assert all(e is not None for e in entries)
 
 
 def test_helper_fixtures_shape():

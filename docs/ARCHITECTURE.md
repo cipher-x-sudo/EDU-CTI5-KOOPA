@@ -62,11 +62,11 @@ class Collector(Protocol):
 | **Identity** | Stealer-log intel | Hudson Rock free OSINT (aggregates), own log/zip parser |
 | | Secret leaks | GitHub code search (`KOOPA_GITHUB_TOKEN`) |
 | | Breach lookups | HIBP stub (NotConfigured in v0.1) |
-| **Surface** | Subdomain discovery | subfinder, amass |
-| | Live hosts and tech stack | httpx |
-| | Vulnerabilities and misconfigurations | nuclei (+ CISA KEV, EPSS) |
-| | Email security (SPF/DKIM/DMARC) | from CyberNexus `email_audit.py` |
-| **Dark web** | Ransomware leak sites | ransomware.live v2 API (primary); optional legacy ransomwatch |
+| **Surface** *(implemented v0.1)* | Subdomain discovery | subfinder, crt.sh |
+| | Live hosts and tech stack | httpx (authorised assets only) |
+| | Vulnerabilities and misconfigurations | nuclei (+ CISA KEV, EPSS; safe tag filter) |
+| | Email security (SPF/DKIM/DMARC) | DNS audit (ideas from CyberNexus `email_audit.py`, rewritten) |
+| **Dark web** *(implemented v0.1)* | Ransomware leak sites | ransomware.live v2 API (primary); optional legacy ransomwatch |
 | | Onion crawler | Curated `.onion` index list via SOCKS (`KOOPA_DARKWEB_TOR_ENABLED`, OFF by default); fixtures for tests |
 | | Telegram channels | Telethon (optional credentials) |
 | | Keyword / analyst import | JSON/CSV → same match pipeline |

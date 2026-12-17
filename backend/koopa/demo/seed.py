@@ -545,6 +545,159 @@ async def _seed_darkweb(session, tenant_id: uuid.UUID) -> dict[str, int]:
     }
 
 
+async def _seed_surface(session, tenant_id: uuid.UUID) -> dict[str, int]:
+    """Synthetic attack-surface hosts/exposures; authorise only the primary domain."""
+    from koopa.modules.surface import service as surface_service
+    from koopa.modules.surface.authz import ATTESTATION
+    from koopa.modules.surface.email_security import FakeDns, audit_domain
+    from koopa.modules.surface.models import SurfaceExposure, SurfaceHost
+    from koopa.modules.surface.probe import ProbeResult
+    from koopa.modules.surface.takeover import match_dangling_cname
+
+    domain_asset = (
+        await session.execute(
+            select(Asset).where(
+                Asset.tenant_id == tenant_id,
+                Asset.type == AssetType.DOMAIN.value,
+                Asset.value == DEMO_DOMAIN,
+            )
+        )
+    ).scalar_one()
+    attrs = dict(domain_asset.attributes or {})
+    attrs.update(
+        {
+            "scan_authorized": True,
+            "scan_authorized_at": datetime.now(UTC).isoformat(),
+            "scan_authorized_by": "seed-demo",
+            "scan_attestation": ATTESTATION,
+        }
+    )
+    domain_asset.attributes = attrs
+
+    roots = [DEMO_DOMAIN]
+    asset_map = {DEMO_DOMAIN: domain_asset.id}
+    subs = [
+        "portal.demobank.com.pk",
+        "vpn.demobank.com.pk",
+        "mail.demobank.com.pk",
+        "staging.demobank.com.pk",
+        "legacy.demobank.com.pk",
+    ]
+    await surface_service.ingest_subdomains(
+        session, tenant_id, subs, roots, asset_map, source="seed-demo"
+    )
+
+    portal_host, _ = await surface_service.upsert_host(
+        session,
+        tenant_id,
+        "portal.demobank.com.pk",
+        DEMO_DOMAIN,
+        addresses=["203.0.113.20"],
+        matched_asset_id=domain_asset.id,
+        sources=["seed-demo"],
+    )
+    legacy_host, _ = await surface_service.upsert_host(
+        session,
+        tenant_id,
+        "legacy.demobank.com.pk",
+        DEMO_DOMAIN,
+        addresses=["203.0.113.21"],
+        matched_asset_id=domain_asset.id,
+        sources=["seed-demo"],
+    )
+    takeover_host, _ = await surface_service.upsert_host(
+        session,
+        tenant_id,
+        "pages.demobank.com.pk",
+        DEMO_DOMAIN,
+        addresses=["203.0.113.22"],
+        matched_asset_id=domain_asset.id,
+        sources=["seed-demo"],
+    )
+
+    probe = ProbeResult(
+        url="https://portal.demobank.com.pk/",
+        host="portal.demobank.com.pk",
+        status_code=200,
+        title="Demo Bank Portal",
+        server="nginx/1.18",
+        tls={"not_after": "2024-01-01T00:00:00Z", "expired": True},
+    )
+    await surface_service.ingest_probe(session, tenant_id, portal_host, probe)
+
+    expired_host, _ = await surface_service.upsert_host(
+        session,
+        tenant_id,
+        "expired.demobank.com.pk",
+        DEMO_DOMAIN,
+        addresses=["203.0.113.23"],
+        matched_asset_id=domain_asset.id,
+    )
+    await surface_service.store_exposure(
+        session,
+        tenant_id,
+        category="certificate-issue",
+        source="surface.tls-cert",
+        title="Certificate issue: expired.demobank.com.pk",
+        detail="expired",
+        dedupe_key="cert:expired.demobank.com.pk",
+        host_id=expired_host.id,
+        signals={"expired_cert": True},
+        matched_asset_id=domain_asset.id,
+    )
+
+    await surface_service.store_exposure(
+        session,
+        tenant_id,
+        category="vulnerable-service",
+        source="surface.vuln-scan",
+        title="Known exploited CVE on legacy.demobank.com.pk",
+        detail="CVE-2024-34001",
+        dedupe_key="cve:legacy",
+        host_id=legacy_host.id,
+        cve_id="CVE-2024-34001",
+        in_kev=True,
+        epss=0.72,
+        matched_asset_id=domain_asset.id,
+    )
+
+    dns = FakeDns(
+        {
+            DEMO_DOMAIN: ["v=spf1 -all"],
+            f"_dmarc.{DEMO_DOMAIN}": ["v=DMARC1; p=none"],
+        }
+    )
+    audit = audit_domain(DEMO_DOMAIN, dns)
+    await surface_service.ingest_email_audit(session, tenant_id, audit, domain_asset.id)
+
+    match = match_dangling_cname(
+        "pages.github.io",
+        "There isn't a GitHub Pages site here.",
+    )
+    if match:
+        await surface_service.store_exposure(
+            session,
+            tenant_id,
+            category="subdomain-takeover-candidate",
+            source="surface.subdomains",
+            title=f"Takeover candidate: {takeover_host.fqdn}",
+            detail=match.provider,
+            dedupe_key=f"takeover:{takeover_host.fqdn}",
+            host_id=takeover_host.id,
+            evidence={"cname": match.cname_target, "fingerprint": match.fingerprint},
+            matched_asset_id=domain_asset.id,
+        )
+
+    hosts_n = int(await session.scalar(select(func.count()).select_from(SurfaceHost)) or 0)
+    exps_n = int(await session.scalar(select(func.count()).select_from(SurfaceExposure)) or 0)
+    print(f"surface seed: hosts={hosts_n} exposures={exps_n} authorized_domain={DEMO_DOMAIN}")
+    return {
+        "surface_hosts": hosts_n,
+        "surface_exposures": exps_n,
+        "surface_authorized": 1,
+    }
+
+
 async def _seed_identity(session, tenant_id: uuid.UUID) -> dict[str, int]:
     """Synthetic stealer / cookie / secret exposures (masked at rest)."""
     from koopa.modules.identity.models import IdentityExposure
@@ -1002,6 +1155,7 @@ async def _counts(session) -> dict[str, int]:
     from koopa.modules.detection.models import DetectionCoverage, DetectionRule
     from koopa.modules.fraud.models import FraudReport
     from koopa.modules.identity.models import IdentityAuditEvent, IdentityExposure
+    from koopa.modules.surface.models import SurfaceExposure, SurfaceHost
     from koopa.takedowns.models import TakedownRequest
 
     async def n(model) -> int:
@@ -1016,6 +1170,8 @@ async def _counts(session) -> dict[str, int]:
         "identity_exposures": await n(IdentityExposure),
         "identity_audit_events": await n(IdentityAuditEvent),
         "darkweb_mentions": await n(DarkwebMention),
+        "surface_hosts": await n(SurfaceHost),
+        "surface_exposures": await n(SurfaceExposure),
         "detection_rules": await n(DetectionRule),
         "detection_coverage": await n(DetectionCoverage),
         "ai_watchlist": await n(AIWatchItem),
@@ -1058,6 +1214,7 @@ async def seed_demo(
         await _seed_fraud(session, tenant.id)
         await _seed_identity(session, tenant.id)
         await _seed_darkweb(session, tenant.id)
+        await _seed_surface(session, tenant.id)
         await _seed_cases(session, tenant.id)
         await _seed_detection(session, tenant.id)
         await _seed_ai_threats(session, tenant.id)

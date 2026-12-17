@@ -1,0 +1,19 @@
+{
+  "recorded_at": "2026-12-17T00:00:00+00:00",
+  "stats": {},
+  "events": [
+    {
+      "source": "surface.tls-cert",
+      "module": "surface",
+      "category": "certificate-issue",
+      "observables": [{"type": "domain-name", "value": "expired.demobank.com.pk"}],
+      "relations": [],
+      "title": "Certificate expiry: expired.demobank.com.pk",
+      "description": "expires in -3 days",
+      "evidence": {"not_after": "2025-01-01T00:00:00+00:00"},
+      "signals": {"expired_cert": true},
+      "confidence": 0.7,
+      "require_match": false
+    }
+  ]
+}
