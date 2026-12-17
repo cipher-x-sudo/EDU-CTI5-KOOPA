@@ -119,12 +119,24 @@ def parse_httpx_json(line: str | bytes | dict[str, Any]) -> ProbeResult | None:
             "not_after": tls.get("not_after") or data.get("tls_not_after"),
             "expired": tls.get("expired"),
         }
+    raw_port = data.get("port") if data.get("port") is not None else parsed.port
+    try:
+        port = int(raw_port) if raw_port is not None and str(raw_port).strip() != "" else None
+    except (TypeError, ValueError):
+        port = parsed.port
+    raw_status = (
+        data.get("status_code") if data.get("status_code") is not None else data.get("status-code")
+    )
+    try:
+        status_code = int(raw_status) if raw_status is not None else None
+    except (TypeError, ValueError):
+        status_code = None
     return ProbeResult(
         url=url,
         host=host,
-        port=data.get("port") or parsed.port,
+        port=port,
         scheme=parsed.scheme or "https",
-        status_code=data.get("status_code") or data.get("status-code"),
+        status_code=status_code,
         title=str(data.get("title") or "")[:512],
         server=str(data.get("webserver") or data.get("server") or "")[:256],
         technologies=[str(t) for t in tech][:50],

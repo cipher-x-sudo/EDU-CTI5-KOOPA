@@ -35,6 +35,7 @@ def test_parse_httpx_prefers_url_host_over_resolved_ip():
             "url": "https://sudo-fuzzers.com/",
             "input": "https://sudo-fuzzers.com",
             "host": "104.21.55.200",
+            "port": "443",
             "status_code": 403,
             "title": "Just a moment...",
             "webserver": "cloudflare",
@@ -44,6 +45,7 @@ def test_parse_httpx_prefers_url_host_over_resolved_ip():
     assert res is not None
     assert res.host == "sudo-fuzzers.com"
     assert res.status_code == 403
+    assert res.port == 443
 
 
 async def test_ssrf_blocks_private_ip():
