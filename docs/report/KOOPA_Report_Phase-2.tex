@@ -704,6 +704,61 @@ Verify never promotes a source failure to \texttt{ok-empty}. Operators should se
 
 % =====================================================================
 \reportbreak
+\reportsection{}{Live Case Study: sudo-fuzzers.com}
+
+On 2026-12-17--18 the team ran an authorised self-assessment against the project CTF site \textit{sudo-fuzzers.com} (tenant slug \texttt{sudo-fuzzers}, behind Cloudflare). Ownership was attested through \texttt{POST /v1/surface/assets/\{id\}/authorize}. Active collectors used rate limit~5/s, at most~20 hosts, hostname targets only (no IP sweeps), and the safe nuclei allowlist.
+
+\paragraph{What ran.} \textbf{Passive:} \texttt{surface.subdomains}, \texttt{surface.email-security}, \texttt{surface.tls-cert}, \texttt{exposure.typosquat}, \texttt{exposure.ct-stream}, \texttt{identity.hudsonrock}, \texttt{darkweb.ransomware-feed}, \texttt{ai\_threats.model-watch}/\texttt{package-watch}. \textbf{Active:} \texttt{surface.http-probe}; \texttt{surface.vuln-scan} with DNS/SSL templates (full allowlist timed out behind Cloudflare's bot challenge).
+
+\paragraph{Real results (observed).}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Host inventory.} After intermittent \texttt{crt.sh} HTTP~502, \texttt{surface.subdomains} still seeded resolvable apex and \texttt{www} (commit~\texttt{2241a1a}). Inventory: \texttt{sudo-fuzzers.com}, \texttt{www.sudo-fuzzers.com} (Cloudflare anycast addresses).
+\item \textbf{Email authentication.} \texttt{surface.email-security} scored \textbf{30}/100 and recorded missing SPF, missing DMARC (and missing TLS-RPT / MTA-STS). Spoofing of \texttt{@sudo-fuzzers.com} mail is therefore feasible until records are published.
+\item \textbf{HTTP probe.} Live probes returned Cloudflare challenge pages (HTTP~403, title ``Just a moment\ldots''); services were stored for both hosts. No origin HTML behind the challenge was retrieved.
+\item \textbf{Safe nuclei (DNS/SSL).} Bounded templates produced TLS/DNS misconfiguration rows (issuer, TLS versions, weak ciphers, WAF DNS signal). No KEV CVEs in this pass.
+\item \textbf{Identity.} Hudson Rock returned one aggregate infostealer finding for the domain (dashboard Findings).
+\item \textbf{Other collectors.} Typosquat/CT/page-check/darkweb/AI watch produced no additional matched ingest in this window (\texttt{crt.sh} again unstable for CT).
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\begin{imagebox}[width=0.98\textwidth]
+\includegraphics[width=\linewidth,keepaspectratio]{img/10-sudo-fuzzers-surface.png}
+\end{imagebox}
+\diagramcaption{Attack Surface for sudo-fuzzers.com: apex/www inventory, email score 30, TLS/DNS exposures.}{fig:scr-sudo-surface}{Live tenant \texttt{sudo-fuzzers} after authorised collectors (2026-12-17/18).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{imagebox}[width=0.98\textwidth]
+\includegraphics[width=\linewidth,keepaspectratio]{img/12-sudo-fuzzers-assets.png}
+\end{imagebox}
+\diagramcaption{Assets: brand aliases and domain with scan authorisation.}{fig:scr-sudo-assets}{Domain asset shows \texttt{scan\_authorized} after surface attestation.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{imagebox}[width=0.98\textwidth]
+\includegraphics[width=\linewidth,keepaspectratio]{img/11-sudo-fuzzers-findings.png}
+\end{imagebox}
+\diagramcaption{Findings: Hudson Rock aggregate for sudo-fuzzers.com.}{fig:scr-sudo-findings}{One identity finding ingested from the live Hudson Rock check.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{imagebox}[width=0.98\textwidth]
+\includegraphics[width=\linewidth,keepaspectratio]{img/13-sudo-fuzzers-identity.png}
+\end{imagebox}
+\diagramcaption{Identity module view for the live tenant.}{fig:scr-sudo-identity}{Dashboard Identity page for tenant \texttt{sudo-fuzzers}.}
+\end{figure}
+
+\begin{keyfindingbox}[title={Case-study limits}]
+Cloudflare bot challenges blocked full origin content and caused full-allowlist nuclei to time out; vuln coverage here is DNS/SSL-template only. Email-security findings are the primary actionable result (publish SPF/DMARC).
+\end{keyfindingbox}
+
+
+% =====================================================================
+\reportbreak
 \reportsection{}{Security and Privacy}
 
 \subsection{Controls Implemented}
