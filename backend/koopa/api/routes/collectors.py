@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -27,7 +28,20 @@ from koopa.scheduler.service import (
 )
 from koopa.security import Principal
 
+log = logging.getLogger("koopa.api.collectors")
+
 router = APIRouter(prefix="/v1/collectors", tags=["collectors"])
+
+
+async def _wake_after_commit(session: AsyncSession) -> None:
+    """Commit the request transaction, then notify the scheduler (best-effort)."""
+    await session.commit()
+    try:
+        await publish_scheduler_wake()
+    except Exception:
+        log.warning(
+            "scheduler wake publish failed; next tick will pick up run_requested", exc_info=True
+        )
 
 
 class CollectorOut(BaseModel):
@@ -240,7 +254,7 @@ async def run_all_collectors(
         queued.append(RunQueued(name=name))
     if queued:
         await session.flush()
-        await publish_scheduler_wake()
+        await _wake_after_commit(session)
     return queued
 
 
@@ -264,7 +278,7 @@ async def run_collector_now(
     row.run_requested = True
     row.next_run_at = datetime.now(UTC)
     await session.flush()
-    await publish_scheduler_wake()
+    await _wake_after_commit(session)
     return RunQueued(name=name)
 
 

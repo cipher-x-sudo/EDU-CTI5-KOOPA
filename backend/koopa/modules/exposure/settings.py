@@ -43,6 +43,8 @@ class ExposureSettings(BaseSettings):
     ct_dedupe_size: int = 100_000
     crtsh_limit: int = 50
     crtsh_timeout: float = 20.0
+    # Wall-clock cap for one ct-stream run (probe + crt.sh / certstream consume).
+    ct_max_run_seconds: float = 60.0
 
     # page analysis
     http_timeout: float = 10.0

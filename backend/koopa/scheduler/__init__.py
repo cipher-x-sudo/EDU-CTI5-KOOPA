@@ -51,19 +51,42 @@ async def tick() -> None:
     await asyncio.gather(*(_one(job) for job in jobs))
 
 
+async def _sleep_interval_or_stop(interval: float, stop: asyncio.Event | None) -> bool:
+    """Wait for ``interval`` or ``stop``. Returns True when the loop should exit."""
+    if stop is None:
+        await asyncio.sleep(interval)
+        return False
+    try:
+        await asyncio.wait_for(stop.wait(), timeout=interval)
+        return True
+    except TimeoutError:
+        return False
+
+
 async def _wait_interval_or_wake(interval: float, stop: asyncio.Event | None) -> bool:
     """Block up to ``interval`` seconds or until a scheduler wake message. Returns True to exit."""
-    redis = get_redis()
-    pubsub = redis.pubsub()
-    await pubsub.subscribe(SCHEDULER_WAKE_CHANNEL)
+    try:
+        redis = get_redis()
+        pubsub = redis.pubsub()
+        await pubsub.subscribe(SCHEDULER_WAKE_CHANNEL)
+    except Exception:
+        log.warning(
+            "scheduler wake subscribe failed; falling back to interval sleep", exc_info=True
+        )
+        return await _sleep_interval_or_stop(interval, stop)
+
     wake = asyncio.Event()
     reader: asyncio.Task[None] | None = None
 
     async def _listen() -> None:
-        async for message in pubsub.listen():
-            if message.get("type") == "message":
-                wake.set()
-                return
+        try:
+            async for message in pubsub.listen():
+                if message.get("type") == "message":
+                    wake.set()
+                    return
+        except Exception:
+            log.warning("scheduler wake listen failed", exc_info=True)
+            wake.set()
 
     reader = asyncio.create_task(_listen(), name="scheduler-wake")
     sleep_task = asyncio.create_task(asyncio.sleep(interval))

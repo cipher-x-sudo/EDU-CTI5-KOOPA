@@ -140,7 +140,7 @@ async def test_certstream_failure_cache_skips_probe():
             assets=ASSETS,
             config={"ct_backend": "auto"},
         )
-        source, backend = await col._resolve_source({"ct_backend": "auto"}, ctx)
+        source, backend = await col._resolve_source({"ct_backend": "auto"}, ctx, remaining=60.0)
     assert backend == "crtsh"
     probe.assert_not_called()
 
@@ -253,7 +253,7 @@ async def test_certstream_down_cache_skips_probe():
         ):
             cfg = {"ct_backend": "auto", "certstream_url": "wss://example.test/"}
             ctx = CollectorContext(tenant_id=uuid.uuid4(), assets=ASSETS, config=cfg)
-            _src, backend = await col._resolve_source(cfg, ctx)
+            _src, backend = await col._resolve_source(cfg, ctx, remaining=60.0)
         probe.assert_not_called()
         assert backend == "crtsh"
         assert any("certstream_down cached" in n for n in col.notes)
@@ -308,3 +308,43 @@ def test_parse_crtsh_row_keeps_id():
     e = parse_crtsh_row(_row(42, "example-lookalike.test"))
     assert e is not None
     assert e.extra.get("crtsh_id") == 42
+
+
+async def test_ct_stream_wall_clock_cap_yields_then_source_failed():
+    """Slow source: emit one hit, then hang — wall clock raises SourceFailed with events kept."""
+    import asyncio
+
+    from koopa.collectors import SourceFailed
+
+    first = CTEntry(
+        domains=["meezan-slow-hit.top"],
+        fingerprint="cd" * 32,
+        issuer="Test",
+        not_before=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+    second = CTEntry(
+        domains=["meezan-never.top"],
+        fingerprint="ef" * 32,
+        issuer="Test",
+        not_before=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+
+    class SlowSource:
+        async def entries(self):
+            yield first
+            await asyncio.sleep(5.0)
+            yield second
+
+    col = CTStreamCollector(SlowSource())
+    ctx = CollectorContext(
+        tenant_id=uuid.uuid4(),
+        assets=ASSETS,
+        config={"ct_min_score": 0.7, "ct_max_run_seconds": 0.3},
+    )
+    events = []
+    with pytest.raises(SourceFailed, match="timeout after"):
+        async for e in col.run(ctx):
+            events.append(e)
+    assert len(events) == 1
+    assert events[0].observables[0].value == "meezan-slow-hit.top"
+    assert col.source_error and "timeout after" in col.source_error

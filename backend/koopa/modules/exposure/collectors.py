@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import select
 
 from koopa.bus import get_redis
-from koopa.collectors import CollectorContext, NotConfigured, register
+from koopa.collectors import CollectorContext, NotConfigured, SourceFailed, register
 from koopa.config import get_settings
 from koopa.core.models import CollectorSchedule, Entity, Finding
 from koopa.core.models.enums import EntityType, FindingStatus, Module
@@ -261,7 +261,8 @@ class CTStreamCollector:
 
     Config: ``ct_backend`` (``auto`` | ``certstream`` | ``crtsh``), ``certstream_url``,
     ``certstream_open_timeout``, ``certstream_listen_seconds``, ``ct_min_score``,
-    ``ct_dedupe_size``, ``ct_max_events``, ``crtsh_queries``, ``crtsh_limit``.
+    ``ct_dedupe_size``, ``ct_max_events``, ``crtsh_queries``, ``crtsh_limit``,
+    ``ct_max_run_seconds`` (wall-clock cap for probe + consume; default 60).
     """
 
     name = "exposure.ct-stream"
@@ -285,27 +286,44 @@ class CTStreamCollector:
         return queries
 
     def _crtsh_source(
-        self, cfg: dict[str, Any], ctx: CollectorContext, after_id: int | None
+        self,
+        cfg: dict[str, Any],
+        ctx: CollectorContext,
+        after_id: int | None,
+        *,
+        timeout: float | None = None,
     ) -> CrtshSource:
+        base = float(cfg.get("crtsh_timeout", 20.0))
         return CrtshSource(
             self._crtsh_queries(cfg, ctx),
             limit=int(cfg.get("crtsh_limit", cfg.get("ct_max_events", 50) or 50)),
-            timeout=float(cfg.get("crtsh_timeout", 20.0)),
+            timeout=base if timeout is None else max(0.1, min(base, timeout)),
             after_id=after_id,
         )
 
-    def _certstream_source(self, cfg: dict[str, Any]) -> CertstreamSource:
+    def _certstream_source(
+        self, cfg: dict[str, Any], *, remaining: float | None = None
+    ) -> CertstreamSource:
         max_reconnects = cfg.get("certstream_max_reconnects", 0)
         listen = cfg.get("certstream_listen_seconds")
+        listen_s = float(listen) if listen is not None else 90.0
+        open_timeout = float(cfg.get("certstream_open_timeout", 8.0))
+        if remaining is not None:
+            listen_s = max(0.1, min(listen_s, remaining))
+            open_timeout = max(0.1, min(open_timeout, remaining))
         return CertstreamSource(
             str(cfg["certstream_url"]),
             max_reconnects=int(max_reconnects) if max_reconnects is not None else None,
-            open_timeout=float(cfg.get("certstream_open_timeout", 8.0)),
-            listen_seconds=float(listen) if listen is not None else 90.0,
+            open_timeout=open_timeout,
+            listen_seconds=listen_s,
         )
 
     async def _resolve_source(
-        self, cfg: dict[str, Any], ctx: CollectorContext
+        self,
+        cfg: dict[str, Any],
+        ctx: CollectorContext,
+        *,
+        remaining: float,
     ) -> tuple[CTSource, str]:
         """Pick a live source. Raises ``NotConfigured`` when nothing works."""
         if self.source is not None:
@@ -319,29 +337,34 @@ class CTStreamCollector:
         except (TypeError, ValueError):
             after_id = None
 
+        if remaining <= 0:
+            raise SourceFailed("ct-stream timeout before source resolve")
+
         if backend == "crtsh":
-            src = self._crtsh_source(cfg, ctx, after_id)
+            src = self._crtsh_source(cfg, ctx, after_id, timeout=remaining)
             return src, "crtsh"
 
         if backend == "certstream":
-            return self._certstream_source(cfg), "certstream"
+            return self._certstream_source(cfg, remaining=remaining), "certstream"
 
         # auto: probe certstream, else crt.sh (probe skipped when recent failure cached)
         redis = get_redis()
         if await certstream_failure_cached(redis):
             self.notes.append("ct_backend=auto→crtsh (certstream_down cached)")
-            return self._crtsh_source(cfg, ctx, after_id), "crtsh"
+            return self._crtsh_source(cfg, ctx, after_id, timeout=remaining), "crtsh"
         url = str(cfg.get("certstream_url") or "")
-        probe_err = await probe_certstream(
-            url, open_timeout=float(cfg.get("certstream_open_timeout", 8.0))
-        )
+        open_timeout = min(float(cfg.get("certstream_open_timeout", 8.0)), remaining)
+        probe_err = await probe_certstream(url, open_timeout=max(0.1, open_timeout))
+        remaining_after = remaining - open_timeout  # upper bound; probe may finish early
+        # Recompute from caller after return; here we only need enough budget for crt.sh.
         if probe_err is None:
             self.notes.append("ct_backend=auto→certstream")
-            return self._certstream_source(cfg), "certstream"
+            return self._certstream_source(cfg, remaining=remaining), "certstream"
         self._certstream_probe_error = probe_err
         await cache_certstream_unreachable(redis)
         self.notes.append(f"ct_backend=auto→crtsh (certstream: {probe_err})")
-        return self._crtsh_source(cfg, ctx, after_id), "crtsh"
+        budget = max(0.1, remaining_after) if remaining_after > 0 else remaining
+        return self._crtsh_source(cfg, ctx, after_id, timeout=budget), "crtsh"
 
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         cfg = effective_config(ctx.config)
@@ -355,26 +378,58 @@ class CTStreamCollector:
             self.source_ok = True  # nothing to query; not a source failure
             return
         owned = owned_domains(ctx.assets)
-        source, backend = await self._resolve_source(cfg, ctx)
+        max_run = float(cfg.get("ct_max_run_seconds", 60.0))
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(0.1, max_run)
+
+        def remaining() -> float:
+            return deadline - loop.time()
+
+        source, backend = await self._resolve_source(cfg, ctx, remaining=remaining())
         self.notes.append(f"ct_backend={backend}")
+        # Cap certstream listen / crt.sh HTTP after resolve spent probe time.
+        if isinstance(source, CertstreamSource) and remaining() > 0:
+            source.listen_seconds = max(0.1, min(source.listen_seconds or 90.0, remaining()))
+        if isinstance(source, CrtshSource) and remaining() > 0:
+            source.timeout = max(0.1, min(source.timeout, remaining()))
 
         seen = LRUSet(int(cfg.get("ct_dedupe_size", 100_000)))
         max_events = cfg.get("ct_max_events")
         max_n = int(max_events) if max_events is not None else None
-        async for entry in source.entries():
-            self.stats["certificates"] += 1
-            for name in dict.fromkeys(entry.domains[:500]):
-                self.stats["names"] += 1
-                hit = filt.check(name)
-                if hit is None:
-                    continue
-                host, match = hit
-                if registered_domain(host) in owned or not seen.add(host):
-                    continue
-                self.stats["events"] += 1
-                yield ct_event(self.name, host, entry, match.as_dict())
+        timed_out = False
+        try:
+            async for entry in source.entries():
+                if remaining() <= 0:
+                    timed_out = True
+                    break
+                self.stats["certificates"] += 1
+                for name in dict.fromkeys(entry.domains[:500]):
+                    self.stats["names"] += 1
+                    hit = filt.check(name)
+                    if hit is None:
+                        continue
+                    host, match = hit
+                    if registered_domain(host) in owned or not seen.add(host):
+                        continue
+                    self.stats["events"] += 1
+                    yield ct_event(self.name, host, entry, match.as_dict())
+                    if max_n is not None and self.stats["events"] >= max_n:
+                        break
                 if max_n is not None and self.stats["events"] >= max_n:
                     break
+                if remaining() <= 0:
+                    timed_out = True
+                    break
+        except TimeoutError:
+            timed_out = True
+
+        if timed_out:
+            label = backend if backend != "injected" else "ct-stream"
+            msg = f"{label} timeout after {int(max_run)}s"
+            self.source_ok = False
+            self.source_error = msg
+            self.notes.append(msg)
+            raise SourceFailed(msg)
 
         # Record source health + incremental high-water for crt.sh.
         if isinstance(source, CrtshSource):

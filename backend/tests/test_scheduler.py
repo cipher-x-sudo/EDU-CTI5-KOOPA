@@ -205,6 +205,79 @@ async def test_api_roles_and_run_now(client, make_client):
     assert bad.status_code == 422
 
 
+async def test_run_now_ok_when_wake_publish_fails(client, monkeypatch):
+    async def boom() -> None:
+        raise ConnectionError("redis down")
+
+    monkeypatch.setattr("koopa.api.routes.collectors.publish_scheduler_wake", boom)
+    assert (await client.put(f"/v1/collectors/{FAKE}", json={"enabled": True})).status_code == 200
+    queued = await client.post(f"/v1/collectors/{FAKE}/run")
+    assert queued.status_code == 200
+    assert queued.json()["queued"] is True
+    async with tenant_session(client.tenant_id) as s:
+        row = (
+            await s.execute(
+                select(CollectorSchedule).where(CollectorSchedule.collector_name == FAKE)
+            )
+        ).scalar_one()
+        assert row.run_requested is True
+
+
+async def test_wait_interval_falls_back_when_pubsub_fails(monkeypatch):
+    from koopa.scheduler import _wait_interval_or_wake
+
+    class BoomRedis:
+        def pubsub(self):
+            raise OSError("redis unavailable")
+
+    monkeypatch.setattr("koopa.scheduler.get_redis", lambda: BoomRedis())
+    stop = asyncio.Event()
+    result = await _wait_interval_or_wake(0.05, stop)
+    assert result is False
+
+
+async def test_scheduler_run_survives_pubsub_failure(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from koopa.scheduler import run
+
+    stop = asyncio.Event()
+    ticks: list[int] = []
+
+    async def fake_tick() -> None:
+        ticks.append(1)
+        if len(ticks) >= 2:
+            stop.set()
+
+    class BoomRedis:
+        def pubsub(self):
+            raise OSError("redis unavailable")
+
+    async def fake_takedown(s: asyncio.Event | None) -> None:
+        if s is not None:
+            await s.wait()
+
+    monkeypatch.setattr("koopa.scheduler.get_redis", lambda: BoomRedis())
+    monkeypatch.setattr("koopa.scheduler.tick", fake_tick)
+    monkeypatch.setattr("koopa.scheduler.abandon_stale_runs", AsyncMock())
+    monkeypatch.setattr("koopa.scheduler._takedown_loop", fake_takedown)
+    monkeypatch.setattr(
+        "koopa.scheduler.get_settings",
+        lambda: type(
+            "S",
+            (),
+            {
+                "scheduler_enabled": True,
+                "scheduler_interval_seconds": 0.02,
+                "scheduler_run_timeout": 30.0,
+                "scheduler_concurrency": 2,
+            },
+        )(),
+    )
+    await run(stop)
+    assert len(ticks) >= 2
+
+
 async def test_rls_schedule_isolation(client, other_client):
     async with tenant_session(client.tenant_id) as s:
         await ensure_schedules(s, client.tenant_id)
