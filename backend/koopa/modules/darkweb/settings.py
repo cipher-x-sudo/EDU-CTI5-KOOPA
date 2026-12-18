@@ -13,6 +13,8 @@ class DarkwebSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="KOOPA_DARKWEB_", env_file=".env", extra="ignore")
 
     ransomware_base: str = "https://api.ransomware.live/v2"
+    ransomlook_base: str = "https://www.ransomlook.io/api"
+    ransomlook_enabled: bool = True
     ransomwatch_posts_url: str = (
         "https://raw.githubusercontent.com/joshhighet/ransomwatch/main/posts.json"
     )

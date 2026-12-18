@@ -71,7 +71,7 @@ def test_tld_swap_handles_multi_label_suffixes():
 
 
 def test_dictionary_combosquats():
-    out = kinds("hbl.com.pk", "dictionary", dictionary=("login", "secure"))
+    out = kinds("hbl.com.pk", "dictionary", dictionary=("login", "secure"), tlds=("com.pk",))
     assert out == {
         "hbl-login.com.pk",
         "login-hbl.com.pk",
@@ -82,6 +82,24 @@ def test_dictionary_combosquats():
         "hblsecure.com.pk",
         "securehbl.com.pk",
     }
+
+
+def test_jazzcash_combosquat_examples():
+    """Brand + common words (hyphen and concatenated) under .com."""
+    domains = {
+        p.domain
+        for p in generate(
+            "jazzcash.com.pk",
+            PermutationConfig(
+                max_candidates=50_000,
+                fuzzers=("dictionary",),
+                dictionary=("login", "pk"),
+                tlds=("com", "com.pk"),
+            ),
+        )
+    }
+    assert "jazzcash-login.com" in domains
+    assert "jazzcashpk.com" in domains
 
 
 def test_deterministic_deduplicated_bounded():

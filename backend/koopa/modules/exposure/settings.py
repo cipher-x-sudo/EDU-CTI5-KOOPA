@@ -25,10 +25,10 @@ class ExposureSettings(BaseSettings):
     dictionary: list[str] = list(DEFAULT_DICTIONARY)
     fuzzers: list[str] | None = None  # None = all permutation types
 
-    # DNS — empty nameservers = system resolver; optional public fallback on timeout
-    dns_nameservers: list[str] = []
+    # DNS — primary defaults to public resolvers; on timeout fallback uses system DNS
+    dns_nameservers: list[str] = ["1.1.1.1", "8.8.8.8"]
     dns_timeout: float = 3.0
-    dns_concurrency: int = 50
+    dns_concurrency: int = 30
     dns_fallback_on_timeout: bool = True
     dns_fallback_nameservers: list[str] = list(DEFAULT_DNS_FALLBACK_NAMESERVERS)
 

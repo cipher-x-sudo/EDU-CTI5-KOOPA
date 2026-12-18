@@ -57,13 +57,20 @@ DEFAULT_DICTIONARY: tuple[str, ...] = (
     "verify",
     "verification",
     "support",
+    "help",
+    "helpdesk",
+    "update",
+    "reward",
+    "bonus",
+    "offer",
+    "pk",
     "online",
     "app",
     "portal",
     "account",
-    "update",
-    "help",
-    "helpdesk",
+    "bank",
+    "banking",
+    "wallet",
     "service",
     "mobile",
     "my",
@@ -72,8 +79,6 @@ DEFAULT_DICTIONARY: tuple[str, ...] = (
     "auth",
     "pay",
     "care",
-    "bank",
-    "banking",
     "digital",
     "official",
 )
@@ -366,14 +371,21 @@ def _raw_candidates(kind: str, label: str, suffix: str, cfg: PermutationConfig) 
                 yield f"{label}.{tld}"
         return
     if kind == "dictionary":
+        # Original suffix plus configured TLDs (combosquat across common TLDs).
+        suffixes = [suffix]
+        for tld in cfg.tlds:
+            t = tld.strip(".").lower()
+            if t and t not in suffixes:
+                suffixes.append(t)
         for word in cfg.dictionary:
             w = word.strip().lower()
             if not w or w == label:
                 continue
-            yield f"{label}-{w}.{suffix}"
-            yield f"{w}-{label}.{suffix}"
-            yield f"{label}{w}.{suffix}"
-            yield f"{w}{label}.{suffix}"
+            for suf in suffixes:
+                yield f"{label}-{w}.{suf}"
+                yield f"{w}-{label}.{suf}"
+                yield f"{label}{w}.{suf}"
+                yield f"{w}{label}.{suf}"
         return
     for variant in _LABEL_FUZZERS[kind](label):
         if variant and variant != label:

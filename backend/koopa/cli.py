@@ -77,7 +77,14 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("worker", help="run a pipeline worker")
     sub.add_parser("scheduler", help="run the collector scheduler")
     sub.add_parser("notifier", help="run the alert notifier")
-    sub.add_parser("collectors", help="list registered collectors")
+    coll = sub.add_parser("collectors", help="collector utilities")
+    coll_sub = coll.add_subparsers(dest="collectors_cmd")
+    coll_sub.add_parser("list", help="list registered collectors (default)")
+    coll_du = coll_sub.add_parser(
+        "disable-unready",
+        help="disable optional collectors that are not configured",
+    )
+    coll_du.add_argument("--tenant", default=None, help="tenant slug (default: all tenants)")
     rc = sub.add_parser("run-collector", help="run a collector once for a tenant")
     rc.add_argument("name")
     rc.add_argument("--tenant", required=True, help="tenant slug")
@@ -118,6 +125,11 @@ def main(argv: list[str] | None = None) -> None:
         default="scratch/verify-collectors",
         help="directory for JSON/text report",
     )
+    du = sub.add_parser(
+        "disable-unready-collectors",
+        help="disable optional collectors that are not configured for each tenant",
+    )
+    du.add_argument("--tenant", default=None, help="tenant slug (default: all tenants)")
     args = p.parse_args(argv)
 
     if args.cmd == "migrate":
@@ -142,12 +154,61 @@ def main(argv: list[str] | None = None) -> None:
 
         notifier_main()
     elif args.cmd == "collectors":
-        from koopa.collectors import registry
-        from koopa.modules import discover
+        subcmd = getattr(args, "collectors_cmd", None)
+        if subcmd in (None, "list"):
+            from koopa.collectors import registry
+            from koopa.modules import discover
 
-        discover()
-        for name, cls in sorted(registry().items()):
-            print(f"{name:32} {cls.module.value:12} {cls.schedule or 'streaming'}")
+            discover()
+            for name, cls in sorted(registry().items()):
+                print(f"{name:32} {cls.module.value:12} {cls.schedule or 'streaming'}")
+        elif subcmd == "disable-unready":
+            from koopa.collectors.readiness import OPTIONAL_UNTIL_READY, collector_need
+            from koopa.core.models import CollectorSchedule
+            from koopa.db import tenant_session
+            from koopa.scheduler.service import ensure_schedules, tenant_assets_snapshot
+
+            async def _disable_unready() -> tuple[int, int]:
+                disabled = 0
+                tenants_seen = 0
+                async with admin_session() as s:
+                    q = select(Tenant)
+                    if args.tenant:
+                        q = q.where(Tenant.slug == args.tenant)
+                    tenants = (await s.execute(q)).scalars().all()
+                if args.tenant and not tenants:
+                    raise SystemExit(f"tenant not found: {args.tenant}")
+                for tenant in tenants:
+                    tenants_seen += 1
+                    async with tenant_session(tenant.id) as session:
+                        await ensure_schedules(session, tenant.id)
+                        assets = await tenant_assets_snapshot(session)
+                        rows = (
+                            (
+                                await session.execute(
+                                    select(CollectorSchedule).where(
+                                        CollectorSchedule.collector_name.in_(OPTIONAL_UNTIL_READY)
+                                    )
+                                )
+                            )
+                            .scalars()
+                            .all()
+                        )
+                        for row in rows:
+                            need = collector_need(
+                                row.collector_name,
+                                config=dict(row.config or {}),
+                                assets=assets,
+                            )
+                            if need is not None and row.enabled:
+                                row.enabled = False
+                                disabled += 1
+                return tenants_seen, disabled
+
+            seen, n = asyncio.run(_disable_unready())
+            print(f"tenants: {seen}, collectors disabled: {n}")
+        else:
+            raise SystemExit(f"unknown collectors command: {subcmd}")
     elif args.cmd == "run-collector":
         import json
 
@@ -171,6 +232,51 @@ def main(argv: list[str] | None = None) -> None:
         print("API key (shown once, store it safely):", file=sys.stderr)
         print(summary.api_key)
         print("Dashboard: http://localhost:8000/app", file=sys.stderr)
+    elif args.cmd == "disable-unready-collectors":
+        from koopa.collectors.readiness import OPTIONAL_UNTIL_READY, collector_need
+        from koopa.core.models import CollectorSchedule
+        from koopa.db import tenant_session
+        from koopa.scheduler.service import ensure_schedules, tenant_assets_snapshot
+
+        async def _disable() -> tuple[int, int]:
+            disabled = 0
+            tenants_seen = 0
+            async with admin_session() as s:
+                q = select(Tenant)
+                if args.tenant:
+                    q = q.where(Tenant.slug == args.tenant)
+                tenants = (await s.execute(q)).scalars().all()
+            if args.tenant and not tenants:
+                raise SystemExit(f"tenant not found: {args.tenant}")
+            for tenant in tenants:
+                tenants_seen += 1
+                async with tenant_session(tenant.id) as session:
+                    await ensure_schedules(session, tenant.id)
+                    assets = await tenant_assets_snapshot(session)
+                    rows = (
+                        (
+                            await session.execute(
+                                select(CollectorSchedule).where(
+                                    CollectorSchedule.collector_name.in_(OPTIONAL_UNTIL_READY)
+                                )
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    for row in rows:
+                        need = collector_need(
+                            row.collector_name,
+                            config=dict(row.config or {}),
+                            assets=assets,
+                        )
+                        if need is not None and row.enabled:
+                            row.enabled = False
+                            disabled += 1
+            return tenants_seen, disabled
+
+        seen, n = asyncio.run(_disable())
+        print(f"tenants: {seen}, collectors disabled: {n}")
     elif args.cmd == "verify-collectors":
         from koopa.verify import VerifyOptions, run_verify
         from koopa.verify.harness import format_table

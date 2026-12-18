@@ -11,7 +11,14 @@ import pytest
 
 from koopa.collectors import CollectorContext, NotConfigured
 from koopa.modules.exposure.collectors import CTStreamCollector
-from koopa.modules.exposure.ct import CrtshSource, CTEntry, FakeCTSource, parse_crtsh_row
+from koopa.modules.exposure.ct import (
+    CrtshSource,
+    CTEntry,
+    FakeCTSource,
+    certstream_failure_cached,
+    mark_certstream_unreachable,
+    parse_crtsh_row,
+)
 from koopa.modules.exposure.resolver import FakeResolver, FallbackResolver, build_resolver
 from koopa.verify.harness import classify_verify_status
 
@@ -114,6 +121,30 @@ async def test_crtsh_empty_404_is_ok_not_failure():
     assert src.error is None
 
 
+async def test_certstream_failure_cache_skips_probe():
+    mark_certstream_unreachable()
+    assert await certstream_failure_cached(None) is True
+    with (
+        patch(
+            "koopa.modules.exposure.collectors.probe_certstream",
+            new=AsyncMock(return_value="should not run"),
+        ) as probe,
+        patch(
+            "koopa.modules.exposure.collectors.load_crtsh_state",
+            new=AsyncMock(return_value={}),
+        ),
+    ):
+        col = CTStreamCollector()
+        ctx = CollectorContext(
+            tenant_id=uuid.uuid4(),
+            assets=ASSETS,
+            config={"ct_backend": "auto"},
+        )
+        source, backend = await col._resolve_source({"ct_backend": "auto"}, ctx)
+    assert backend == "crtsh"
+    probe.assert_not_called()
+
+
 async def test_auto_falls_back_to_crtsh_when_certstream_probe_fails():
     rows = [_row(99, "meezan-secure-login.top")]
 
@@ -154,6 +185,13 @@ async def test_auto_falls_back_to_crtsh_when_certstream_probe_fails():
 
 
 async def test_auto_raises_not_configured_when_both_fail():
+    import koopa.modules.exposure.ct as ct_mod
+    from koopa.bus import get_redis
+    from koopa.modules.exposure.ct import CERTSTREAM_DOWN_KEY
+
+    ct_mod._certstream_down_until = 0.0
+    await get_redis().delete(CERTSTREAM_DOWN_KEY)
+
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(502, text="bad")
 
@@ -166,6 +204,10 @@ async def test_auto_raises_not_configured_when_both_fail():
                 "koopa.modules.exposure.collectors.probe_certstream",
                 new=AsyncMock(return_value="TimeoutError: blocked"),
             ),
+            patch(
+                "koopa.modules.exposure.collectors.certstream_failure_cached",
+                new=AsyncMock(return_value=False),
+            ),
             patch.object(col, "_crtsh_source", return_value=crtsh),
             patch(
                 "koopa.modules.exposure.collectors.load_crtsh_state",
@@ -173,6 +215,10 @@ async def test_auto_raises_not_configured_when_both_fail():
             ),
             patch(
                 "koopa.modules.exposure.collectors.save_crtsh_state",
+                new=AsyncMock(),
+            ),
+            patch(
+                "koopa.modules.exposure.collectors.cache_certstream_unreachable",
                 new=AsyncMock(),
             ),
         ):
@@ -183,6 +229,36 @@ async def test_auto_raises_not_configured_when_both_fail():
             )
             with pytest.raises(NotConfigured, match="certstream failed.*crt.sh failed"):
                 [e async for e in col.run(ctx)]
+
+
+async def test_certstream_down_cache_skips_probe():
+    from koopa.bus import get_redis
+    from koopa.modules.exposure.ct import CERTSTREAM_DOWN_KEY
+
+    redis = get_redis()
+    await redis.set(CERTSTREAM_DOWN_KEY, "1", ex=60)
+    crtsh = CrtshSource(["meezan"], limit=5, base_url="https://crt.sh/", after_id=None)
+    col = CTStreamCollector()
+    try:
+        with (
+            patch(
+                "koopa.modules.exposure.collectors.probe_certstream",
+                new=AsyncMock(return_value=None),
+            ) as probe,
+            patch.object(col, "_crtsh_source", return_value=crtsh),
+            patch(
+                "koopa.modules.exposure.collectors.load_crtsh_state",
+                new=AsyncMock(return_value={}),
+            ),
+        ):
+            cfg = {"ct_backend": "auto", "certstream_url": "wss://example.test/"}
+            ctx = CollectorContext(tenant_id=uuid.uuid4(), assets=ASSETS, config=cfg)
+            _src, backend = await col._resolve_source(cfg, ctx)
+        probe.assert_not_called()
+        assert backend == "crtsh"
+        assert any("certstream_down cached" in n for n in col.notes)
+    finally:
+        await redis.delete(CERTSTREAM_DOWN_KEY)
 
 
 async def test_injected_source_still_works():
@@ -214,16 +290,18 @@ async def test_dns_fallback_on_timeout():
 
 
 def test_build_resolver_wraps_fallback_by_default():
-    r = build_resolver({"dns_timeout": 1.0, "dns_fallback_on_timeout": True})
-    assert isinstance(r, FallbackResolver)
-    r2 = build_resolver(
+    r = build_resolver(
         {
-            "dns_nameservers": ["8.8.8.8", "1.1.1.1"],
-            "dns_fallback_nameservers": ["8.8.8.8", "1.1.1.1"],
+            "dns_timeout": 1.0,
             "dns_fallback_on_timeout": True,
+            "dns_nameservers": ["1.1.1.1", "8.8.8.8"],
         }
     )
-    assert not isinstance(r2, FallbackResolver)
+    assert isinstance(r, FallbackResolver)
+    r2 = build_resolver(
+        {"dns_nameservers": [], "dns_fallback_on_timeout": True, "dns_timeout": 1.0}
+    )
+    assert isinstance(r2, FallbackResolver)
 
 
 def test_parse_crtsh_row_keeps_id():

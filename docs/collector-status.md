@@ -15,9 +15,10 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 
 | Collector / helper | Source URL(s) | Auth | Rate limits / etiquette | Last live verify | Result | Notes |
 |---|---|---|---|---|---|---|
-| `exposure.typosquat` | DNS (A/AAAA/MX/NS); optional public fallback | none | concurrency ≤10; system DNS + fallback `8.8.8.8`/`1.1.1.1` on timeout | 2026-12-16 | **ok** (50 events) | `dns_nameservers` / `dns_fallback_*` are tenant/collector settings. |
-| `exposure.ct-stream` | `KOOPA_CT_CERTSTREAM_URL` (default calidog) · auto → `https://crt.sh/` | none | crt.sh: backoff on 429/502; incremental `last_id` per tenant; cap/`crtsh_limit` | 2026-12-16 | fixture **ok** (3 events); live crt.sh often 502 → **not-verified (source error)** | Default `ct_backend=auto`. Certstream timeout → crt.sh poll. Verify never reports source failure as `ok-empty`. |
-| `exposure.page-check` | Candidate lookalike URLs only (GET) | none | concurrency 2; no form submit / login; `fetch_official=false` | 2026-12-16 | **ok-empty** (5 candidates, 2 live, 0 phishing) | Only brand-containing lookalikes from typosquat; never GETs owned domains. |
+| `exposure.typosquat` | DNS (A/AAAA/MX/NS); public resolvers `1.1.1.1`/`8.8.8.8` + system fallback | none | concurrency 30; per-query timeout 3s; combosquat dictionary + TLDs | 2026-12-16 | **ok** (50 events) | Combosquats (`login`, `pk`, …) across `.com` / `.pk` / …; `max_candidates` cap. |
+| `exposure.ct-stream` | certstream · `https://crt.sh/` (Cert Spotter deferred — needs SSLMate key) | none | crt.sh backoff; certstream down cached 1h; incremental `last_id` | 2026-12-16 | fixture **ok** (3 events); live crt.sh often 502 → **not-verified (source error)** | Default `ct_backend=auto`. Certstream timeout → crt.sh. |
+| `exposure.phish-feeds` | OpenPhish community feed; optional URLhaus | URLhaus: `KOOPA_URLHAUS_AUTH_KEY` | backoff on 429; brand/alias match | — | **added** | OpenPhish free; URLhaus skipped until Auth-Key. Category `phishing-url`. |
+| `exposure.page-check` | Candidate lookalike URLs only (GET, follow redirects + SSRF guard) | none | concurrency 2; no form submit; parked fingerprints → `parked-domain` | 2026-12-16 | **ok-empty** (5 candidates, 2 live, 0 phishing) | Brand keywords + login forms + favicon; parked ≠ clean. |
 | `fraud.reports-file` | Local path (CSV/JSONL) | none | n/a | 2026-12-16 | **ok** | Verified with `store=false` sample under fixtures. |
 | `fraud.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not verified** | No credentials in `.env`. |
 | `ai_threats.model-watch` | `https://huggingface.co/api/models` | optional `KOOPA_AI_HF_TOKEN` | Hub fair-use; small `brand_search_limit` | 2026-12-16 | **ok-empty** | Public search works without token; no malicious HBL-named models this run. |
@@ -26,11 +27,11 @@ Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract
 | `identity.stealer-import` | Local path (txt/zip) | none | zip-bomb / path-traversal guards | 2026-12-17 | **ok** (fixture) | Sample under `fixtures/live/identity.stealer-import/`. |
 | `identity.hibp` | — | — | — | — | **not-configured** | Intentionally stubbed. |
 | `identity.secret-leaks` | GitHub code search API | `KOOPA_GITHUB_TOKEN` | GitHub search limits | — | **not-configured** until token | Fine-grained PAT, public repos read-only. |
-| `darkweb.ransomware-feed` | `https://api.ransomware.live/v2` | none | ≈1 req/min | 2026-12-17 | **ok-empty** | Search hits scored by matcher: `searched=N, matched=0, rejected=N (reasons)`; HBL fixture / live hits (e.g. hblcpa.com) rejected; **never ingests**. |
+| `darkweb.ransomware-feed` | ransomware.live + RansomLook API | none | ≈1 req/min; dedupe victim across sources | 2026-12-17 | **ok-empty** | Search hits scored by matcher; same victim collapsed across feeds; **never ingests** on verify. |
 | `darkweb.onion-watch` | Curated `.onion` via SOCKS | Tor SOCKS | size-capped HTML | 2026-12-17 | **not-configured** | Tor OFF (`KOOPA_DARKWEB_TOR_ENABLED=false`); fixtures offline. |
 | `darkweb.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not-configured** | Same creds as fraud.telegram. |
 | `darkweb.keyword-feed` | Local JSON/CSV path | none | n/a | 2026-12-17 | **ok-empty** (fixture) | Sample under `fixtures/live/darkweb.keyword-feed/`. |
-| `surface.subdomains` | `https://crt.sh/` (+ optional subfinder) | none | crt.sh backoff; passive only on live HBL verify | 2026-12-17 | fixture **ok**; live **ok** (unique_names=3) | Live verify does **not** ingest. |
+| `surface.subdomains` | crt.sh · HackerTarget · Anubis · Wayback CDX (+ optional subfinder; OTX deferred) | OTX key optional (not wired) | per-source timeout; merge/dedupe | 2026-12-17 | fixture **ok**; live **ok** (unique_names=3) | Live verify does **not** ingest. |
 | `surface.email-security` | DNS (SPF/DMARC/…) | none | resolver timeout | 2026-12-17 | fixture **ok**; live **ok** (score=30) | `FakeDns` offline; not stored on preview API. |
 | `surface.http-probe` | httpx / Python GET | none | authorised assets; SSRF guard | — | fixture / lab | **skipped** on `--live` HBL; lab compose profile. |
 | `surface.vuln-scan` | nuclei + KEV + EPSS | none | safe templates only | — | fixture / lab | **skipped** on `--live` HBL; needs `jsonl_path` or nuclei binary. |

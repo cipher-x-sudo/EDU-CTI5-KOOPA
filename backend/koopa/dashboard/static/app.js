@@ -1609,47 +1609,58 @@ async function pageAlerts(el) {
 
 // ------------------------------------------------------------------ collectors
 
-const runStatusPill = (s, err) => {
+const runStatusPill = (s, err, ready = true) => {
+  if (!ready) {
+    return `<span class="pill muted" title="${esc(err || "")}">Not configured</span>`;
+  }
   if (!s) return '<span class="muted">—</span>';
   if (s === "skipped") {
-    return `<span class="pill st-closed" title="${esc(err || "not configured")}">not configured</span>`;
+    return `<span class="pill muted" title="${esc(err || "not configured")}">Not configured</span>`;
   }
   const cls = s === "ok" ? "sev-low" : s === "running" ? "sev-medium" : "sev-high";
   return `<span class="pill ${cls}" title="${esc(err || "")}">${esc(s)}</span>`;
 };
 
+const collectorReady = (c) => c.ready !== false;
+
+const collectorRow = (c) => {
+  const ready = collectorReady(c);
+  const grey = ready ? "" : " muted-row";
+  const sched = c.streaming ? "streaming" : esc(c.effective_cron || c.default_schedule || "—");
+  const override = c.cron ? ` <span class="muted small">(override)</span>` : "";
+  const dur =
+    c.last_duration_seconds != null
+      ? `<span class="muted small" title="last run duration">${Number(c.last_duration_seconds).toFixed(1)}s</span>`
+      : "";
+  const needHint = c.need ? `<span class="muted small block">${esc(c.need)}</span>` : "";
+  const queued = c.run_requested && c.last_status !== "running"
+    ? '<span class="pill sev-medium">queued</span>'
+    : runStatusPill(c.last_status, c.last_error || c.need, ready);
+  return `<tr class="${grey.trim()}" data-name="${esc(c.name)}">
+    <td class="mono">${esc(c.name)}${needHint}</td>
+    <td>${label(c.module)}</td>
+    <td class="mono small">${sched}${override}</td>
+    <td><label class="check"><input type="checkbox" data-en="${esc(c.name)}" ${c.enabled ? "checked" : ""} ${c.streaming ? "title=\"Streaming: scheduler skips until Run now\"" : ""}></label></td>
+    <td class="muted small">${ago(c.last_run_at)} ${dur}</td>
+    <td>${queued}</td>
+    <td>${c.last_event_count != null ? c.last_event_count : "—"}</td>
+    <td class="row-actions">
+      <button class="ghost small" data-run="${esc(c.name)}" ${ready ? "" : "disabled title=\"Not configured\""}>Run now</button>
+      <button class="ghost small" data-edit="${esc(c.name)}">Edit</button>
+    </td>
+  </tr>`;
+};
+
 async function pageCollectors(el) {
-  el.innerHTML = header("Collectors", "Enable schedules, set cron overrides and run collectors on demand") +
+  el.innerHTML = header(
+    "Collectors",
+    "Enable schedules, set cron overrides and run collectors on demand",
+  `<button class="ghost" id="crun-all">Run all</button>`) +
     `<div class="card" id="clist"><div class="loading">Loading…</div></div>`;
 
-  async function load() {
-    const items = await api("/v1/collectors");
-    const box = $("#clist", el);
-    if (!items.length) {
-      box.innerHTML = `<div class="empty">No collectors registered</div>`;
-      return;
-    }
-    box.innerHTML = `<table><thead><tr>
-      <th>Collector</th><th>Module</th><th>Schedule</th><th>Enabled</th>
-      <th>Last run</th><th>Status</th><th>Events</th><th></th>
-    </tr></thead><tbody>${items.map((c) => {
-      const sched = c.streaming ? "streaming" : esc(c.effective_cron || c.default_schedule || "—");
-      const override = c.cron ? ` <span class="muted small">(override)</span>` : "";
-      return `<tr data-name="${esc(c.name)}">
-        <td class="mono">${esc(c.name)}</td>
-        <td>${label(c.module)}</td>
-        <td class="mono small">${sched}${override}</td>
-        <td><label class="check"><input type="checkbox" data-en="${esc(c.name)}" ${c.enabled ? "checked" : ""} ${c.streaming ? "title=\"Streaming: scheduler skips until Run now\"" : ""}></label></td>
-        <td class="muted small">${ago(c.last_run_at)}</td>
-        <td>${runStatusPill(c.last_status, c.last_error)}</td>
-        <td>${c.last_event_count != null ? c.last_event_count : "—"}</td>
-        <td class="row-actions">
-          <button class="ghost small" data-run="${esc(c.name)}">Run now</button>
-          <button class="ghost small" data-edit="${esc(c.name)}">Edit</button>
-        </td>
-      </tr>`;
-    }).join("")}</tbody></table>`;
+  let refreshTimer = null;
 
+  function bindTable(box, items) {
     $$("[data-en]", box).forEach((inp) => {
       inp.onchange = async () => {
         try {
@@ -1660,7 +1671,7 @@ async function pageCollectors(el) {
         } catch (err) { toast(err.message, true); inp.checked = !inp.checked; }
       };
     });
-    $$("[data-run]", box).forEach((btn) => {
+    $$("[data-run]:not([disabled])", box).forEach((btn) => {
       btn.onclick = async () => {
         busy(btn, true);
         try {
@@ -1704,6 +1715,51 @@ async function pageCollectors(el) {
       };
     });
   }
+
+  function scheduleRefresh(items) {
+    if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+    const active = items.some((c) =>
+      c.run_requested || c.last_status === "running");
+    if (active) refreshTimer = setInterval(() => load(), 5000);
+  }
+
+  async function load() {
+    const items = await api("/v1/collectors");
+    const box = $("#clist", el);
+    if (!items.length) {
+      box.innerHTML = `<div class="empty">No collectors registered</div>`;
+      return;
+    }
+    const working = items.filter((c) => collectorReady(c));
+    const pending = items.filter((c) => !collectorReady(c));
+    const head = `<table><thead><tr>
+      <th>Collector</th><th>Module</th><th>Schedule</th><th>Enabled</th>
+      <th>Last run</th><th>Status</th><th>Events</th><th></th>
+    </tr></thead><tbody>`;
+    let html = "";
+    if (working.length) {
+      working.sort((a, b) => a.module.localeCompare(b.module) || a.name.localeCompare(b.name));
+      html += `${head}${working.map(collectorRow).join("")}</tbody></table>`;
+    }
+    if (pending.length) {
+      html += `<h3 class="small muted" style="margin-top:1.5rem">Not configured</h3>${head}${pending.map(collectorRow).join("")}</tbody></table>`;
+    }
+    box.innerHTML = html;
+    bindTable(box, items);
+    scheduleRefresh(items);
+  }
+
+  $("#crun-all", el)?.addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    busy(btn, true);
+    try {
+      const res = await api("/v1/collectors/run-all", { method: "POST" });
+      const n = Array.isArray(res) ? res.length : (res.queued ?? 0);
+      toast(`Queued ${n} collector(s)`);
+      load();
+    } catch (err) { toast(err.message, true); }
+    finally { busy(btn, false); }
+  });
 
   try { await load(); } catch (err) { $("#clist", el).innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
 }

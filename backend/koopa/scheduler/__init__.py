@@ -6,9 +6,15 @@ import asyncio
 import contextlib
 import logging
 
+from koopa.bus import get_redis
 from koopa.config import get_settings
 from koopa.modules import discover
-from koopa.scheduler.service import abandon_stale_runs, execute_run, find_due_jobs
+from koopa.scheduler.service import (
+    SCHEDULER_WAKE_CHANNEL,
+    abandon_stale_runs,
+    execute_run,
+    find_due_jobs,
+)
 
 log = logging.getLogger("koopa.scheduler")
 
@@ -43,6 +49,44 @@ async def tick() -> None:
                 )
 
     await asyncio.gather(*(_one(job) for job in jobs))
+
+
+async def _wait_interval_or_wake(interval: float, stop: asyncio.Event | None) -> bool:
+    """Block up to ``interval`` seconds or until a scheduler wake message. Returns True to exit."""
+    redis = get_redis()
+    pubsub = redis.pubsub()
+    await pubsub.subscribe(SCHEDULER_WAKE_CHANNEL)
+    wake = asyncio.Event()
+    reader: asyncio.Task[None] | None = None
+
+    async def _listen() -> None:
+        async for message in pubsub.listen():
+            if message.get("type") == "message":
+                wake.set()
+                return
+
+    reader = asyncio.create_task(_listen(), name="scheduler-wake")
+    sleep_task = asyncio.create_task(asyncio.sleep(interval))
+    wake_task = asyncio.create_task(wake.wait())
+    stop_task = asyncio.create_task(stop.wait()) if stop is not None else None
+    tasks = {sleep_task, wake_task}
+    if stop_task is not None:
+        tasks.add(stop_task)
+    try:
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for t in pending:
+            t.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await t
+        return bool(stop is not None and stop.is_set())
+    finally:
+        if reader is not None and not reader.done():
+            reader.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await reader
+        with contextlib.suppress(Exception):
+            await pubsub.unsubscribe(SCHEDULER_WAKE_CHANNEL)
+            await pubsub.aclose()
 
 
 async def _takedown_loop(stop: asyncio.Event | None) -> None:
@@ -94,14 +138,8 @@ async def run(stop: asyncio.Event | None = None) -> None:
                 await tick()
             except Exception:
                 log.exception("scheduler tick failed")
-            if stop is not None:
-                try:
-                    await asyncio.wait_for(stop.wait(), timeout=settings.scheduler_interval_seconds)
-                    return
-                except TimeoutError:
-                    continue
-            else:
-                await asyncio.sleep(settings.scheduler_interval_seconds)
+            if await _wait_interval_or_wake(settings.scheduler_interval_seconds, stop):
+                return
     finally:
         if not takedown_task.done():
             takedown_task.cancel()

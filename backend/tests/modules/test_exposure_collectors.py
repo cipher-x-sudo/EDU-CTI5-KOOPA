@@ -210,14 +210,22 @@ async def test_page_check_collector_from_config():
     collector = PageCheckCollector(f)
     cfg = {"domains": ["meezan-verify.top", "meezanbnak.com", "down.example", "meezanbank.com"]}
     events = await collect(collector, ctx(cfg))
-    assert len(events) == 1
-    e = events[0]
-    assert e.category == "phishing-site" and e.source == "exposure.page-check"
+    assert len(events) == 2
+    by_cat = {e.category: e for e in events}
+    e = by_cat["phishing-site"]
+    assert e.source == "exposure.page-check"
     assert e.observables[0].type == EntityType.URL
     assert e.observables[0].value == "https://meezan-verify.top/"
     assert e.signals["credential_harvesting"] and e.signals["has_login_form"]
     assert e.evidence["candidate"] == "meezan-verify.top"
-    assert collector.stats == {"candidates": 3, "live": 2, "phishing": 1}  # official skipped
+    parked = by_cat["parked-domain"]
+    assert parked.signals.get("parked")
+    assert collector.stats == {
+        "candidates": 3,
+        "live": 2,
+        "phishing": 1,
+        "parked": 1,
+    }  # official skipped
     assert "https://meezanbank.com/" in f.requests  # official site profiled for comparison
 
 

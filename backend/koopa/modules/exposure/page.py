@@ -304,7 +304,10 @@ _EXFIL_HOSTS = (
 )
 _PARKED = re.compile(
     r"domain (?:is|may be) for sale|buy this domain|this domain is parked|parked free|"
-    r"domain parking|parkingcrew|sedoparking",
+    r"domain parking|parkingcrew|sedoparking|godaddy\.com/domainfind|"
+    r"afternic\.com|dan\.com/buy|hugedomains\.com|sedo\.com|"
+    r"this webpage is parked|related searches|buy domains|"
+    r"the domain has expired|renew now|parked-content|parking-lander",
     re.I,
 )
 

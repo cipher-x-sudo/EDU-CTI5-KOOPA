@@ -184,6 +184,10 @@ def _safe_configs(
             "http_max_bytes": 500_000,
             "http_user_agent": USER_AGENT,
         },
+        "exposure.phish-feeds": {
+            "http_timeout": 15.0,
+            "http_user_agent": USER_AGENT,
+        },
         "fraud.reports-file": {
             "path": str(reports_fixture),
             "store": False,
@@ -1276,6 +1280,7 @@ async def run_verify(opts: VerifyOptions) -> list[Row]:
 
     for name in (
         "exposure.ct-stream",
+        "exposure.phish-feeds",
         "fraud.reports-file",
         "fraud.telegram",
         "ai_threats.model-watch",

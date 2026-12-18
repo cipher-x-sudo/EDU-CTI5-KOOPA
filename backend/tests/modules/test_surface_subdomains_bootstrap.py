@@ -73,6 +73,14 @@ async def test_subdomains_bootstrap_when_crtsh_fails(client, monkeypatch):
         no_subfinder,
     )
 
+    async def no_passive(*_a, **_k):
+        return [], []
+
+    monkeypatch.setattr(
+        "koopa.modules.surface.passive_dns.gather_passive_subs",
+        no_passive,
+    )
+
     ctx = CollectorContext(
         tenant_id=tenant_id,
         assets=[

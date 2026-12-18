@@ -28,6 +28,12 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [httpx](https://www.python-httpx.org/) | BSD-3-Clause | Dark Web: ransomware.live API + optional Tor SOCKS fetches (extra `darkweb`) |
 | [Telethon](https://github.com/LonamiWebs/Telethon) | MIT | Dark Web: optional public Telegram channel watch (shares `fraud` extra / `KOOPA_TELEGRAM_*`) |
 | [ransomware.live](https://www.ransomware.live/) public API | Terms of service (attribution) | Dark Web: victim listing metadata (names, domains, groups, dates — never dumps) |
+| [RansomLook](https://www.ransomlook.io/) public API | Terms of service (attribution) | Dark Web: second victim feed; deduped against ransomware.live |
+| [OpenPhish](https://openphish.com/) community feed | Terms of service | Exposure: `exposure.phish-feeds` phishing URL matching |
+| [URLhaus](https://urlhaus.abuse.ch/) (abuse.ch) | Terms of service; free Auth-Key | Exposure: optional phish-feeds source when `KOOPA_URLHAUS_AUTH_KEY` set |
+| [HackerTarget](https://hackertarget.com/) hostsearch API | Fair-use / ToS | Attack Surface: passive subdomain discovery |
+| [Anubis](https://jldc.me/anubis/) subdomain API | Fair-use | Attack Surface: passive subdomain discovery |
+| [Wayback Machine CDX](https://web.archive.org/) API | Internet Archive ToS | Attack Surface: historical hostnames |
 | [ransomwatch](https://github.com/joshhighet/ransomwatch) posts feed (optional legacy) | MIT | Dark Web: optional archived posts.json when `ransomwatch_enabled` |
 | [subfinder](https://github.com/projectdiscovery/subfinder) | MIT | Attack Surface: optional passive subdomain enumeration (external binary) |
 | [httpx](https://github.com/projectdiscovery/httpx) | MIT | Attack Surface: live HTTP/TLS probing (external binary) |

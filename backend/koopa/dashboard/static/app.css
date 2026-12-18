@@ -119,6 +119,11 @@ th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spac
 td { padding: 9px 10px; border-bottom: 1px solid #eef2f4; vertical-align: top; }
 tr.click { cursor: pointer; }
 tr.click:hover td { background: #f3fafa; }
+tr.muted-row td,
+tr.row-muted td { opacity: 0.72; color: var(--muted); }
+tr.muted-row .mono,
+tr.row-muted .mono { color: var(--muted); }
+.pill.muted { background: #eceff0; color: #667; text-transform: none; }
 .empty { padding: 26px; text-align: center; color: var(--muted); }
 .trunc { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

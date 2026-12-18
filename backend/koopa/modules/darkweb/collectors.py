@@ -15,7 +15,12 @@ from koopa.core.pipeline.matcher import AssetMatcher, AssetRef
 from koopa.core.pipeline.processor import load_matcher
 from koopa.db import tenant_session
 from koopa.modules.darkweb import service
-from koopa.modules.darkweb.feed import LegacyRansomwatchClient, make_feed
+from koopa.modules.darkweb.feed import (
+    HTTPRansomLook,
+    LegacyRansomwatchClient,
+    dedupe_victims,
+    make_feed,
+)
 from koopa.modules.darkweb.import_parse import parse_import_bytes
 from koopa.modules.darkweb.onion import load_leak_sites, make_onion_fetcher, parse_index_html
 from koopa.modules.darkweb.settings import effective_config, telegram_creds
@@ -43,12 +48,30 @@ class RansomwareFeedCollector:
     module = Module.DARKWEB
     schedule = "0 */6 * * *"
 
+    def __init__(self) -> None:
+        self.notes: list[str] = []
+
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         settings = effective_config(ctx.config)
         feed = make_feed(ctx.config)
         matcher = matcher_from_snapshot(ctx.assets)
         limit = int(ctx.config.get("limit", 100))
         records = await feed.recent_victims(limit=limit)
+        self.notes = []
+
+        # RansomLook as a second free source; same victim is deduped below.
+        if settings.ransomlook_enabled and not (ctx.config or {}).get("fake"):
+            rl = HTTPRansomLook(settings)
+            try:
+                extra = await rl.recent_victims(limit=limit)
+                records.extend(extra)
+                if rl.error:
+                    self.notes.append(f"ransomlook: {rl.error}")
+                else:
+                    self.notes.append(f"ransomlook: {len(extra)} rows")
+            except Exception as exc:
+                self.notes.append(f"ransomlook: {type(exc).__name__}: {exc}")
+                log.warning("ransomlook fetch failed", exc_info=True)
 
         # Optional legacy ransomwatch fallback (explicitly enabled)
         if settings.ransomwatch_enabled or ctx.config.get("ransomwatch"):
@@ -57,6 +80,8 @@ class RansomwareFeedCollector:
                 records.extend(await legacy.fetch_posts(limit=min(50, limit)))
             except Exception:
                 log.warning("ransomwatch legacy fetch failed", exc_info=True)
+
+        records = dedupe_victims(records)[:limit]
 
         async with tenant_session(ctx.tenant_id) as session:
             high = await service.get_high_water(session, ctx.tenant_id, self.name)

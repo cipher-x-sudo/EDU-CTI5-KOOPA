@@ -45,6 +45,13 @@ uv venv && uv pip install -e ".[dev]"
 ```
 
 Set `KOOPA_SCHEDULER_ENABLED=false` to keep the scheduler process idle in development.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `KOOPA_SCHEDULER_INTERVAL_SECONDS` | `5` | Max seconds between scheduler ticks (also wakes on Redis `koopa:scheduler:wake`). |
+| `KOOPA_SCHEDULER_CONCURRENCY` | `8` | Collectors run in parallel per tick. |
+| `KOOPA_PG_HOST_PORT` | `5432` in Compose | Host port for Postgres when 5432 is taken (use `5433` and matching `KOOPA_DATABASE_URL`). |
+
 See [scheduler.md](scheduler.md). For webhook / Slack / email alerts see [alerts.md](alerts.md)
 (`KOOPA_SECRET_KEY`, `KOOPA_PUBLIC_URL`, optional `KOOPA_ALERTS_ALLOW_HTTP` for local http receivers).
 

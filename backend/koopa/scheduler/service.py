@@ -14,14 +14,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.bus import get_redis
 from koopa.collectors import NotConfigured, registry
+from koopa.collectors.readiness import (
+    OPTIONAL_UNTIL_READY,
+    default_enabled_for_new,
+    should_auto_enable,
+)
 from koopa.collectors.runner import run_collector
 from koopa.config import get_settings
-from koopa.core.models import CollectorRun, CollectorSchedule, Tenant
+from koopa.core.models import Asset, CollectorRun, CollectorSchedule, Tenant
 from koopa.db import admin_session, tenant_session
 from koopa.modules import discover
 from koopa.scheduler.cron import next_run_at, validate_cron
 
 log = logging.getLogger("koopa.scheduler")
+
+SCHEDULER_WAKE_CHANNEL = "koopa:scheduler:wake"
 
 RUN_HISTORY_KEEP = 100
 ABANDONED_MSG = "abandoned (scheduler restarted or crashed)"
@@ -58,9 +65,28 @@ def compute_next_run(
     return next_run_at(cron, after)
 
 
+async def publish_scheduler_wake() -> None:
+    await get_redis().publish(SCHEDULER_WAKE_CHANNEL, "1")
+
+
+async def tenant_assets_snapshot(session: AsyncSession) -> list[dict[str, Any]]:
+    assets = (await session.execute(select(Asset))).scalars().all()
+    return [
+        {
+            "id": str(a.id),
+            "type": a.type,
+            "value": a.value,
+            "attributes": a.attributes or {},
+            "criticality": a.criticality,
+        }
+        for a in assets
+    ]
+
+
 async def ensure_schedules(session: AsyncSession, tenant_id: uuid.UUID) -> list[CollectorSchedule]:
-    """Create missing schedule rows for every registered collector (new tenants: all enabled)."""
+    """Create missing schedule rows; optional collectors respect readiness."""
     discover()
+    assets = await tenant_assets_snapshot(session)
     existing = {
         row.collector_name: row
         for row in (await session.execute(select(CollectorSchedule))).scalars()
@@ -70,17 +96,22 @@ async def ensure_schedules(session: AsyncSession, tenant_id: uuid.UUID) -> list[
     for name, cls in registry().items():
         if name in existing:
             row = existing[name]
+            if name in OPTIONAL_UNTIL_READY:
+                cfg = dict(row.config or {})
+                if not row.enabled and should_auto_enable(name, config=cfg, assets=assets):
+                    row.enabled = True
             # Collector gained a default cron (e.g. CT moved from streaming → poll): schedule it.
             if row.next_run_at is None and row.cron is None and cls.schedule and row.enabled:
                 row.next_run_at = compute_next_run(name, None, now)
             continue
         cron_default = cls.schedule
+        cfg: dict[str, Any] = {}
         row = CollectorSchedule(
             tenant_id=tenant_id,
             collector_name=name,
-            enabled=True,
+            enabled=default_enabled_for_new(name, config=cfg, assets=assets),
             cron=None,
-            config={},
+            config=cfg,
             run_requested=False,
             next_run_at=compute_next_run(name, None, now) if cron_default else None,
         )

@@ -217,6 +217,85 @@ class LegacyRansomwatchClient:
         return out
 
 
+class HTTPRansomLook:
+    """RansomLook recent posts API (https://www.ransomlook.io/api)."""
+
+    def __init__(self, settings: DarkwebSettings):
+        self._settings = settings
+        self._limiter = _RateLimiter(settings.rate_limit, settings.rate_window_sec)
+        self.error: str | None = None
+
+    async def recent_victims(self, limit: int = 100) -> list[VictimRecord]:
+        await self._limiter.acquire()
+        base = self._settings.ransomlook_base.rstrip("/")
+        url = f"{base}/recent"
+        headers = {"User-Agent": self._settings.user_agent, "Accept": "application/json"}
+        backoff = 1.0
+        try:
+            async with httpx.AsyncClient(timeout=self._settings.http_timeout) as client:
+                resp = await client.get(url, headers=headers)
+                for _ in range(4):
+                    if resp.status_code != 429:
+                        break
+                    await asyncio.sleep(backoff)
+                    backoff = min(backoff * 2, 60.0)
+                    await self._limiter.acquire()
+                    resp = await client.get(url, headers=headers)
+                if resp.status_code >= 400:
+                    self.error = f"HTTP {resp.status_code}"
+                    log.warning("ransomlook recent unavailable: %s", resp.status_code)
+                    return []
+                data = resp.json()
+        except Exception as exc:
+            self.error = f"{type(exc).__name__}: {exc}"
+            log.warning("ransomlook fetch failed: %s", exc)
+            return []
+        items = data if isinstance(data, list) else (data.get("posts") or data.get("data") or [])
+        if not isinstance(items, list):
+            return []
+        out: list[VictimRecord] = []
+        for item in items[:limit]:
+            if not isinstance(item, dict):
+                continue
+            mapped = {
+                "victim": item.get("post_title")
+                or item.get("victim")
+                or item.get("title")
+                or item.get("name"),
+                "group": item.get("group_name") or item.get("group") or item.get("gang"),
+                "discovered": item.get("discovered") or item.get("date") or item.get("published"),
+                "attackdate": item.get("attackdate") or item.get("discovered") or item.get("date"),
+                "domain": item.get("website") or item.get("domain"),
+                "url": item.get("post_url") or item.get("link") or item.get("url"),
+                "description": item.get("description") or item.get("post_title") or "",
+            }
+            out.append(
+                parse_victim_record(
+                    mapped,
+                    source="ransomlook",
+                    snippet_max=self._settings.snippet_max_chars,
+                )
+            )
+        return out
+
+
+def dedupe_victims(records: list[VictimRecord]) -> list[VictimRecord]:
+    """Collapse the same victim across sources (prefer ransomware.live over RansomLook)."""
+    priority = {"ransomware.live": 0, "ransomlook": 1, "ransomwatch-legacy": 2}
+    best: dict[tuple[str, str, str, str], VictimRecord] = {}
+    for r in records:
+        key = (
+            r.group.casefold(),
+            r.victim.casefold(),
+            (r.domain or "").casefold(),
+            (r.attackdate or r.discovered or datetime.min.replace(tzinfo=UTC)).date().isoformat(),
+        )
+        prev = best.get(key)
+        if prev is None or priority.get(r.source, 9) < priority.get(prev.source, 9):
+            best[key] = r
+    return list(best.values())
+
+
 def make_feed(config: dict[str, Any] | None = None) -> RansomwareFeed:
     cfg = effective_config(config)
     if config and config.get("fake"):

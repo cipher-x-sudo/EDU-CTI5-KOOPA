@@ -109,6 +109,22 @@ class SurfaceSubdomainsCollector:
             except FileNotFoundError:
                 log.info("subfinder not installed; crt.sh / bootstrap only")
                 self.notes.append("subfinder not installed")
+            # Free passive DNS sources (HackerTarget, Anubis, Wayback). OTX needs a key — skipped.
+            try:
+                from koopa.modules.surface.passive_dns import gather_passive_subs
+
+                extra, pnotes = await gather_passive_subs(
+                    roots,
+                    timeout=float(ctx.config.get("passive_timeout", settings.http_timeout)),
+                    user_agent=settings.user_agent,
+                )
+                fqdns.extend(extra)
+                self.notes.extend(pnotes)
+                if extra:
+                    self.source_ok = True
+            except Exception as exc:
+                self.notes.append(f"passive_dns: {type(exc).__name__}: {exc}")
+                log.warning("passive subdomain sources failed", exc_info=True)
             stats = await service.ingest_subdomains(
                 session,
                 ctx.tenant_id,

@@ -11,6 +11,7 @@ import contextlib
 import json
 import logging
 import random
+import time
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Iterable
 from dataclasses import dataclass, field
@@ -25,6 +26,45 @@ from koopa.core.pipeline.normalize import InvalidObservable, domain_parts, norma
 from koopa.core.pipeline.textmatch import AhoCorasick, skeleton
 
 log = logging.getLogger("koopa.exposure.ct")
+
+CERTSTREAM_DOWN_KEY = "koopa:ct:certstream_down"
+CERTSTREAM_DOWN_TTL_SECONDS = 3600
+_certstream_down_until: float = 0.0
+
+
+def _module_certstream_cache_active() -> bool:
+    return time.monotonic() < _certstream_down_until
+
+
+def mark_certstream_unreachable() -> None:
+    """Remember certstream probe failure for ``CERTSTREAM_DOWN_TTL_SECONDS`` (in-process)."""
+    global _certstream_down_until
+    _certstream_down_until = time.monotonic() + CERTSTREAM_DOWN_TTL_SECONDS
+
+
+async def certstream_failure_cached(redis: Any | None = None) -> bool:
+    """True when auto mode should skip certstream and use crt.sh without probing."""
+    if _module_certstream_cache_active():
+        return True
+    if redis is None:
+        return False
+    try:
+        if await redis.get(CERTSTREAM_DOWN_KEY):
+            mark_certstream_unreachable()
+            return True
+    except Exception:
+        log.debug("certstream down cache read failed", exc_info=True)
+    return False
+
+
+async def cache_certstream_unreachable(redis: Any | None = None) -> None:
+    mark_certstream_unreachable()
+    if redis is None:
+        return
+    try:
+        await redis.set(CERTSTREAM_DOWN_KEY, "1", ex=CERTSTREAM_DOWN_TTL_SECONDS)
+    except Exception:
+        log.debug("certstream down cache write failed", exc_info=True)
 
 
 @dataclass

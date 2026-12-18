@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlalchemy import select
 
+from koopa.bus import get_redis
 from koopa.collectors import CollectorContext, NotConfigured, register
 from koopa.config import get_settings
 from koopa.core.models import CollectorSchedule, Entity, Finding
@@ -31,6 +32,8 @@ from koopa.modules.exposure.ct import (
     CTEntry,
     CTSource,
     LRUSet,
+    cache_certstream_unreachable,
+    certstream_failure_cached,
     probe_certstream,
 )
 from koopa.modules.exposure.page import (
@@ -323,7 +326,11 @@ class CTStreamCollector:
         if backend == "certstream":
             return self._certstream_source(cfg), "certstream"
 
-        # auto: probe certstream, else crt.sh
+        # auto: probe certstream, else crt.sh (probe skipped when recent failure cached)
+        redis = get_redis()
+        if await certstream_failure_cached(redis):
+            self.notes.append("ct_backend=auto→crtsh (certstream_down cached)")
+            return self._crtsh_source(cfg, ctx, after_id), "crtsh"
         url = str(cfg.get("certstream_url") or "")
         probe_err = await probe_certstream(
             url, open_timeout=float(cfg.get("certstream_open_timeout", 8.0))
@@ -332,6 +339,7 @@ class CTStreamCollector:
             self.notes.append("ct_backend=auto→certstream")
             return self._certstream_source(cfg), "certstream"
         self._certstream_probe_error = probe_err
+        await cache_certstream_unreachable(redis)
         self.notes.append(f"ct_backend=auto→crtsh (certstream: {probe_err})")
         return self._crtsh_source(cfg, ctx, after_id), "crtsh"
 
@@ -456,6 +464,76 @@ def ct_event(source: str, host: str, entry: CTEntry, match: dict[str, Any]) -> R
     )
 
 
+# ---------------------------------------------------------------- phishing URL feeds
+
+
+@register
+class PhishFeedsCollector:
+    """Match OpenPhish (and optional URLhaus) community feeds against tenant brands.
+
+    Config: ``http_timeout``, ``http_user_agent``, ``urlhaus_auth_key`` (or env
+    ``KOOPA_URLHAUS_AUTH_KEY``). Category: ``phishing-url``.
+    """
+
+    name = "exposure.phish-feeds"
+    module = Module.BRAND
+    schedule = "17 */3 * * *"
+
+    def __init__(self) -> None:
+        self.notes: list[str] = []
+        self.stats: dict[str, int] = {"hits": 0}
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        from koopa.modules.exposure.phish_feeds import collect_phish_hits
+
+        cfg = effective_config(ctx.config)
+        hits, notes = await collect_phish_hits(
+            ctx.assets,
+            timeout=float(cfg.get("http_timeout", 20.0)),
+            user_agent=str(
+                cfg.get(
+                    "http_user_agent",
+                    "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)",
+                )
+            ),
+            config=ctx.config,
+        )
+        self.notes = notes
+        open_note = next((n for n in notes if n.startswith("openphish")), "")
+        if open_note.startswith("openphish: ") and "urls" in open_note:
+            self.source_ok = True
+        elif open_note:
+            self.source_ok = False
+            self.source_error = open_note
+        else:
+            self.source_ok = bool(hits)
+        for hit in hits:
+            self.stats["hits"] += 1
+            observables = [ObservableIn(type=EntityType.URL, value=hit.url)]
+            if hit.host:
+                observables.append(ObservableIn(type=EntityType.DOMAIN, value=hit.host))
+            yield RawEvent(
+                source=self.name,
+                module=Module.BRAND,
+                category="phishing-url",
+                title=f"Phishing URL feed hit: {hit.url}",
+                description=(
+                    f"{hit.source} listed {hit.url} matching brand term(s) "
+                    f"{', '.join(hit.matched_terms)}."
+                ),
+                observables=observables,
+                evidence={
+                    "feed": hit.source,
+                    "matched_terms": hit.matched_terms,
+                    "host": hit.host,
+                },
+                signals={"phishing_feed": True, "feed": hit.source},
+                confidence=0.75,
+            )
+
+
 # ---------------------------------------------------------------- page check
 
 
@@ -475,7 +553,7 @@ class PageCheckCollector:
 
     def __init__(self, fetcher: PageFetcher | None = None):
         self.fetcher = fetcher
-        self.stats: dict[str, int] = {"candidates": 0, "live": 0, "phishing": 0}
+        self.stats: dict[str, int] = {"candidates": 0, "live": 0, "phishing": 0, "parked": 0}
 
     @staticmethod
     async def open_lookalikes(tenant_id: uuid.UUID, limit: int) -> list[str]:
@@ -524,7 +602,10 @@ class PageCheckCollector:
             ):
                 if res.live:
                     self.stats["live"] += 1
-                if res.is_phishing:
+                if res.parked and not res.is_phishing:
+                    self.stats["parked"] += 1
+                    yield parked_event(self.name, res, cand)
+                elif res.is_phishing:
                     self.stats["phishing"] += 1
                     yield phishing_event(self.name, res, cand)
 
@@ -595,4 +676,20 @@ def phishing_event(source: str, res: PageAnalysis, candidate: str | None = None)
         evidence={"page": res.evidence(), **({"candidate": candidate} if candidate else {})},
         signals=res.signals(),
         confidence=res.confidence,
+    )
+
+
+def parked_event(source: str, res: PageAnalysis, candidate: str | None = None) -> RawEvent:
+    """Parked domains are inventory signal — not 'clean' and not phishing."""
+    final = res.final_url or res.url
+    return RawEvent(
+        source=source,
+        module=Module.BRAND,
+        category="parked-domain",
+        title=f"Parked domain: {final}",
+        description=f"Page fingerprints match domain parking for {final}.",
+        observables=[ObservableIn(type=EntityType.URL, value=final)],
+        evidence={"page": res.evidence(), **({"candidate": candidate} if candidate else {})},
+        signals={**res.signals(), "parked": True},
+        confidence=0.7,
     )

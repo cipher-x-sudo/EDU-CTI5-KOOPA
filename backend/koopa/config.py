@@ -30,9 +30,9 @@ class Settings(BaseSettings):
 
     # Collector scheduler (separate process: ``koopa scheduler``)
     scheduler_enabled: bool = True
-    scheduler_interval_seconds: float = 30.0
+    scheduler_interval_seconds: float = 5.0
     scheduler_run_timeout: float = 300.0
-    scheduler_concurrency: int = 4
+    scheduler_concurrency: int = 8
 
     # Alerts / response
     secret_key: str = "dev-only-change-me-koopa-secret-key"

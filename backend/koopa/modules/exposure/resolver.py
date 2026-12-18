@@ -203,21 +203,22 @@ class FallbackResolver:
 def build_resolver(config: Mapping[str, Any]) -> Resolver:
     """Default resolver from collector config / module settings.
 
-    ``dns_nameservers`` empty → system DNS. When ``dns_fallback_on_timeout`` is true
-    (default), a timeout is retried once against ``dns_fallback_nameservers``
-    (default ``8.8.8.8`` / ``1.1.1.1``).
+    Default primary is public DNS (``1.1.1.1`` / ``8.8.8.8``); on timeout the fallback
+    uses system DNS (``nameservers=None``). With ``dns_nameservers`` empty, primary is
+    system DNS and timeout fallback uses ``dns_fallback_nameservers`` (public).
     """
     timeout = float(config.get("dns_timeout", 3.0))
     primary_ns = list(config.get("dns_nameservers") or []) or None
     primary = DnsPythonResolver(nameservers=primary_ns, timeout=timeout)
     if not config.get("dns_fallback_on_timeout", True):
         return primary
+    if primary_ns:
+        return FallbackResolver(primary, DnsPythonResolver(nameservers=None, timeout=timeout))
     from koopa.modules.exposure.settings import DEFAULT_DNS_FALLBACK_NAMESERVERS
 
     fb_ns = list(config.get("dns_fallback_nameservers") or DEFAULT_DNS_FALLBACK_NAMESERVERS)
     if not fb_ns:
         return primary
-    # Skip wrapping when primary already is exactly the fallback set.
-    if primary_ns is not None and sorted(primary_ns) == sorted(fb_ns):
+    if sorted(fb_ns) == sorted(primary_ns or []):
         return primary
     return FallbackResolver(primary, DnsPythonResolver(nameservers=fb_ns, timeout=timeout))

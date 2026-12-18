@@ -39,8 +39,8 @@ class ProcessStats:
 
 
 def fingerprint(record: VictimRecord) -> str:
+    # Exclude source so the same victim from ransomware.live and RansomLook collapses.
     parts = [
-        record.source,
         record.group.casefold(),
         record.victim.casefold(),
         (record.domain or "").casefold(),
