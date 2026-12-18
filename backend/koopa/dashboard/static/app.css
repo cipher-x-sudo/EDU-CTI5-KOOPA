@@ -334,3 +334,22 @@ tr.muted-row td, tr.row-muted td { opacity: 0.72; color: var(--color-muted); }
 tr.muted-row .mono, tr.row-muted .mono { color: var(--color-muted); }
 .pill.muted { background: var(--p-slate); color: var(--color-muted); }
 .block { display: block; }
+
+/* ---------- states: skeleton, empty, failed, offline ---------- */
+.skel { display: grid; gap: 12px; padding: var(--space-sm) 0; }
+.skel i, .skel-page i { display: block; height: 14px; border-radius: 6px; background: var(--color-paper-3); animation: shimmer 1.2s ease-in-out infinite alternate; }
+.skel i:nth-child(3n + 2) { width: 82%; }
+.skel i:nth-child(3n) { width: 64%; }
+.skel-page { display: grid; gap: var(--space-md); }
+.skel-page .h { height: 28px; width: 240px; }
+.skel-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-md); }
+.skel-row i { height: 96px; border-radius: var(--radius-card); }
+.empty p { margin: 0 auto; max-width: 52ch; }
+.empty p + .btn, .empty p + button { margin-top: var(--space-sm); }
+.btn.ghost { background: var(--color-paper-2); color: var(--color-ink); border: var(--rule-hair) solid var(--color-rule-2); font-weight: 500; }
+.btn.ghost:hover { background: var(--color-paper-3); border-color: var(--color-muted); }
+.fail { padding: var(--space-md); border-radius: var(--radius-pill); background: var(--color-bad-soft); color: var(--color-ink); display: grid; gap: var(--space-2xs); justify-items: start; }
+.fail p { margin: 0; overflow-wrap: anywhere; }
+.fail button { margin-top: var(--space-xs); }
+.wide { grid-column: 1 / -1; }
+.offline { padding: var(--space-xs) var(--space-xl); background: var(--color-bad-soft); color: var(--sev-critical-ink); border-bottom: var(--rule-hair) solid color-mix(in oklab, var(--color-bad) 30%, transparent); font-weight: 500; }

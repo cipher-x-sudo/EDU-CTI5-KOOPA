@@ -90,6 +90,14 @@ async function api(path, { method = "GET", body, raw = false } = {}) {
 async function safe(fn, fallback = null) {
   try { return await fn(); } catch (e) { if (e.status !== 401) console.warn(e); return fallback; }
 }
+// A failed request becomes an Error value, so a card can say it failed instead of passing as empty.
+const attempt = (fn) => fn().catch((e) => { if (e.status === 401) throw e; return e instanceof Error ? e : new Error(String(e)); });
+const failed = (x) => x instanceof Error;
+const failHtml = (err, retry = true) => `<div class="fail" role="alert"><p><b>This didn't load.</b> Check that the API is running, then try again.</p>${err?.message ? `<p class="muted small mono">${esc(err.message)}</p>` : ""}${retry ? `<button type="button" class="ghost small" data-retry>Retry</button>` : ""}</div>`;
+const emptyHtml = (text, action) => `<div class="empty"><p>${text}</p>${action ? `<a class="btn ghost" href="${action[1]}">${esc(action[0])}</a>` : ""}</div>`;
+const skel = (rows = 4) => `<div class="skel" aria-busy="true" aria-label="Loading">${"<i></i>".repeat(rows)}</div>`;
+const pageSkel = () => `<div class="skel-page" aria-busy="true" aria-label="Loading"><i class="h"></i><div class="skel-row"><i></i><i></i><i></i><i></i></div><div class="card">${skel(6)}</div></div>`;
+const COLLECTORS = ["Open collectors", "#/collectors"];
 
 // ------------------------------------------------------------------ icons
 
@@ -192,6 +200,7 @@ function start() {
       </aside>
       <div class="content">
         <header class="top"><div class="crumb" id="crumb"></div><div class="top-actions" id="topActions"></div></header>
+        <div class="offline" id="offline" role="status" hidden>Can't reach the KOOPA API. Checking again every 30 seconds; what's on screen may be out of date.</div>
         <main class="main" id="page"></main>
       </div>
     </div>
@@ -205,7 +214,21 @@ function start() {
   themeLabel();
   themeBtn.onclick = () => { setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"); themeLabel(); };
   bindPalette();
-  safe(() => api("/ready")).then((r) => { const h = $("#health"); h.textContent = r ? "API online" : "API not ready"; h.classList.add(r ? "up" : "down"); });
+  const health = async () => {
+    const r = await attempt(() => api("/ready"));
+    const h = $("#health");
+    if (!h) return;
+    const up = !failed(r);
+    h.textContent = up ? "API online" : r.status ? "API not ready" : "API offline";
+    h.classList.toggle("up", up);
+    h.classList.toggle("down", !up);
+    $("#offline").hidden = up;
+  };
+  health();
+  clearInterval(window.koopaHealth);
+  window.koopaHealth = setInterval(health, 30000);
+  window.ononline = window.onoffline = health;
+  $("#page").addEventListener("click", (e) => { if (e.target.closest("[data-retry]")) route(); });
   window.onhashchange = route;
   route();
 }
@@ -219,13 +242,13 @@ async function route() {
   $("#topActions").innerHTML = page.id === "overview" ? `<span class="range">Last 30 days</span><a class="btn" href="#/findings">Open findings queue</a>` : "";
   document.body.dataset.page = page.id;
   const el = $("#page");
-  el.innerHTML = `<div class="loading">Loading…</div>`;
+  el.innerHTML = pageSkel();
   closeDrawer();
   try {
     await page.render(el);
     labelFields(el);
   } catch (e) {
-    if (e.status !== 401) el.innerHTML = `<div class="banner">Could not load this page: ${esc(e.message)}</div>`;
+    if (e.status !== 401) el.innerHTML = `<div class="card">${failHtml(e)}</div>`;
   }
 }
 
@@ -310,18 +333,19 @@ function donut(data, colors) {
 
 async function pageOverview(el) {
   const [brief, numbers, coverage, cases, all, tds] = await Promise.all([
-    safe(() => api("/v1/analyst/briefing", { method: "POST", body: { days: 30, narrative: false } })),
-    safe(() => api("/v1/fraud/numbers?limit=8"), { items: [], total: 0 }),
-    safe(() => api("/v1/detection/coverage")),
-    safe(() => api("/v1/cases?limit=5"), { items: [], total: 0 }),
-    safe(() => api("/v1/findings?limit=500"), { items: [], total: 0 }),
-    safe(() => api("/v1/takedowns?limit=8"), { items: [], total: 0 }),
+    attempt(() => api("/v1/analyst/briefing", { method: "POST", body: { days: 30, narrative: false } })),
+    attempt(() => api("/v1/fraud/numbers?limit=8")),
+    attempt(() => api("/v1/detection/coverage")),
+    attempt(() => api("/v1/cases?limit=5")),
+    attempt(() => api("/v1/findings?limit=500")),
+    attempt(() => api("/v1/takedowns?limit=8")),
   ]);
-  const d = brief?.digest || {};
+  const kv = (src, val, sub) => failed(src) ? `<b>—</b><small>Didn't load</small>` : `<b>${val}</b><small>${sub}</small>`;
+  const d = (!failed(brief) && brief?.digest) || {};
   const t = d.totals || {};
   const sev = d.by_severity || {};
   const covPct = coverage?.summary?.observed_coverage_pct;
-  const items = all.items || [];
+  const items = (!failed(all) && all.items) || [];
   const byRisk = (a, b) => (b.risk_score || 0) - (a.risk_score || 0);
   const feed = [...items].sort((a, b) => new Date(b.last_seen) - new Date(a.last_seen)).slice(0, 9);
   const PASTEL = ["--p-blue", "--p-lime", "--p-sun", "--p-coral", "--p-mint", "--p-slate"];
@@ -342,31 +366,31 @@ async function pageOverview(el) {
   el.innerHTML = `
     <div class="page-head"><h1>Overview</h1><p class="muted">External threat exposure across brand, identity, dark web, attack surface and fraud.</p></div>
     <section class="kpis" aria-label="Key figures">
-      <a class="card kpi" style="--c:var(--color-accent)" href="#/findings"><span>Open findings</span><b>${t.open_findings ?? "—"}</b><small>${t.new_findings ?? 0} new this period</small></a>
-      <a class="card kpi" style="--c:var(--sev-critical)" href="#/findings?severity=critical"><span>Critical</span><b>${sev.critical ?? 0}</b><small>${sev.high ?? 0} high</small></a>
-      <a class="card kpi" style="--c:var(--sev-high)" href="#/cases"><span>Cases opened</span><b>${t.cases_opened ?? 0}</b><small>${cases.total} total</small></a>
-      <a class="card kpi" style="--c:var(--sev-low)" href="#/fraud"><span>Scam numbers</span><b>${numbers.total}</b><small>reported by customers</small></a>
-      <a class="card kpi" style="--c:var(--color-cool)" href="#/detection"><span>ATT&amp;CK coverage</span><b>${covPct == null ? "—" : covPct + "%"}</b><small>${coverage?.summary?.gaps ?? 0} gaps observed</small></a>
+      <a class="card kpi" style="--c:var(--color-accent)" href="#/findings"><span>Open findings</span>${kv(brief, t.open_findings ?? "—", `${t.new_findings ?? 0} new this period`)}</a>
+      <a class="card kpi" style="--c:var(--sev-critical)" href="#/findings?severity=critical"><span>Critical</span>${kv(brief, sev.critical ?? 0, `${sev.high ?? 0} high`)}</a>
+      <a class="card kpi" style="--c:var(--sev-high)" href="#/cases"><span>Cases opened</span>${kv(brief, t.cases_opened ?? 0, `${failed(cases) ? "—" : cases.total} total`)}</a>
+      <a class="card kpi" style="--c:var(--sev-low)" href="#/fraud"><span>Scam numbers</span>${kv(numbers, numbers.total, "reported by customers")}</a>
+      <a class="card kpi" style="--c:var(--color-cool)" href="#/detection"><span>ATT&amp;CK coverage</span>${kv(coverage, covPct == null ? "—" : covPct + "%", `${coverage?.summary?.gaps ?? 0} gaps observed`)}</a>
     </section>
     <div class="row2">
       <section class="card"><header class="card-head"><h2>Threat radar</h2><a href="#/findings">All findings</a></header>
-        <div class="radar-wrap">${items.length ? radar(items) : `<div class="empty">No findings on the radar yet. Run the collectors to fill it.</div>`}</div>
+        <div class="radar-wrap">${failed(all) ? failHtml(all) : items.length ? radar(items) : emptyHtml("No findings on the radar yet. Run the collectors to fill it.", COLLECTORS)}</div>
         <div class="legend">${sevs.map((s) => `<span><i style="--c:${SEV_COLOR[s]}"></i>${label(s)}</span>`).join("")}<span>Closer to the centre means a higher risk score</span></div></section>
       <section class="card"><header class="card-head"><h2>Incoming</h2><a href="#/findings">View all</a></header>
-        ${feed.length ? `<ul class="feed">${feed.map((f) => `<li><a href="#" data-finding="${esc(f.id)}"><i style="--c:${SEV_COLOR[f.severity] || "var(--sev-info)"}"></i><span>
-          <span class="t">${esc(f.title)}</span><span class="m">${label(f.severity)}, ${label(f.module)}, ${ago(f.last_seen)}</span></span></a></li>`).join("")}</ul>` : `<div class="empty">No findings yet</div>`}</section>
+        ${failed(all) ? failHtml(all) : feed.length ? `<ul class="feed">${feed.map((f) => `<li><a href="#" data-finding="${esc(f.id)}"><i style="--c:${SEV_COLOR[f.severity] || "var(--sev-info)"}"></i><span>
+          <span class="t">${esc(f.title)}</span><span class="m">${label(f.severity)}, ${label(f.module)}, ${ago(f.last_seen)}</span></span></a></li>`).join("")}</ul>` : emptyHtml("No findings yet. Collectors add them as they run.", COLLECTORS)}</section>
     </div>
-    <section class="tiles" aria-label="Findings by module">${tiles || `<div class="empty">No module data in this period</div>`}</section>
-    <section class="card"><header class="card-head"><h2>Work queue</h2><a href="#/findings">Open findings</a></header><div class="queue-board">${queue}</div></section>
+    <section class="tiles" aria-label="Findings by module">${failed(brief) ? `<div class="card wide">${failHtml(brief)}</div>` : tiles || `<div class="card wide">${emptyHtml("No findings by module in the last 30 days.")}</div>`}</section>
+    <section class="card"><header class="card-head"><h2>Work queue</h2><a href="#/findings">Open findings</a></header>${failed(all) ? failHtml(all) : `<div class="queue-board">${queue}</div>`}</section>
     <div class="grid g2">
-      <section class="card"><header class="card-head"><h2>Scam numbers</h2><a href="#/fraud">Fraud</a></header>${numbersTable(numbers.items)}</section>
-      <section class="card"><header class="card-head"><h2>Takedowns</h2><a href="#/takedowns">All takedowns</a></header>${(tds.items || []).length ? `<div class="tbl-wrap"><table><thead><tr><th>Reference</th><th>Target</th><th>Status</th></tr></thead><tbody>${tds.items.map((x) =>
-        `<tr><td class="mono small">${esc(x.reference)}</td><td class="mono small"><div class="trunc">${esc(x.target)}</div></td><td>${stPill(x.status)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No takedowns filed yet</div>`}</section>
+      <section class="card"><header class="card-head"><h2>Scam numbers</h2><a href="#/fraud">Fraud</a></header>${failed(numbers) ? failHtml(numbers) : numbersTable(numbers.items)}</section>
+      <section class="card"><header class="card-head"><h2>Takedowns</h2><a href="#/takedowns">All takedowns</a></header>${failed(tds) ? failHtml(tds) : (tds.items || []).length ? `<div class="tbl-wrap"><table><thead><tr><th>Reference</th><th>Target</th><th>Status</th></tr></thead><tbody>${tds.items.map((x) =>
+        `<tr><td class="mono small">${esc(x.reference)}</td><td class="mono small"><div class="trunc">${esc(x.target)}</div></td><td>${stPill(x.status)}</td></tr>`).join("")}</tbody></table></div>` : emptyHtml("No takedowns filed yet. Open a finding and choose Request takedown.")}</section>
     </div>
     <div class="grid g2">
-      <section class="card"><header class="card-head"><h2>Notable changes</h2></header>${(d.notable_changes || []).length ? `<ul class="changes">${d.notable_changes.slice(0, 6).map((n) => `
-        <li><span class="tag">${label(n.kind)}</span> <a href="#" data-finding="${esc(n.finding_id)}">${esc(n.title)}</a><div class="muted small">${esc(n.detail)}</div></li>`).join("")}</ul>` : `<div class="empty">Nothing notable this period</div>`}</section>
-      <section class="card"><header class="card-head"><h2>Biggest detection gaps</h2><a href="#/detection">Detection</a></header>${gapsTable((coverage?.gaps || []).slice(0, 5))}</section>
+      <section class="card"><header class="card-head"><h2>Notable changes</h2></header>${failed(brief) ? failHtml(brief) : (d.notable_changes || []).length ? `<ul class="changes">${d.notable_changes.slice(0, 6).map((n) => `
+        <li><span class="tag">${label(n.kind)}</span> <a href="#" data-finding="${esc(n.finding_id)}">${esc(n.title)}</a><div class="muted small">${esc(n.detail)}</div></li>`).join("")}</ul>` : emptyHtml("Nothing notable changed in the last 30 days.")}</section>
+      <section class="card"><header class="card-head"><h2>Biggest detection gaps</h2><a href="#/detection">Detection</a></header>${failed(coverage) ? failHtml(coverage) : gapsTable((coverage?.gaps || []).slice(0, 5))}</section>
     </div>`;
   bindFindingLinks(el);
 }
@@ -421,13 +445,27 @@ async function pageFindings(el) {
         <div><label>Module</label><select name="module">${options(["brand", "identity", "surface", "darkweb", "fraud", "ai_threats", "core"], "", "All")}</select></div>
         <button type="submit">Filter</button>
       </form>
-      <div id="flist"><div class="loading">Loading…</div></div>
+      <div id="flist">${skel()}</div>
     </div>`;
   for (const k of ["q", "severity", "module"]) if (state[k]) $(`[name=${k}]`, el).value = state[k];
   const load = async () => {
     const qs = new URLSearchParams({ limit: state.limit, offset: state.offset });
     for (const k of ["severity", "status", "module", "q"]) if (state[k]) qs.set(k, state[k]);
     const page = await api(`/v1/findings?${qs}`);
+    if (!page.items.length && !state.offset) {
+      const filtered = ["severity", "status", "module", "q"].some((k) => state[k]);
+      $("#flist").innerHTML = filtered
+        ? `<div class="empty"><p>No findings match these filters.</p><button type="button" class="ghost" id="fclear">Clear filters</button></div>`
+        : emptyHtml("No findings yet. Collectors add them as they run.", COLLECTORS);
+      const clear = $("#fclear");
+      if (clear) clear.onclick = () => {
+        $("#ff").reset();
+        Object.assign(state, { severity: "", status: "", module: "", q: "", offset: 0 });
+        history.replaceState(null, "", "#/findings");
+        load().catch((err) => { $("#flist").innerHTML = failHtml(err); });
+      };
+      return;
+    }
     $("#flist").innerHTML = findingsTable(page.items) + pager(page, state);
     bindFindingLinks($("#flist"));
     $$("tr[data-finding]", $("#flist")).forEach((tr) => tr.addEventListener("keydown", (e) => { if (e.key === "Enter") tr.click(); }));
@@ -436,7 +474,7 @@ async function pageFindings(el) {
   $("#ff").onsubmit = (e) => {
     e.preventDefault();
     Object.assign(state, Object.fromEntries(new FormData(e.target)), { offset: 0 });
-    load();
+    load().catch((err) => { $("#flist").innerHTML = failHtml(err); });
   };
   await load();
 }
@@ -451,7 +489,7 @@ function bindPager(el, state, load) {
 }
 
 async function showFinding(id) {
-  const body = openDrawer("Finding", `<div class="loading">Loading…</div>`);
+  const body = openDrawer("Finding", `${skel()}`);
   const [f, cases] = await Promise.all([api(`/v1/findings/${id}`), safe(() => api("/v1/cases?limit=100"), { items: [] })]);
   const m = f.match || {};
   const rf = f.risk_factors || {};
@@ -526,7 +564,7 @@ async function showFinding(id) {
 // ------------------------------------------------------------------ Cases
 
 async function pageCases(el) {
-  el.innerHTML = header("Cases", "Group related findings into an investigation", `<button id="newCase">+ New case</button>`) + `<div class="card" id="clist"><div class="loading">Loading…</div></div>`;
+  el.innerHTML = header("Cases", "Group related findings into an investigation", `<button id="newCase">+ New case</button>`) + `<div class="card" id="clist">${skel()}</div>`;
   const load = async () => {
     const page = await api("/v1/cases?limit=100");
     $("#clist").innerHTML = page.items.length ? `<div class="tbl-wrap"><table><thead><tr><th>Severity</th><th>Title</th><th>Status</th><th>Assignee</th><th>Updated</th></tr></thead><tbody>
@@ -554,7 +592,7 @@ async function pageCases(el) {
 }
 
 async function showCase(c, reload) {
-  const body = openDrawer(esc(c.title), `<div class="loading">Loading…</div>`, `Created ${fmtDate(c.created_at)}`);
+  const body = openDrawer(esc(c.title), `${skel()}`, `Created ${fmtDate(c.created_at)}`);
   const findings = await api(`/v1/cases/${c.id}/findings`);
   const items = Array.isArray(findings) ? findings : findings.items || [];
   body.innerHTML = `
@@ -608,7 +646,7 @@ async function pageAssets(el) {
         <button type="submit">Add</button>
       </form>
       <div id="authzPanel" class="small muted" style="margin-top:10px;display:none"></div></div>
-    <div class="card" id="alist"><div class="loading">Loading…</div></div>`;
+    <div class="card" id="alist">${skel()}</div>`;
   const syncAuthzPanel = () => {
     const t = $("#af [name=type]")?.value;
     const panel = $("#authzPanel");
@@ -636,7 +674,7 @@ async function pageAssets(el) {
           ${scan ? `<div class="row" style="margin-top:4px;gap:4px"><button class="small" data-auth="${esc(a.id)}">Authorize</button><button class="small danger" data-revoke="${esc(a.id)}">Revoke</button></div>` : ""}</td>
         <td class="muted small">${fmtDate(a.created_at)}</td>
         <td><button class="danger small" data-del="${esc(a.id)}">Delete</button></td></tr>`;
-      }).join("")}</tbody></table>` : `<div class="empty">No assets yet. Add your main domain and brand name first.</div>`;
+      }).join("")}</tbody></table>` : emptyHtml("No assets yet. Add your main domain and brand name first.");
     $$("[data-del]", el).forEach((b) => b.onclick = async () => {
       if (!confirm("Delete this asset? KOOPA will stop matching against it.")) return;
       try { await api(`/v1/assets/${b.dataset.del}`, { method: "DELETE" }); toast("Asset deleted"); load(); } catch (err) { toast(err.message, true); }
@@ -683,13 +721,13 @@ async function pageAssets(el) {
 
 async function pageSurface(el) {
   el.innerHTML = header("Attack Surface", "Owned domains: subdomains, live services, CVE exposure, email authentication — active scans need per-asset consent") + `
-    <div class="grid g4" style="margin-bottom:16px" id="sfcards"><div class="loading">Loading…</div></div>
+    <div class="grid g4" style="margin-bottom:16px" id="sfcards">${skel()}</div>
     <div class="grid g2" style="margin-bottom:16px">
-      <div class="card span2"><h2>Host inventory</h2><div id="sfinv"><div class="loading">Loading…</div></div></div>
+      <div class="card span2"><h2>Host inventory</h2><div id="sfinv">${skel()}</div></div>
     </div>
     <div class="card" style="margin-bottom:16px" id="sfdrawer"></div>
   <div class="grid g2">
-      <div class="card"><h2>Exposures</h2><div id="sfexps"><div class="loading">Loading…</div></div></div>
+      <div class="card"><h2>Exposures</h2><div id="sfexps">${skel()}</div></div>
       <div class="card"><h2>Email security preview</h2>
         <form class="row" id="sfem"><input class="grow" name="domain" placeholder="demobank.com.pk" required>
           <button type="submit">Check DNS</button></form>
@@ -735,7 +773,7 @@ async function pageSurface(el) {
         <td class="mono small">${(h.addresses || []).slice(0, 2).map(esc).join(", ")}</td>
         <td>${h.stale ? '<span class="pill sev-medium">yes</span>' : "—"}</td>
         <td class="muted small">${ago(h.last_seen)}</td></tr>`).join("")}
-      </tbody></table>` : `<div class="empty">No hosts yet. Run the surface collectors or seed the demo data.</div>`;
+      </tbody></table>` : emptyHtml("No hosts yet. Run the surface collectors or seed the demo data.", COLLECTORS);
     $$("[data-hid]", $("#sfinv")).forEach((r) => r.onclick = () => showHost(r.dataset.hid));
 
     $("#sfexps").innerHTML = (exps.items || []).length ? `<table><thead><tr><th>Category</th><th>Title</th><th>KEV</th><th>EPSS</th><th>When</th></tr></thead><tbody>
@@ -745,7 +783,7 @@ async function pageSurface(el) {
         <td>${e.in_kev ? '<span class="pill sev-high">KEV</span>' : "—"}</td>
         <td>${e.epss != null ? `<span class="pill${e.epss >= 0.5 ? " sev-medium" : ""}">${Math.round(e.epss * 100)}%</span>` : "—"}</td>
         <td class="muted small">${ago(e.observed_at)}</td></tr>`).join("")}
-      </tbody></table>` : `<div class="empty">No exposures recorded</div>`;
+      </tbody></table>` : emptyHtml("No exposures recorded yet. The surface collectors add them when they find open services.", COLLECTORS);
 
     if (st.attestation_required) {
       SURFACE_ATTESTATION = st.attestation_required;
@@ -773,7 +811,7 @@ const NODE_COLOR = { "domain-name": "var(--node-domain)", url: "var(--node-url)"
 async function pageGraph(el) {
   el.innerHTML = header("Campaign Graph", "Entities that share infrastructure are grouped into campaigns") + `
     <div class="graph-layout">
-      <div class="card"><h2>Campaign clusters</h2><div id="clusters"><div class="loading">Loading…</div></div>
+      <div class="card"><h2>Campaign clusters</h2><div id="clusters">${skel()}</div>
         <h3>Search entity</h3><form class="row" id="gs"><input class="grow" name="q" placeholder="domain, IP, number…"><button>Find</button></form><div id="gsr"></div></div>
       <div class="card"><div class="row" style="justify-content:space-between"><h2 id="gtitle">Select a cluster</h2><span class="muted small">Drag a node to move it. Click a node to expand it.</span></div>
         <svg class="graph-box" id="gsvg"></svg><div class="legend row" style="margin-top:8px">${Object.entries(NODE_COLOR).map(([k, c]) => `<div><i style="background:${c}"></i>${esc(k)}</div>`).join("")}</div></div>
@@ -913,27 +951,27 @@ async function pageExposure(el) {
 
 async function pageDarkWeb(el) {
   el.innerHTML = header("Dark Web", "Ransomware leak-site claims and chatter — metadata only, never dumps") + `
-    <div class="grid g4" style="margin-bottom:16px" id="dwcards"><div class="loading">Loading…</div></div>
+    <div class="grid g4" style="margin-bottom:16px" id="dwcards">${skel()}</div>
     <div class="grid g2" style="margin-bottom:16px">
-      <div class="card"><h2>Sources</h2><div id="dwstatus"><div class="loading">Loading…</div></div>
+      <div class="card"><h2>Sources</h2><div id="dwstatus">${skel()}</div>
         <h3 style="margin-top:12px">Preview ransomware feed</h3>
         <form class="row" id="dwsearch"><input class="grow" name="q" placeholder="HBL / Habib Bank / domain" required>
           <button type="submit">Search</button></form>
         <div id="dwsearchout" style="margin-top:8px"></div></div>
-      <div class="card"><h2>Groups</h2><div id="dwgroups"><div class="loading">Loading…</div></div></div>
+      <div class="card"><h2>Groups</h2><div id="dwgroups">${skel()}</div></div>
     </div>
     <div class="card"><div class="row" style="justify-content:space-between;align-items:center">
       <h2>Mentions</h2>
       <select id="dwcat"><option value="">All</option>
         ${["ransomware-victim","vendor-breach","data-leak-mention","darkweb-chatter"].map((c) => `<option value="${c}">${label(c)}</option>`).join("")}
       </select></div>
-      <div id="dwmentions"><div class="loading">Loading…</div></div></div>`;
+      <div id="dwmentions">${skel()}</div></div>`;
 
   const load = async () => {
     const [st, mentions, groups] = await Promise.all([
-      safe(() => api("/v1/darkweb/status"), { sources: {} }),
+      attempt(() => api("/v1/darkweb/status")),
       api("/v1/darkweb/mentions?limit=50"),
-      safe(() => api("/v1/darkweb/groups"), { items: [] }),
+      attempt(() => api("/v1/darkweb/groups")),
     ]);
     const items = mentions.items || [];
     const tenant = items.filter((m) => m.category === "ransomware-victim").length;
@@ -943,14 +981,14 @@ async function pageDarkWeb(el) {
       ["Tenant listings", tenant],
       ["Vendor listings", vendors],
       ["Mentions (30d)", recent],
-      ["Active groups", (groups.items || []).length],
+      ["Active groups", failed(groups) ? "—" : (groups.items || []).length],
     ].map(([t, n]) => `<div class="card"><div class="muted small">${esc(t)}</div><div style="font-size:28px;font-weight:700">${n}</div></div>`).join("");
-    const src = Object.entries(st.sources || {}).map(([k, v]) =>
+    const src = failed(st) ? "" : Object.entries(st.sources || {}).map(([k, v]) =>
       `<tr><td>${label(k)}</td><td>${typeof v === "boolean" ? (v ? '<span class="pill sev-low">on</span>' : '<span class="pill sev-info">off</span>') : esc(v)}</td></tr>`).join("");
-    $("#dwstatus").innerHTML = src ? `<table><tbody>${src}</tbody></table>` : `<div class="empty">—</div>`;
-    $("#dwgroups").innerHTML = (groups.items || []).length ? `<table><thead><tr><th>Group</th><th>Mentions</th><th>Last seen</th></tr></thead><tbody>
+    $("#dwstatus").innerHTML = failed(st) ? failHtml(st) : src ? `<table><tbody>${src}</tbody></table>` : emptyHtml("The API reports no dark web sources.");
+    $("#dwgroups").innerHTML = failed(groups) ? failHtml(groups) : (groups.items || []).length ? `<table><thead><tr><th>Group</th><th>Mentions</th><th>Last seen</th></tr></thead><tbody>
       ${(groups.items || []).map((g) => `<tr data-group="${esc(g.group)}"><td><b>${esc(g.group)}</b><div class="muted small">${(g.categories||[]).map(label).join(", ")}</div></td>
-        <td>${g.mentions}</td><td class="muted small">${ago(g.last_seen)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No groups yet</div>`;
+        <td>${g.mentions}</td><td class="muted small">${ago(g.last_seen)}</td></tr>`).join("")}</tbody></table>` : emptyHtml("No threat groups seen in mentions yet.");
     $$("[data-group]", $("#dwgroups")).forEach((row) => row.onclick = () => {
       $("#dwcat").value = "";
       toast(`Group ${row.dataset.group}: open mentions filtered by group via API`);
@@ -968,7 +1006,7 @@ async function pageDarkWeb(el) {
         <td><span class="pill">${Math.round((m.confidence || 0) * 100)}%</span> <span class="muted small">${label(m.match_kind)}</span></td>
         <td><span class="tag">${esc(m.source)}</span></td>
         <td class="muted small">${ago(m.observed_at)}</td>
-      </tr>`).join("")}</tbody></table>` : `<div class="empty">No mentions yet. Run the collectors or import a keyword feed.</div>`;
+      </tr>`).join("")}</tbody></table>` : emptyHtml("No mentions yet. Run the collectors or import a keyword feed.", COLLECTORS);
   };
   $("#dwcat").onchange = () => load();
   $("#dwsearch").onsubmit = async (e) => {
@@ -989,7 +1027,7 @@ async function pageDarkWeb(el) {
 async function pageIdentity(el) {
   el.innerHTML = header("Identity Exposure", "Stealer logs, session cookies and secret leaks — identities stay masked until an analyst reveals them") + `
     <div class="grid g2" style="margin-bottom:16px">
-      <div class="card"><h2>Sources</h2><div id="istatus"><div class="loading">Loading…</div></div>
+      <div class="card"><h2>Sources</h2><div id="istatus">${skel()}</div>
         <h3 style="margin-top:12px">Hudson Rock domain check</h3>
         <form class="row" id="ihr"><input class="grow" name="domain" placeholder="demobank.com.pk" required>
           <button type="submit">Check</button></form>
@@ -1001,31 +1039,33 @@ async function pageIdentity(el) {
           <button type="submit" style="margin-top:8px">Import</button></form>
         <div id="iimpout" style="margin-top:8px"></div></div>
     </div>
-    <div class="card" style="margin-bottom:16px"><h2>Exposed people</h2><div id="ipeople"><div class="loading">Loading…</div></div></div>
+    <div class="card" style="margin-bottom:16px"><h2>Exposed people</h2><div id="ipeople">${skel()}</div></div>
     <div class="card"><div class="row" style="justify-content:space-between;align-items:center">
       <h2>Exposures</h2>
       <select id="icat"><option value="">All categories</option>
         ${["leaked-credential","infostealer-infection","session-cookie-exposure","breach-exposure","secret-leak","vip-exposure"].map((c) => `<option value="${c}">${label(c)}</option>`).join("")}
       </select></div>
-      <div id="iexps"><div class="loading">Loading…</div></div></div>`;
+      <div id="iexps">${skel()}</div></div>`;
 
   const statusBox = $("#istatus");
   const peopleBox = $("#ipeople");
   const expsBox = $("#iexps");
 
   const loadStatus = async () => {
-    const s = await safe(() => api("/v1/identity/status"), { sources: {} });
+    const s = await attempt(() => api("/v1/identity/status"));
+    if (failed(s)) { statusBox.innerHTML = failHtml(s); return; }
     const rows = Object.entries(s.sources || {}).map(([k, v]) =>
       `<tr><td>${label(k)}</td><td>${v ? '<span class="pill sev-low">configured</span>' : '<span class="pill sev-info">not configured</span>'}</td></tr>`).join("");
-    statusBox.innerHTML = rows ? `<table><tbody>${rows}</tbody></table>` : `<div class="empty">No sources</div>`;
+    statusBox.innerHTML = rows ? `<table><tbody>${rows}</tbody></table>` : emptyHtml("The API reports no identity sources.");
   };
 
   const loadPeople = async () => {
-    const page = await safe(() => api("/v1/identity/people?limit=20"), { items: [], total: 0 });
+    const page = await attempt(() => api("/v1/identity/people?limit=20"));
+    if (failed(page)) { peopleBox.innerHTML = failHtml(page); return; }
     peopleBox.innerHTML = page.items.length ? `<table><thead><tr><th>Identity</th><th>Exposures</th><th>Live cookie</th><th>Last seen</th></tr></thead><tbody>
       ${page.items.map((p) => `<tr><td class="mono">${esc(p.display || p.person_key.slice(0, 12) + "…")}</td><td>${p.exposures}</td>
         <td>${p.has_live_cookie ? '<span class="pill sev-high">yes</span>' : "—"}</td><td class="muted small">${ago(p.last_seen)}</td></tr>`).join("")}
-      </tbody></table>` : `<div class="empty">No people rollups yet</div>`;
+      </tbody></table>` : emptyHtml("No exposed people yet. Import a stealer log below or run the collectors.", COLLECTORS);
   };
 
   const loadExposures = async () => {
@@ -1042,7 +1082,7 @@ async function pageIdentity(el) {
         <td class="muted small">${ago(x.observed_at)}</td>
         <td><button class="ghost small" data-reveal="${esc(x.id)}">Reveal</button>
           ${x.finding_id ? `<a class="small" href="#/findings/${esc(x.finding_id)}">Finding</a>` : ""}</td>
-      </tr>`).join("")}</tbody></table>` : `<div class="empty">No exposures yet. Import a stealer log or run the collectors.</div>`;
+      </tr>`).join("")}</tbody></table>` : emptyHtml("No exposures yet. Import a stealer log or run the collectors.", COLLECTORS);
     $$("[data-reveal]", expsBox).forEach((b) => b.onclick = async () => {
       try {
         const r = await api(`/v1/identity/exposures/${b.dataset.reveal}/reveal`, { method: "POST" });
@@ -1096,7 +1136,7 @@ async function pageIdentity(el) {
 // ------------------------------------------------------------------ Fraud
 
 function numbersTable(items) {
-  if (!items.length) return `<div class="empty">No scam numbers reported</div>`;
+  if (!items.length) return emptyHtml("No scam numbers reported yet. Check a message on the Fraud page and save it as a complaint.");
   return `<table><thead><tr><th>Number</th><th>Reports</th><th>Type</th><th>Channels</th><th>Last seen</th></tr></thead><tbody>${items.map((n) => `
     <tr><td class="mono"><b>${esc(n.number)}</b></td><td>${n.reports}</td><td>${n.labels.map((l) => `<span class="tag">${label(l)}</span>`).join("")}</td><td class="small">${n.channels.map(label).join(", ")}</td><td class="muted small">${ago(n.last_seen)}</td></tr>`).join("")}</tbody></table>`;
 }
@@ -1109,9 +1149,9 @@ async function pageFraud(el) {
           <div class="row" style="margin-top:8px"><input class="grow" name="number" placeholder="Sender number (optional)">
             <button type="submit" name="act" value="analyze">Analyse</button><button type="submit" class="ghost" name="act" value="report">Save as complaint</button></div></form>
         <div id="mout" style="margin-top:12px"></div></div>
-      <div class="card"><h2>Top scam numbers</h2><div id="nums"><div class="loading">Loading…</div></div></div>
+      <div class="card"><h2>Top scam numbers</h2><div id="nums">${skel()}</div></div>
     </div>
-    <div class="card"><h2>Recent complaints</h2><div id="reps"><div class="loading">Loading…</div></div></div>`;
+    <div class="card"><h2>Recent complaints</h2><div id="reps">${skel()}</div></div>`;
   const load = async () => {
     const [nums, reps] = await Promise.all([api("/v1/fraud/numbers?limit=10"), api("/v1/fraud/reports?limit=20")]);
     $("#nums").innerHTML = numbersTable(nums.items);
@@ -1245,7 +1285,7 @@ async function showRule(rule) {
 async function pageDetection(el) {
   el.innerHTML = header("Intel → Detection", "Rules for your SIEM and an ATT&CK map of what you can and cannot detect", `<button class="ghost" id="nav">Download Navigator layer</button>`) + `
     <div class="tabs"><button class="on" data-tab="coverage">ATT&amp;CK coverage</button><button data-tab="rules">Rules</button><button data-tab="gen">Generate from IOCs</button></div>
-    <div data-pane="coverage"><div id="cov"><div class="loading">Loading…</div></div></div>
+    <div data-pane="coverage"><div id="cov">${skel()}</div></div>
     <div data-pane="rules" class="hidden card">
       <form class="row filters" id="rfil"><div><label>Format</label><select name="format">${options(["sigma", "yara", "kql", "spl"], "", "All")}</select></div>
         <div><label>Status</label><select name="status">${options(RULE_STATUSES, "", "All")}</select></div><div><label>Technique</label><input name="technique" placeholder="T1566"></div><button>Filter</button></form>
@@ -1449,7 +1489,7 @@ async function pageAIThreats(el) {
     const r = await api("/v1/ai_threats/scans?limit=100");
     $("#hist").innerHTML = r.items.length ? `<table><thead><tr><th>Verdict</th><th>Target</th><th>Type</th><th>Risk</th><th>Origin</th><th>When</th></tr></thead><tbody>${r.items.map((s) => `
       <tr class="click" data-sid="${esc(s.id)}"><td>${verdictPill(s.verdict)}</td><td><span class="mono">${esc(s.target)}</span> <span class="muted small">${esc(s.version || "")}</span><div class="muted small trunc">${s.reasons.map(esc).join("; ")}</div></td>
-      <td>${esc(s.ecosystem || s.target_type)}</td><td>${riskBar(s.risk)}</td><td class="small">${esc(s.origin)}</td><td class="muted small">${ago(s.created_at)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No scans yet</div>`;
+      <td>${esc(s.ecosystem || s.target_type)}</td><td>${riskBar(s.risk)}</td><td class="small">${esc(s.origin)}</td><td class="muted small">${ago(s.created_at)}</td></tr>`).join("")}</tbody></table>` : emptyHtml("No scans yet. Scan a package or model above.");
     $$("[data-sid]", el).forEach((row) => row.onclick = async () => {
       const s = await api(`/v1/ai_threats/scans/${row.dataset.sid}`);
       const body = openDrawer(esc(s.target), aiReport({ ...s.report, submitted: s.finding_id ? { finding_id: s.finding_id } : null }), `${esc(s.target_type)} · ${fmtDate(s.created_at)}`);
@@ -1481,7 +1521,7 @@ async function pageTakedowns(el) {
       <label class="check"><input type="checkbox" id="tdov"> Overdue only</label>
       <button class="ghost" id="tdreload">Refresh</button>
     </div>
-    <div class="card" id="tdlist"><div class="loading">Loading…</div></div>`;
+    <div class="card" id="tdlist">${skel()}</div>`;
   const load = async () => {
     const st = $("#tdst", el).value;
     const ov = $("#tdov", el).checked;
@@ -1503,7 +1543,7 @@ async function pageTakedowns(el) {
       </tr>`).join("")}</tbody></table>` : `<div class="empty">No takedowns yet. Open a finding and click Request takedown.</div>`;
       $$("[data-td]", el).forEach((r) => r.onclick = () => showTakedown(r.dataset.td));
     } catch (err) {
-      $("#tdlist", el).innerHTML = `<div class="banner">${esc(err.message)}</div>`;
+      $("#tdlist", el).innerHTML = failHtml(err);
     }
   };
   $("#tdst", el).onchange = load;
@@ -1515,7 +1555,7 @@ async function pageTakedowns(el) {
 }
 
 async function showTakedown(id) {
-  const body = openDrawer("Takedown", `<div class="loading">Loading…</div>`);
+  const body = openDrawer("Takedown", `${skel()}`);
   try {
     const t = await api(`/v1/takedowns/${id}`);
     const events = t.events || [];
@@ -1589,14 +1629,14 @@ async function showTakedown(id) {
       catch (err) { toast(err.message, true); }
     };
   } catch (err) {
-    body.innerHTML = `<div class="banner">${esc(err.message)}</div>`;
+    body.innerHTML = failHtml(err, false);
   }
 }
 
 async function pageAlerts(el) {
   el.innerHTML = header("Alerts", "Notify your team when important findings appear") + `
     <div class="tabs"><button class="on" data-tab="channels">Channels</button><button data-tab="rules">Rules</button><button data-tab="deliveries">Deliveries</button></div>
-    <div class="card" id="apanel"><div class="loading">Loading…</div></div>`;
+    <div class="card" id="apanel">${skel()}</div>`;
   const panel = $("#apanel", el);
   let tab = "channels";
   $$(".tabs button", el).forEach((b) => b.onclick = () => {
@@ -1605,12 +1645,12 @@ async function pageAlerts(el) {
   });
 
   async function load() {
-    panel.innerHTML = `<div class="loading">Loading…</div>`;
+    panel.innerHTML = `${skel()}`;
     try {
       if (tab === "channels") await loadChannels();
       else if (tab === "rules") await loadRules();
       else await loadDeliveries();
-    } catch (err) { panel.innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
+    } catch (err) { panel.innerHTML = failHtml(err); }
   }
 
   async function loadChannels() {
@@ -1625,7 +1665,7 @@ async function pageAlerts(el) {
             <button class="ghost small" data-test="${esc(c.id)}">Send test</button>
             <button class="ghost small" data-edel="${esc(c.id)}">Delete</button>
           </td>
-        </tr>`).join("")}</tbody></table>` : `<div class="empty">No channels yet</div>`}`;
+        </tr>`).join("")}</tbody></table>` : emptyHtml("No channels yet. Add a webhook, Slack or email channel with + Channel.")}`;
     $("#newCh", panel).onclick = () => {
       const body = openDrawer("New channel", `
         <form id="chform" class="stack">
@@ -1725,7 +1765,7 @@ async function pageAlerts(el) {
         <td><span class="pill ${d.status === "sent" ? "sev-low" : d.status === "failed" ? "sev-high" : "st-closed"}">${esc(d.status)}</span></td>
         <td>${d.attempts}</td>
         <td class="small trunc">${esc(d.payload_summary || d.last_error || "")}</td>
-      </tr>`).join("")}</tbody></table>` : `<div class="empty">No deliveries yet</div>`;
+      </tr>`).join("")}</tbody></table>` : emptyHtml("No alerts delivered yet. Deliveries appear once a rule matches a finding.");
   }
 
   await load();
@@ -1782,7 +1822,7 @@ async function pageCollectors(el) {
     "Collectors",
     "Enable schedules, set cron overrides and run collectors on demand",
   `<button class="ghost" id="crun-all">Run all</button>`) +
-    `<div class="card" id="clist"><div class="loading">Loading…</div></div>`;
+    `<div class="card" id="clist">${skel()}</div>`;
 
   let refreshTimer = null;
 
@@ -1887,7 +1927,7 @@ async function pageCollectors(el) {
     finally { busy(btn, false); }
   });
 
-  try { await load(); } catch (err) { $("#clist", el).innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
+  try { await load(); } catch (err) { $("#clist", el).innerHTML = failHtml(err); }
 }
 
 // ------------------------------------------------------------------ sharing
@@ -1895,7 +1935,7 @@ async function pageCollectors(el) {
 async function pageSharing(el) {
   el.innerHTML = header("Sharing", "Export findings as STIX 2.1, MISP JSON or IOC CSV; TAXII 2.1 for TIP/SIEM") +
     `<div class="grid two">
-      <div class="card" id="sh-config"><div class="loading">Loading…</div></div>
+      <div class="card" id="sh-config">${skel()}</div>
       <div class="card" id="sh-export">
         <h3>Download</h3>
         <p class="muted small">TLP:RED findings are never exported. Default marking is tenant TLP.</p>
@@ -2023,7 +2063,7 @@ async function pageSharing(el) {
     return c;
   }
 
-  try { await loadCfg(); } catch (err) { cfgBox.innerHTML = `<div class="banner">${esc(err.message)}</div>`; }
+  try { await loadCfg(); } catch (err) { cfgBox.innerHTML = failHtml(err); }
 }
 
 // ------------------------------------------------------------------ boot
