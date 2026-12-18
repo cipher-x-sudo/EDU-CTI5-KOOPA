@@ -8,7 +8,7 @@ const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 const SEV_COLOR = { critical: "var(--sev-critical)", high: "var(--sev-high)", medium: "var(--sev-medium)", low: "var(--sev-low)", info: "var(--sev-info)" };
 const THEME_STORE = "koopa.theme";
 function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem(THEME_STORE, t); }
-document.documentElement.dataset.theme = localStorage.getItem(THEME_STORE) || "light";
+document.documentElement.dataset.theme = localStorage.getItem(THEME_STORE) || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 const FINDING_STATUSES = ["new", "triaged", "in_progress", "resolved", "false_positive"];
 const CASE_STATUSES = ["open", "in_progress", "closed"];
 const ASSET_TYPES = ["domain", "brand", "keyword", "phone_number", "mobile_app", "social_account", "email_domain", "ip_range", "person", "vendor"];
@@ -187,8 +187,9 @@ function start() {
   const nav = PAGES.map((p) => p.group ? ((group = p.group), `<h2>${p.group}</h2>`) :
     `<a href="#/${p.id}" data-page="${p.id}" data-group="${group}" title="${p.title}">${icon(p.id)}<span>${p.title}</span></a>`).join("");
   $("#root").innerHTML = `
+    <a class="skip" href="#" id="skip">Skip to content</a>
     <div class="shell">
-      <aside class="side" aria-label="Primary">
+      <aside class="side" id="side" aria-label="Primary">
         <div class="ws"><span class="mark" aria-hidden="true">K</span><div><b>KOOPA</b><small>Threat intelligence</small></div></div>
         <button class="search" id="jump" type="button" aria-label="Search pages and findings (Ctrl K)">${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
         <nav class="nav">${nav}</nav>
@@ -199,16 +200,33 @@ function start() {
         </div>
       </aside>
       <div class="content">
-        <header class="top"><div class="crumb" id="crumb"></div><div class="top-actions" id="topActions"></div></header>
+        <header class="top"><button class="menu-btn ghost" id="menuBtn" type="button" aria-controls="side" aria-expanded="false">Menu</button><div class="crumb" id="crumb"></div><div class="top-actions" id="topActions"></div></header>
         <div class="offline" id="offline" role="status" hidden>Can't reach the KOOPA API. Checking again every 30 seconds; what's on screen may be out of date.</div>
-        <main class="main" id="page"></main>
+        <main class="main" id="page" tabindex="-1"></main>
       </div>
+      <div class="side-scrim" id="sideScrim" hidden></div>
     </div>
     <dialog class="palette" id="palette" aria-label="Jump to">
       <form method="dialog"><input id="pq" autocomplete="off" placeholder="Overview, dark web, demobank-secure.top" aria-label="Page or search"></form>
       <ul id="pl" role="listbox"></ul>
     </dialog>`;
   $("#logout").onclick = logout;
+  $("#skip").onclick = (e) => { e.preventDefault(); $("#page").focus(); };
+  const menu = $("#menuBtn"), scrim = $("#sideScrim"), narrow = matchMedia("(max-width: 960px)");
+  // Off-canvas sidebar stays out of the tab order and the accessibility tree until opened.
+  const setMenu = (open) => {
+    document.body.classList.toggle("nav-open", open);
+    $("#side").inert = narrow.matches && !open;
+    menu.setAttribute("aria-expanded", String(open));
+    scrim.hidden = !open;
+    if (open) $(".nav a[aria-current]")?.focus();
+  };
+  setMenu(false);
+  narrow.onchange = () => setMenu(false);
+  menu.onclick = () => setMenu(!document.body.classList.contains("nav-open"));
+  scrim.onclick = () => { setMenu(false); menu.focus(); };
+  $(".nav").addEventListener("click", (e) => { if (e.target.closest("a")) setMenu(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("nav-open")) { setMenu(false); menu.focus(); } });
   const themeBtn = $("#theme");
   const themeLabel = () => { $("span", themeBtn).textContent = document.documentElement.dataset.theme === "dark" ? "Light mode" : "Dark mode"; };
   themeLabel();
@@ -228,9 +246,21 @@ function start() {
   clearInterval(window.koopaHealth);
   window.koopaHealth = setInterval(health, 30000);
   window.ononline = window.onoffline = health;
-  $("#page").addEventListener("click", (e) => { if (e.target.closest("[data-retry]")) route(); });
+  $("#page").addEventListener("click", (e) => {
+    if (e.target.closest("[data-retry]")) return route();
+    const tab = e.target.closest(".tabs [data-tab]");
+    if (tab) setHashParams({ tab: tab.dataset.tab });
+  });
   window.onhashchange = route;
   route();
+}
+
+// Keeps view state (filters, page, tab) in the hash without re-rendering.
+function setHashParams(changes) {
+  const [path, query] = location.hash.split("?");
+  const qs = new URLSearchParams(query || "");
+  for (const [k, v] of Object.entries(changes)) { if (v === "" || v == null || v === 0) qs.delete(k); else qs.set(k, v); }
+  history.replaceState(null, "", `${path || "#/overview"}${qs.toString() ? "?" + qs : ""}`);
 }
 
 async function route() {
@@ -241,12 +271,15 @@ async function route() {
   $("#crumb").innerHTML = `${esc(current?.dataset.group || "")} / <b>${esc(page.title)}</b>`;
   $("#topActions").innerHTML = page.id === "overview" ? `<span class="range">Last 30 days</span><a class="btn" href="#/findings">Open findings queue</a>` : "";
   document.body.dataset.page = page.id;
+  document.title = `${page.title} - KOOPA`;
   const el = $("#page");
   el.innerHTML = pageSkel();
   closeDrawer();
   try {
     await page.render(el);
     labelFields(el);
+    const tab = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
+    if (tab) $(`.tabs [data-tab="${CSS.escape(tab)}"]`, el)?.click();
   } catch (e) {
     if (e.status !== 401) el.innerHTML = `<div class="card">${failHtml(e)}</div>`;
   }
@@ -435,7 +468,7 @@ function bindFindingLinks(el) {
 
 async function pageFindings(el) {
   const params = new URLSearchParams(location.hash.split("?")[1] || "");
-  const state = { severity: params.get("severity") || "", status: "", module: params.get("module") || "", q: params.get("q") || "", offset: 0, limit: 25 };
+  const state = { severity: params.get("severity") || "", status: params.get("status") || "", module: params.get("module") || "", q: params.get("q") || "", offset: Number(params.get("offset")) || 0, limit: 25 };
   el.innerHTML = header("Findings", "Every observation matched to your assets, scored and deduplicated") + `
     <div class="card">
       <form class="row filters" id="ff">
@@ -447,10 +480,11 @@ async function pageFindings(el) {
       </form>
       <div id="flist">${skel()}</div>
     </div>`;
-  for (const k of ["q", "severity", "module"]) if (state[k]) $(`[name=${k}]`, el).value = state[k];
+  for (const k of ["q", "severity", "status", "module"]) if (state[k]) $(`[name=${k}]`, el).value = state[k];
   const load = async () => {
     const qs = new URLSearchParams({ limit: state.limit, offset: state.offset });
     for (const k of ["severity", "status", "module", "q"]) if (state[k]) qs.set(k, state[k]);
+    setHashParams({ severity: state.severity, status: state.status, module: state.module, q: state.q, offset: state.offset });
     const page = await api(`/v1/findings?${qs}`);
     if (!page.items.length && !state.offset) {
       const filtered = ["severity", "status", "module", "q"].some((k) => state[k]);
@@ -877,11 +911,12 @@ function drawForce(svg, graph, onClick) {
     svg.innerHTML = edges.map((e) => {
       const a = graph.nodes.get(e.source), b = graph.nodes.get(e.target);
       return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke-width="${1 + (e.weight || 0.5) * 2}"><title>${esc(e.type)}</title></line>`;
-    }).join("") + nodes.map((n) => `<g data-n="${esc(n.id)}" style="cursor:pointer"><circle cx="${n.x}" cy="${n.y}" r="10" fill="${NODE_COLOR[n.type] || "var(--node-other)"}" stroke-width="2"><title>${esc(n.type)}: ${esc(n.value)}</title></circle>
+    }).join("") + nodes.map((n) => `<g data-n="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.type)}: ${esc(n.value)}" style="cursor:pointer"><circle cx="${n.x}" cy="${n.y}" r="10" fill="${NODE_COLOR[n.type] || "var(--node-other)"}" stroke-width="2"><title>${esc(n.type)}: ${esc(n.value)}</title></circle>
       <text x="${n.x + 13}" y="${n.y + 4}">${esc(n.value.length > 34 ? n.value.slice(0, 32) + "…" : n.value)}</text></g>`).join("");
     $$("[data-n]", svg).forEach((g) => {
       const n = graph.nodes.get(g.dataset.n);
       let drag = null;
+      g.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(n.id, false); } };
       g.onmousedown = (e) => { drag = { x: e.clientX, y: e.clientY, moved: false }; e.preventDefault(); };
       window.addEventListener("mousemove", (e) => {
         if (!drag) return;
@@ -1478,7 +1513,7 @@ async function pageAIThreats(el) {
     $("#wlist").innerHTML = r.items.length ? `<table><thead><tr><th>Ecosystem</th><th>Name</th><th>Notes</th><th>Last scan</th><th></th></tr></thead><tbody>${r.items.map((w) => `
       <tr><td><span class="tag">${esc(w.ecosystem)}</span></td><td class="mono">${esc(w.name)}</td><td class="small">${esc(w.notes)}</td><td>${w.last_verdict ? verdictPill(w.last_verdict) + ` <span class="muted small">${ago(w.last_scan_at)}</span>` : '<span class="muted">never</span>'}</td>
       <td><button class="danger small" data-wdel="${esc(w.id)}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">Nothing watched yet. Add the AI packages and models your organisation depends on.</div>`;
-    $$("[data-wdel]", el).forEach((b) => b.onclick = async () => { try { await api(`/v1/ai_threats/watchlist/${b.dataset.wdel}`, { method: "DELETE" }); loadWatch(); } catch (err) { toast(err.message, true); } });
+    $$("[data-wdel]", el).forEach((b) => b.onclick = async () => { if (!confirm("Remove this from the watchlist? KOOPA will stop scanning it.")) return; try { await api(`/v1/ai_threats/watchlist/${b.dataset.wdel}`, { method: "DELETE" }); loadWatch(); } catch (err) { toast(err.message, true); } });
   }
   $("#wf").onsubmit = async (e) => {
     e.preventDefault();
