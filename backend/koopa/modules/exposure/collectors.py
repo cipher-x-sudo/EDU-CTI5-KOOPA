@@ -377,8 +377,27 @@ class CTStreamCollector:
             log.info("tenant %s has no brand terms; CT stream not started", ctx.tenant_id)
             self.source_ok = True  # nothing to query; not a source failure
             return
-        owned = owned_domains(ctx.assets)
         max_run = float(cfg.get("ct_max_run_seconds", 60.0))
+        # Hard wall clock: soft remaining() checks miss hangs inside source.entries().
+        try:
+            async with asyncio.timeout(max(0.1, max_run) + 5):
+                async for event in self._run_bounded(ctx, cfg, filt, max_run):
+                    yield event
+        except TimeoutError:
+            msg = f"ct-stream timeout after {int(max_run)}s"
+            self.source_ok = False
+            self.source_error = msg
+            self.notes.append(msg)
+            raise SourceFailed(msg) from None
+
+    async def _run_bounded(
+        self,
+        ctx: CollectorContext,
+        cfg: dict[str, Any],
+        filt: BrandFilter,
+        max_run: float,
+    ) -> AsyncIterator[RawEvent]:
+        owned = owned_domains(ctx.assets)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + max(0.1, max_run)
 

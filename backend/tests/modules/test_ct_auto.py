@@ -348,3 +348,37 @@ async def test_ct_stream_wall_clock_cap_yields_then_source_failed():
     assert len(events) == 1
     assert events[0].observables[0].value == "meezan-slow-hit.top"
     assert col.source_error and "timeout after" in col.source_error
+
+
+async def test_ct_stream_hard_timeout_cancels_hung_source():
+    """Hang inside entries() before any yield — asyncio.timeout must abort the run."""
+    import asyncio
+    import time
+
+    from koopa.collectors import SourceFailed
+
+    class HungSource:
+        async def entries(self):
+            await asyncio.sleep(60.0)
+            if False:  # pragma: no cover — never yields
+                yield CTEntry(
+                    domains=["never.example"],
+                    fingerprint="aa" * 32,
+                    issuer="Test",
+                    not_before=datetime(2026, 1, 1, tzinfo=UTC),
+                )
+
+    col = CTStreamCollector(HungSource())
+    ctx = CollectorContext(
+        tenant_id=uuid.uuid4(),
+        assets=ASSETS,
+        config={"ct_min_score": 0.7, "ct_max_run_seconds": 0.2},
+    )
+    t0 = time.monotonic()
+    with pytest.raises(SourceFailed, match="timeout after"):
+        async for _ in col.run(ctx):
+            pass
+    elapsed = time.monotonic() - t0
+    # Soft remaining() never runs; hard cap is max_run + 5 ≈ 5.2s.
+    assert elapsed < 8.0
+    assert col.source_error and "timeout after" in col.source_error

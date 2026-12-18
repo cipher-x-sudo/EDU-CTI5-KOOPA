@@ -1756,12 +1756,14 @@ const collectorRow = (c) => {
     c.last_duration_seconds != null
       ? `<span class="muted small" title="last run duration">${Number(c.last_duration_seconds).toFixed(1)}s</span>`
       : "";
-  const needHint = c.need ? `<span class="muted small block">${esc(c.need)}</span>` : "";
+  const needHint = c.need
+    ? `<span class="muted small block">${esc(c.need)}</span>`
+    : "";
   const queued = c.run_requested && c.last_status !== "running"
     ? '<span class="pill sev-medium">queued</span>'
     : runStatusPill(c.last_status, c.last_error || c.need, ready);
   return `<tr class="${grey.trim()}" data-name="${esc(c.name)}">
-    <td class="mono">${esc(c.name)}${needHint}</td>
+    <td class="mono">${esc(c.name)}${needHint ? `<br>${needHint}` : ""}</td>
     <td>${label(c.module)}</td>
     <td class="mono small">${sched}${override}</td>
     <td><label class="check"><input type="checkbox" data-en="${esc(c.name)}" ${c.enabled ? "checked" : ""} ${c.streaming ? "title=\"Streaming: scheduler skips until Run now\"" : ""}></label></td>

@@ -282,7 +282,7 @@ BS Cyber Security\par}
 \fcolorbox{PrimaryEmerald}{PastelMint}{\parbox{0.68\textwidth}{
 \begin{tabularx}{\linewidth}{>{\headingfont\bfseries\leavevmode\color{AccentBlue}}L{0.30\linewidth}Y}
 Submitted to: & Ms. Maila \\
-Submitted by: & Eman Sajid (242353) \newline Muhammad Huzaifa (241110) \newline Hammad Farid (242355) \\
+Submitted by: & Eman Sajid (242353)  \newline Hammad Farid (242355) \\
 Course & Cyber Threat Intelligence \\
 Topic & Unified external threat intelligence: brand abuse, fraud and threat-report intelligence on one CTI graph \\
 \end{tabularx}
@@ -302,6 +302,7 @@ Topic & Unified external threat intelligence: brand abuse, fraud and threat-repo
 \setcounter{page}{2}
 \thispagestyle{fancy}
 
+\reportbreak
 \reportsection{}{Abstract}
 
 Phase~1 established the problem statement, literature review and layered design for KOOPA, an open-source external threat exposure platform built around a multi-tenant CTI core. Phase~2 reports implementation and measurement: collectors can run on a schedule, analysts receive outbound alerts, abuse reports follow a structured takedown workflow, and findings can be exported under explicit Traffic Light Protocol (TLP) rules via STIX~2.1 and TAXII~2.1~\cite{ref13,ref15,ref17}.
@@ -314,10 +315,12 @@ Demonstration screenshots were captured from the fictional Demo Bank tenant, whi
 KOOPA is defensive software. Collectors use passive or consented sources; takedown email defaults to dry-run; page checks and liveness probes apply SSRF guards. Live verification used a third-party brand name only for read-only checks, not ingestion into production tenants without authorisation.
 \end{keyfindingbox}
 
+\reportbreak
 \reportsection{}{Table of Contents}
 \makeatletter\@starttoc{toc}\makeatother
 
 % =====================================================================
+\reportbreak
 \reportsection{}{Introduction}
 
 Phase~1 defined KOOPA as a unified external threat intelligence platform: one STIX-aligned graph for brand exposure, fraud indicators, AI-related supply-chain risks, and report-derived intelligence~\cite{ref1,ref2,ref11,ref13}. The planning report described architecture, use cases, and an initial CTI core with Exposure and Fraud modules (231 automated tests). Phase~2 closes the loop from detection to action: tenant-scoped alerts, RDAP-derived takedown contacts~\cite{ref16}, TLP-filtered sharing~\cite{ref17}, cron scheduling, verify-collectors, and honest CT failure reporting instead of silent empty success.
@@ -465,21 +468,21 @@ Accuracy \textbf{1.0}; \textbf{7} true positives, \textbf{2} true negatives; zer
 \hline
 \rowcolor{TableHeader}\textbf{Measurement} & \textbf{Result} \\
 \hline
-Full run (\texttt{pytest -q} / \texttt{scripts/check.sh}) & 500 passed, 1 skipped \\
+Full run (\texttt{pytest -q} / \texttt{scripts/check.ps1}) & 517 passed, 1 skipped \\
 \hline
-Collect-only (\texttt{eval/suite\_stats.py}) & 501 tests collected \\
+Collect-only (\texttt{eval/suite\_stats.py}) & 518 tests collected \\
 \hline
 Skipped test & YARA rule generation when \texttt{yara-python} is absent \\
 \hline
 \end{tabularx}
 \end{center}
 
-The growth from 231 tests (Phase~1) to 501 collected reflects scheduler, alerts, takedowns, sharing/TAXII, verify-collectors, Identity, Dark Web, and Attack Surface coverage.
+The growth from 231 tests (Phase~1) to 518 collected reflects scheduler, alerts, takedowns, sharing/TAXII, verify-collectors, Identity, Dark Web, Attack Surface, and demo-readiness coverage.
 
 % =====================================================================
 \reportsection{}{Functional and Integration Testing}
 
-Phase~2 extended the Phase~1 catalogue with operational and export cases. All representative cases TC-P2-01 through TC-P2-20 are \textbf{Passed} under automated tests (scheduler Redis locks; alert dedupe; takedown 422/dry-run/private-redirect; TLP:RED holdback and NULL inheritance; TAXII cursors; CT not ok-empty on failure; evil pickle; Sigma; RLS; Identity mask/reveal ACL; Dark Web vendor match, Tor OFF, confidence $<$0.6). Full ID/expected table: Appendix~B. Live SMTP, Telegram, and optional LLM paths use fakes or skip when credentials are absent.
+Phase~2 extended the Phase~1 catalogue with operational and export cases. All representative cases TC-P2-01 through TC-P2-21 are \textbf{Passed} (scheduler Redis locks; alert dedupe; takedown 422/dry-run/private-redirect; TLP:RED holdback and NULL inheritance; TAXII cursors; CT not ok-empty on failure; evil pickle; Sigma; RLS; Identity mask/reveal ACL; Dark Web vendor match, Tor OFF, confidence $<$0.6; live JazzCash passive run). Full ID/expected table: Appendix~B. Live SMTP, Telegram, and optional LLM paths use fakes or skip when credentials are absent.
 
 % =====================================================================
 \reportbreak
@@ -535,6 +538,62 @@ Cloudflare bot challenges blocked full origin content and caused full-allowlist 
 
 % =====================================================================
 \reportbreak
+\reportsection{}{Live Case Study: JazzCash (passive only)}
+
+On 2026-12-18 the team created a fresh tenant for \textit{jazzcash.com.pk} (brand JazzCash) and ran passive collectors only: no login pages, no active surface scans, and takedowns in dry-run. Eleven ready collectors were queued via \textbf{Run all}. Longest observed durations: typosquat 44.3\,s, subdomains 45.4\,s, tls-cert 24.4\,s.
+
+\textbf{Identity.} Hudson Rock OSINT aggregate for the domain: \textbf{12{,}375} compromised credentials total, employees~3, third-parties~3. Only top-level counts were stored (no per-person URL dumps). One High identity finding (risk~65).
+
+\textbf{Lookalikes.} \texttt{exposure.typosquat} produced \textbf{12} registered lookalike findings (Medium, risk 41--49): tld-swaps \texttt{jazzcash.\{store,online,net,click,xyz,com,pk\}}; dictionary/combosquat \texttt{jazzcash-app.live}, \texttt{jazzcash-pk.com}, \texttt{jazzcashonline.com}; subdomain-split \texttt{jazzc.ash.com.pk}. Example: \texttt{jazzcash.xyz} (tld-swap match 95\%, confidence 67\%, live signal $+0.15$, A~160.251.64.80); RDAP returned an abuse contact and a dry-run takedown draft was created.
+
+\textbf{Attack surface (passive).} 63 subdomains inventoried, 61 TLS certificates checked, 3 email-security findings. The campaign graph clustered lookalikes with resolved IPs (e.g.\ \texttt{jazzcash-pk.com} $\rightarrow$ 104.21.10.231, 172.67.146.245 and two IPv6 addresses).
+
+\begin{keyfindingbox}[title={Honest limitations}]
+\texttt{jazzc.ash.com.pk} is a known false positive (subdomain-split of an unrelated name). Domains such as \texttt{jazzcash.com}/\texttt{.net}/\texttt{.pk} may be defensive registrations by the brand owner---a lookalike is not proof of phishing. Several graph clusters share Cloudflare addresses, which indicates shared hosting rather than a single attacker. The CT stream source was unreliable during the run. Wording throughout is ``may be used for phishing''; this case study does not claim that JazzCash itself is compromised.
+\end{keyfindingbox}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\begin{imagebox}[width=\linewidth]
+\IfFileExists{figures/jazzcash/collectors.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/collectors.png}}{}
+\end{imagebox}
+\captionof{figure}{Collectors: 11 ready rows after JazzCash Run all.}\label{fig:jc-collectors}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\begin{imagebox}[width=\linewidth]
+\IfFileExists{figures/jazzcash/identity.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/identity.png}}{}
+\end{imagebox}
+\captionof{figure}{Identity: Hudson Rock aggregate (12{,}375 / 3 / 3).}\label{fig:jc-identity}
+\end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\begin{imagebox}[width=\linewidth]
+\IfFileExists{figures/jazzcash/findings.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/findings.png}}{}
+\end{imagebox}
+\captionof{figure}{Findings list: lookalikes + identity aggregate.}\label{fig:jc-findings}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\begin{imagebox}[width=\linewidth]
+\IfFileExists{figures/jazzcash/finding-detail.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/finding-detail.png}}{}
+\end{imagebox}
+\captionof{figure}{Detail: \texttt{jazzcash.xyz} tld-swap signals.}\label{fig:jc-detail}
+\end{minipage}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{imagebox}[width=0.92\textwidth]
+\IfFileExists{figures/jazzcash/graph.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/graph.png}}{}
+\end{imagebox}
+\diagramcaption{Campaign graph clustering JazzCash lookalikes with resolved IPs (Cloudflare shared hosting visible).}{fig:jc-graph}{Live tenant \texttt{jazzcash}, passive-only, 2026-12-18.}
+\end{figure}
+
+% =====================================================================
+\reportbreak
 \reportsection{}{Security, Challenges, and Plan Delivery}
 
 \textbf{Controls implemented.} Tenant tables enforce \texttt{tenant\_id} RLS (API uses a non-owner role). Alert channel credentials and MISP keys use Fernet under \texttt{KOOPA\_SECRET\_KEY}. Outbound webhooks, MISP URLs, analyst fetch, and takedown liveness resolve hosts and reject private/link-local destinations; redirects are re-validated. Export SQL uses \texttt{tlp IS DISTINCT FROM 'red'} for TAXII, STIX, MISP JSON, and IOC CSV. Takedown email defaults to dry-run. \texttt{tests/conftest.py} patches \texttt{socket.socket.connect} to refuse non-local hosts during \texttt{pytest}.
@@ -579,9 +638,9 @@ Mule-account indicators & --- & Fraud mule / money-mule signal module \\
 \reportbreak
 \reportsection{}{Conclusion}
 
-Phase~2 transformed KOOPA from a core-plus-modules prototype into an operable external threat exposure platform with scheduled collection, analyst notification, abuse reporting, and standards-aligned sharing. Engineering evidence includes 500 passing automated tests (1 skipped), honest CT verification semantics, and offline metrics with explicit sample sizes: typosquat F1 \textbf{0.926} on 35 labelled rows, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets. These figures come from small controlled fixtures rather than real-world benchmarks.
+Phase~2 transformed KOOPA from a core-plus-modules prototype into an operable external threat exposure platform with scheduled collection, analyst notification, abuse reporting, and standards-aligned sharing. Engineering evidence includes 517 passing automated tests (1 skipped), honest CT verification semantics, and offline metrics with explicit sample sizes: typosquat F1 \textbf{0.926} on 35 labelled rows, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets. These figures come from small controlled fixtures rather than real-world benchmarks.
 
-The dashboard and \texttt{seed-demo} tenant allow an academic audience to inspect realistic workflows without commercial threat feeds or paid LLM keys. Live verification against HBL domains and the authorised sudo-fuzzers.com case study confirm DNS, RDAP, and gated surface paths while documenting crt.sh and Cloudflare limits. Remaining gaps---Telegram fraud ingestion, optional language-model API in production, and SMTP-delivered takedowns---are bounded by credentials and scope rather than unknown design. KOOPA therefore meets the Phase~2 goal of demonstrating unified external threat intelligence from collection through correlation, response, and controlled export.
+The dashboard and \texttt{seed-demo} tenant allow an academic audience to inspect realistic workflows without commercial threat feeds or paid LLM keys. Live verification against HBL domains, the authorised sudo-fuzzers.com assessment, and the passive JazzCash case study confirm DNS, RDAP, lookalike, and identity paths while documenting crt.sh, Cloudflare, and false-positive limits. Remaining gaps---Telegram fraud ingestion, optional language-model API in production, and SMTP-delivered takedowns---are bounded by credentials and scope rather than unknown design. KOOPA therefore meets the Phase~2 goal of demonstrating unified external threat intelligence from collection through correlation, response, and controlled export.
 
 % =====================================================================
 \reportsection{}{References}
@@ -615,7 +674,7 @@ The dashboard and \texttt{seed-demo} tenant allow an academic audience to inspec
 \subsection{A: CLI, API, and configuration}
 Pointers (full detail in repo docs): \texttt{docker compose exec api koopa migrate|seed-demo|scheduler|notifier|verify-collectors}; sharing/alerts/takedowns in \texttt{docs/sharing.md}, \texttt{docs/alerts.md}, \texttt{docs/takedowns.md}; env \texttt{KOOPA\_SCHEDULER\_*}, \texttt{KOOPA\_SECRET\_KEY}, \texttt{KOOPA\_TAKEDOWN\_DRY\_RUN}, \texttt{KOOPA\_PUBLIC\_URL}, \texttt{KOOPA\_SHARING\_DEFAULT\_TLP}, \texttt{KOOPA\_CT\_CERTSTREAM\_URL}; eval outputs under \texttt{backend/eval/results/}.
 
-\subsection{B: Representative test cases (TC-P2-01--20)}
+\subsection{B: Representative test cases (TC-P2-01--21)}
 {\footnotesize
 \renewcommand{\arraystretch}{1.08}
 \setlength{\tabcolsep}{3pt}
@@ -644,6 +703,7 @@ TC-P2-17 & Identity & Viewer reveal HTTP 403 & Passed \\ \hline
 TC-P2-18 & Dark Web & Vendor-breach stored; near-miss rejected & Passed \\ \hline
 TC-P2-19 & Dark Web & Onion collector with Tor OFF $\rightarrow$ NotConfigured & Passed \\ \hline
 TC-P2-20 & Dark Web & Confidence $<$ 0.6 creates no mention/finding & Passed \\ \hline
+TC-P2-21 & Live JazzCash & Passive run: 12 lookalikes, 12{,}375 infostealer aggregate (1 known FP) & Passed \\ \hline
 \end{longtable}}
 
 \subsection{C: Verify-collectors table (HBL + sudo-fuzzers)}

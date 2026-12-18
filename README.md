@@ -41,7 +41,25 @@ Open the web dashboard at <http://localhost:8000/app> and sign in with the print
 - [Sharing (STIX / TAXII / MISP)](docs/sharing.md)
 - Modules: [Exposure](docs/modules/exposure.md) · [Identity](docs/modules/identity.md) · [Attack Surface](docs/modules/surface.md) · [Dark Web](docs/modules/darkweb.md) · [Fraud](docs/modules/fraud.md) · [AI Analyst](docs/modules/analyst.md) · [Detection](docs/modules/detection.md) · [AI Threats](docs/modules/ai_threats.md)
 
-## Status
-CTI Core v0.1: data model, multi-tenant API with row-level security, processing pipeline (normalise → match → score → graph), event bus, worker, **collector scheduler**, graph analytics. Modules with a first working version: Exposure, Identity, Attack Surface, Dark Web, Fraud, AI Analyst, Detection, AI Threats, plus the web dashboard.
+## Status: Final (Phase 2 complete)
+
+Phase~2 is complete: scheduled collectors, alerts, dry-run takedowns, TLP-filtered STIX/TAXII/MISP sharing, verify-collectors, and live case studies (HBL passive checks, authorised sudo-fuzzers.com, JazzCash passive run).
+
+### How to run
+```bash
+docker compose up -d --build
+docker compose exec api koopa create-tenant --name "Acme" --slug acme
+docker compose exec api koopa create-api-key --tenant acme --name admin --role admin
+# Open http://localhost:8000/app, paste the key, add brand/domain assets, then Collectors → Run all
+```
+
+Or use the offline Demo Bank path: `docker compose exec api koopa seed-demo`.
+
+### Known limitations
+- Lookalike findings are candidates that **may be used for phishing**; they are not proof of compromise. Some hits are false positives (e.g. subdomain-split) or defensive brand registrations.
+- Shared CDN/Cloudflare IPs on the campaign graph mean shared hosting, not necessarily the same attacker.
+- Certificate Transparency (`exposure.ct-stream`) can be unreliable when public certstream/crt.sh are blocked or slow; runs are hard-capped by `ct_max_run_seconds`.
+- Active surface scans require ownership attestation; JazzCash demo used **passive-only** collectors. Takedown email defaults to dry-run.
+- Optional sources (Telegram, Tor onion, GitHub PAT, paid LLM, Cert Spotter/URLhaus/OTX) stay NotConfigured until credentials are provided.
 
 Private until release. License: [AGPL-3.0](LICENSE).
