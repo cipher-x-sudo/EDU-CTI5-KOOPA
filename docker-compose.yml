@@ -16,14 +16,13 @@ x-backend-env: &backend-env
 
 services:
   postgres:
-    image: postgres:16-alpine
+    build: ./deploy/postgres
     environment:
       POSTGRES_DB: koopa
       POSTGRES_USER: koopa
       POSTGRES_PASSWORD: koopa
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./deploy/postgres/init.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
     ports: ["${KOOPA_PG_HOST_PORT:-5432}:5432"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U koopa -d koopa"]
@@ -53,7 +52,7 @@ services:
       <<: *backend-env
       # Set true only with --profile lab so http-probe can hit lab-target (RFC1918).
       KOOPA_SURFACE_ALLOW_PRIVATE_TARGETS: ${KOOPA_SURFACE_ALLOW_PRIVATE_TARGETS:-false}
-    ports: ["8000:8000"]
+    ports: ["${KOOPA_API_HOST_PORT:-8000}:8000"]
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
