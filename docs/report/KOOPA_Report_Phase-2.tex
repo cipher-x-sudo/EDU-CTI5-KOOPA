@@ -290,7 +290,7 @@ Topic & Unified external threat intelligence: brand abuse, fraud and threat-repo
 
 Phase~1 established the problem statement, literature review and layered design for KOOPA, an open-source external threat exposure platform built around a multi-tenant CTI core. Phase~2 reports implementation and measurement: collectors can run on a schedule, analysts receive outbound alerts, abuse reports follow a structured takedown workflow, and findings can be exported under explicit Traffic Light Protocol (TLP) rules via STIX~2.1 and TAXII~2.1~\cite{ref13,ref15,ref17}.
 
-This document describes the engineering work completed in the repository (scheduler, offline demo seed, alert notifier, takedown engine, collector verification harness, Certificate Transparency honesty fixes, and intelligence sharing), presents quantitative offline evaluations---typosquat recall \textbf{1.0} / precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$---and records regression-test coverage that grew through Identity, Dark Web, and Attack Surface modules to \textbf{485 passed, 1 skipped} (\texttt{scripts/check.ps1} / \texttt{pytest -q}). Earlier Phase~2 sharing fixes stabilised at 417 passed / 1 skipped (commit \texttt{cea5154}). These offline metrics use small controlled fixtures, not real-world benchmarks.
+This document describes the engineering work completed in the repository (scheduler, offline demo seed, alert notifier, takedown engine, collector verification harness, Certificate Transparency honesty fixes, and intelligence sharing), presents quantitative offline evaluations---typosquat recall \textbf{1.0} / precision \textbf{0.862} (F1 \textbf{0.926}) on a 35-row labelled fixture, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets at score $\geq 30$---and records regression-test coverage that grew through Identity, Dark Web, and Attack Surface modules to \textbf{500 passed, 1 skipped} (\texttt{scripts/check.sh} / \texttt{pytest -q}). Earlier Phase~2 sharing fixes stabilised at 417 passed / 1 skipped (commit \texttt{cea5154}). These offline metrics use small controlled fixtures, not real-world benchmarks.
 
 Demonstration screenshots were captured from the fictional Demo Bank tenant, which requires no external API keys. Passive live verification against the HBL brand (domains \textit{hbl.com}, \textit{hblibank.com.pk}) confirms typosquat DNS, RDAP, and several registry helpers; Telegram, optional language-model API, and SMTP paths remain unverified when credentials are absent, and \texttt{crt.sh} intermittently returns HTTP~502.
 
@@ -567,16 +567,16 @@ Eight benign synthetic package layouts (requests, numpy, transformers, fastapi, 
 \hline
 \rowcolor{TableHeader}\textbf{Measurement} & \textbf{Result} \\
 \hline
-Full run (\texttt{pytest -q}, Attack Surface module) & 485 passed, 1 skipped \\
+Full run (\texttt{pytest -q} / \texttt{scripts/check.sh}) & 500 passed, 1 skipped \\
 \hline
-Collect-only (\texttt{eval/suite\_stats.py}) & 486 tests collected \\
+Collect-only (\texttt{eval/suite\_stats.py}) & 501 tests collected \\
 \hline
 Skipped test & YARA rule generation when \texttt{yara-python} is absent \\
 \hline
 \end{tabularx}
 \end{center}
 
-The growth from 231 tests (Phase~1 report) to 486 collected tests reflects scheduler, alerts, takedowns, sharing/TAXII, verify-collectors, Identity, Dark Web, and Attack Surface coverage.
+The growth from 231 tests (Phase~1 report) to 501 collected tests reflects scheduler, alerts, takedowns, sharing/TAXII, verify-collectors, Identity, Dark Web, and Attack Surface coverage.
 
 
 % =====================================================================
@@ -687,8 +687,8 @@ On 2026-12-16 the team ran \texttt{koopa verify-collectors --live --record --bra
 \texttt{surface.subdomains} & 2026-12-17 & ok (live passive) & crt.sh unique\_names=3; no ingest \\ \hline
 \texttt{surface.email-security} & 2026-12-17 & ok (live passive) & DNS audit score=30; not stored \\ \hline
 \texttt{surface.tls-cert} & 2026-12-17 & ok-empty & Passive crt.sh expiry; no warn hits \\ \hline
-\texttt{surface.http-probe} & --- & skipped (live) & Active; fixture/lab only \\ \hline
-\texttt{surface.vuln-scan} & --- & skipped (live) & Active; fixture/lab only \\ \hline
+\texttt{surface.http-probe} & 2026-12-17/18 & ok (live) & Authorised \textit{sudo-fuzzers.com}; Cloudflare challenge limited coverage \\ \hline
+\texttt{surface.vuln-scan} & 2026-12-17/18 & ok (live) & Authorised \textit{sudo-fuzzers.com}; DNS/SSL allowlist; Cloudflare challenge limited coverage \\ \hline
 \texttt{helper.kev} / \texttt{helper.epss} & 2026-12-17 & ok & KEV catalog$\approx$1850; EPSS sample score \\ \hline
 \texttt{helper.rdap} & 2026-12-16 & ok & Abuse contact for \textit{hbl.com} via rdap.org \\ \hline
 \texttt{helper.pypi} / \texttt{npm} / \texttt{huggingface} & 2026-12-16 & ok & Metadata probes \\ \hline
@@ -716,7 +716,7 @@ On 2026-12-17--18 the team ran an authorised self-assessment against the project
 \item \textbf{Email authentication.} \texttt{surface.email-security} scored \textbf{30}/100 and recorded missing SPF, missing DMARC (and missing TLS-RPT / MTA-STS). Spoofing of \texttt{@sudo-fuzzers.com} mail is therefore feasible until records are published.
 \item \textbf{HTTP probe.} Live probes returned Cloudflare challenge pages (HTTP~403, title ``Just a moment\ldots''); services were stored for both hosts. No origin HTML behind the challenge was retrieved.
 \item \textbf{Safe nuclei (DNS/SSL) and exposure count.} First ingest stored \textbf{27} surface exposures (20 nuclei info/low misconfigurations, 5 email-security, 2 new-subdomain). After mapping nuclei severity~\texttt{info} to host/service \texttt{attributes.nuclei\_info} unless the template is on an explicit actionable list (expired cert, weak/deprecated TLS enabled, missing SPF/DMARC), the live tenant shows \textbf{11} exposures: 5 email-security, 2 new-subdomain, and 4 actionable vuln-scan rows (weak cipher suites; deprecated TLS protocols). Issuer, TLS version listing, WAF/DNS fingerprints, and similar info templates live on inventory metadata (11 on apex, 5 on \texttt{www}). No KEV CVEs in this pass.
-\item \textbf{Identity.} Hudson Rock returned one aggregate infostealer finding for the domain (dashboard Findings).
+\item \textbf{Identity.} Hudson Rock returned one aggregate infostealer finding for the domain: \texttt{total=3}, \texttt{users=3}, \texttt{employees=0}, with 2 associated URLs (dashboard Findings). Recommended action: password reset and MFA enrolment for affected players.
 \item \textbf{Other collectors.} Typosquat/CT/page-check/darkweb/AI watch produced no additional matched ingest in this window (\texttt{crt.sh} again unstable for CT).
 \end{itemize}
 
@@ -741,7 +741,7 @@ On 2026-12-17--18 the team ran an authorised self-assessment against the project
 \begin{imagebox}[width=0.98\textwidth]
 \includegraphics[width=\linewidth,keepaspectratio]{img/11-sudo-fuzzers-findings.png}
 \end{imagebox}
-\diagramcaption{Findings: Hudson Rock aggregate for sudo-fuzzers.com.}{fig:scr-sudo-findings}{One identity finding ingested from the live Hudson Rock check.}
+\diagramcaption{Findings: Hudson Rock aggregate for sudo-fuzzers.com (\texttt{total=3}, \texttt{users=3}, \texttt{employees=0}, 2 URLs).}{fig:scr-sudo-findings}{One identity finding ingested from the live Hudson Rock check; recommend password reset and MFA for affected players.}
 \end{figure}
 
 \begin{figure}[H]
@@ -823,6 +823,12 @@ Dark web & Architecture module & ransomware.live feed, Tor OFF+fixtures, match $
 \hline
 Attack Surface & Architecture module & crt.sh/subdomains, safe nuclei+KEV/EPSS, email DNS audit, authorisation, dashboard, lab profile & Continuous wide-scale active scanning \\
 \hline
+Fake-app finder & --- & --- & APK store brand impersonation search \\
+\hline
+Social-media impersonation & --- & --- & maigret/sherlock username hunting \\
+\hline
+Mule-account indicators & --- & --- & Fraud mule / money-mule signal module \\
+\hline
 \end{tabularx}
 \end{center}
 
@@ -840,7 +846,7 @@ Attack Surface & Architecture module & crt.sh/subdomains, safe nuclei+KEV/EPSS, 
 \end{itemize}
 
 \subsection{Planned Enhancements}
-Live Tor onion crawling (currently OFF with fixtures), production Telegram ingestion with stored credentials, full local LLM deployment for air-gapped tenants, and non-dry-run SMTP with organisational approval are deployment tasks rather than coursework blockers.
+Live Tor onion crawling (currently OFF with fixtures), production Telegram ingestion with stored credentials, full local LLM deployment for air-gapped tenants, and non-dry-run SMTP with organisational approval are deployment tasks rather than coursework blockers. Additional deferred modules for a later phase include a fake-app finder across APK stores, social-media impersonation hunting via maigret/sherlock-style tooling, and mule-account indicator detection for fraud workflows.
 
 
 % =====================================================================
@@ -867,7 +873,7 @@ Live Tor onion crawling (currently OFF with fixtures), production Telegram inges
   \task{6}{verify-collectors + CT honesty}{7}{8}{au_blue}
   \task{7}{STIX/TAXII sharing + TLP fixes}{8}{9}{au_gold}
   \task{8}{Offline eval harness + seed-demo}{8}{9}{au_blue}
-  \task{9}{Integration testing (418 tests)}{9}{10}{au_blue}
+  \task{9}{Integration testing (500 passed, 1 skipped)}{9}{10}{au_blue}
   \task{10}{Phase-2 documentation}{10}{10}{PrimaryEmerald}
 \end{tikzpicture}
 \end{imagebox}
@@ -879,7 +885,7 @@ Live Tor onion crawling (currently OFF with fixtures), production Telegram inges
 \reportbreak
 \reportsection{}{Conclusion}
 
-Phase~2 transformed KOOPA from a core-plus-modules prototype into an operable external threat exposure platform with scheduled collection, analyst notification, abuse reporting, and standards-aligned sharing. Engineering evidence includes 485 passing automated tests, honest CT verification semantics, and offline metrics with explicit sample sizes: typosquat F1 \textbf{0.926} on 35 labelled rows, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets. These figures come from small controlled fixtures rather than real-world benchmarks.
+Phase~2 transformed KOOPA from a core-plus-modules prototype into an operable external threat exposure platform with scheduled collection, analyst notification, abuse reporting, and standards-aligned sharing. Engineering evidence includes 500 passing automated tests (1 skipped), honest CT verification semantics, and offline metrics with explicit sample sizes: typosquat F1 \textbf{0.926} on 35 labelled rows, pickle-scan accuracy \textbf{1.0} on 9 handcrafted samples, and codescan false positives \textbf{0/8} synthetic benign snippets. These figures come from small controlled fixtures rather than real-world benchmarks.
 
 The dashboard and \texttt{seed-demo} tenant allow an academic audience to inspect realistic workflows without relying on commercial threat feeds or paid LLM keys. Passive verification against HBL domains confirms that DNS typosquat and RDAP helpers behave as designed, while documenting real-world fragility of the public \texttt{crt.sh} dependency.
 
