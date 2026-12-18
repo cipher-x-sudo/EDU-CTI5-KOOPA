@@ -313,6 +313,16 @@ function header(title, sub = "", actions = "") {
   return `<div class="topbar"><div><h1>${esc(title)}</h1><div class="muted">${sub}</div></div><div class="row">${actions}</div></div>`;
 }
 
+// Every table scrolls inside its own strip, so wide data never spills past (and gets clipped by) its card.
+new MutationObserver(() => {
+  for (const t of document.querySelectorAll("table:not(.tbl-wrap > table)")) {
+    const wrap = document.createElement("div");
+    wrap.className = "tbl-wrap";
+    t.before(wrap);
+    wrap.append(t);
+  }
+}).observe(document.body, { childList: true, subtree: true });
+
 function openDrawer(title, bodyHtml, sub = "") {
   closeDrawer();
   const ov = document.createElement("div");
@@ -1036,7 +1046,7 @@ async function pageDarkWeb(el) {
       ${page.items.map((m) => `<tr>
         <td><span class="tag">${label(m.category)}</span>${m.suspicious ? ' <span class="pill sev-medium">suspicious</span>' : ""}</td>
         <td>${esc(m.victim)}${m.domain ? `<div class="muted small mono">${esc(m.domain)}</div>` : ""}
-          <div class="muted small trunc" style="max-width:360px">${esc(m.snippet || "")}</div></td>
+          <div class="muted small trunc">${esc(m.snippet || "")}</div></td>
         <td>${esc(m.group)}</td>
         <td><span class="pill">${Math.round((m.confidence || 0) * 100)}%</span> <span class="muted small">${label(m.match_kind)}</span></td>
         <td><span class="tag">${esc(m.source)}</span></td>
@@ -1112,7 +1122,7 @@ async function pageIdentity(el) {
       ${page.items.map((x) => `<tr>
         <td><span class="tag">${label(x.category)}</span></td>
         <td class="mono">${esc(x.email || x.username || "—")}${x.password ? `<div class="muted small">pwd ${esc(x.password)}</div>` : ""}</td>
-        <td class="small trunc" style="max-width:220px">${esc(x.service_domain || x.service_url || "—")}</td>
+        <td class="small trunc">${esc(x.service_domain || x.service_url || "—")}</td>
         <td class="small">${Object.keys(x.signals || {}).filter((k) => x.signals[k]).map((k) => `<span class="tag">${label(k)}</span>`).join(" ") || "—"}</td>
         <td class="muted small">${ago(x.observed_at)}</td>
         <td><button class="ghost small" data-reveal="${esc(x.id)}">Reveal</button>
@@ -1173,7 +1183,7 @@ async function pageIdentity(el) {
 function numbersTable(items) {
   if (!items.length) return emptyHtml("No scam numbers reported yet. Check a message on the Fraud page and save it as a complaint.");
   return `<table><thead><tr><th>Number</th><th>Reports</th><th>Type</th><th>Channels</th><th>Last seen</th></tr></thead><tbody>${items.map((n) => `
-    <tr><td class="mono"><b>${esc(n.number)}</b></td><td>${n.reports}</td><td>${n.labels.map((l) => `<span class="tag">${label(l)}</span>`).join("")}</td><td class="small">${n.channels.map(label).join(", ")}</td><td class="muted small">${ago(n.last_seen)}</td></tr>`).join("")}</tbody></table>`;
+    <tr><td class="mono nowrap"><b>${esc(n.number)}</b></td><td>${n.reports}</td><td>${n.labels.map((l) => `<span class="tag">${label(l)}</span>`).join("")}</td><td class="small">${n.channels.map(label).join(", ")}</td><td class="muted small">${ago(n.last_seen)}</td></tr>`).join("")}</tbody></table>`;
 }
 
 async function pageFraud(el) {
@@ -1191,7 +1201,7 @@ async function pageFraud(el) {
     const [nums, reps] = await Promise.all([api("/v1/fraud/numbers?limit=10"), api("/v1/fraud/reports?limit=20")]);
     $("#nums").innerHTML = numbersTable(nums.items);
     $("#reps").innerHTML = reps.items.length ? `<table><thead><tr><th>Channel</th><th>Message</th><th>Type</th><th>Score</th><th>Received</th></tr></thead><tbody>${reps.items.map((r) => `
-      <tr><td><span class="tag">${label(r.channel)}</span></td><td><div class="trunc" style="max-width:520px">${esc(r.raw_text)}</div><div class="muted small">${(r.numbers || []).join(", ")}</div></td><td>${r.scam_label ? `<span class="pill sev-high">${label(r.scam_label)}</span>` : '<span class="muted">—</span>'}</td><td>${r.scam_score != null ? Math.round(r.scam_score * 100) + "%" : "—"}</td><td class="muted small">${ago(r.reported_at || r.created_at)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No complaints yet</div>`;
+      <tr><td><span class="tag">${label(r.channel)}</span></td><td><div class="trunc">${esc(r.raw_text)}</div><div class="muted small">${(r.numbers || []).join(", ")}</div></td><td>${r.scam_label ? `<span class="pill sev-high">${label(r.scam_label)}</span>` : '<span class="muted">—</span>'}</td><td>${r.scam_score != null ? Math.round(r.scam_score * 100) + "%" : "—"}</td><td class="muted small">${ago(r.reported_at || r.created_at)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No complaints yet</div>`;
   };
   $("#mf").onsubmit = async (e) => {
     e.preventDefault();
@@ -1419,7 +1429,7 @@ function aiReport(r) {
     const shown = code.findings.filter((f) => f.severity !== "low");
     html += `<h3>Code analysis</h3><p class="muted small">${code.files_scanned} files, score ${code.score}${code.install_hooks.length ? ". Install hooks: " + code.install_hooks.map(esc).join("; ") : ""}</p>`;
     if (shown.length) html += `<table><thead><tr><th>Rule</th><th>File</th><th>Evidence</th></tr></thead><tbody>${shown.slice(0, 30).map((f) => `
-      <tr><td>${sevPill(f.severity === "high" ? "high" : "medium")} ${label(f.rule)}</td><td class="mono small">${esc(f.file.split("/").slice(-2).join("/"))}:${f.line}</td><td class="mono small trunc" style="max-width:380px">${esc(f.snippet)}</td></tr>`).join("")}</tbody></table>`;
+      <tr><td>${sevPill(f.severity === "high" ? "high" : "medium")} ${label(f.rule)}</td><td class="mono small">${esc(f.file.split("/").slice(-2).join("/"))}:${f.line}</td><td class="mono small trunc">${esc(f.snippet)}</td></tr>`).join("")}</tbody></table>`;
   }
   if (r.model_card) html += `<h3>Model card</h3><p>Prompt injection: ${verdictPill(r.model_card.verdict)} ${r.model_card.hits.map((h) => `<span class="tag">${esc(h.label)}</span>`).join("")}</p>`;
   const iocs = r.iocs || {};

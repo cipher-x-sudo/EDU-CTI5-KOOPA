@@ -151,10 +151,21 @@ label.check { display: inline-flex; align-items: center; gap: var(--space-xs); c
 .filters { margin-bottom: var(--space-md); padding-bottom: var(--space-md); border-bottom: var(--rule-hair) solid var(--color-rule); }
 
 /* ---------- tables ---------- */
-.tbl-wrap { overflow-x: auto; margin-inline: calc(-1 * var(--space-lg)); }
+.tbl-wrap {
+  overflow-x: auto; margin-inline: calc(-1 * var(--space-lg));
+  /* edge shadows appear only when there is more table to scroll to */
+  background:
+    linear-gradient(to right, var(--color-paper-2) 30%, transparent) left / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--color-paper-2) 30%, transparent) right / 40px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, var(--color-scrim), transparent) left / 14px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, var(--color-scrim), transparent) right / 14px 100% no-repeat scroll;
+}
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: var(--text-xs); color: var(--color-muted); font-weight: 500; padding: var(--space-xs) var(--space-lg); border-bottom: var(--rule-hair) solid var(--color-rule); white-space: nowrap; }
 td { padding: var(--space-sm) var(--space-lg); border-bottom: var(--rule-hair) solid var(--color-rule); vertical-align: top; }
+td.mono, td .mono, td a { overflow-wrap: anywhere; }
+td.nowrap { white-space: nowrap; overflow-wrap: normal; }
+td .tag { white-space: normal; }
 th + th, td + td { padding-left: var(--space-sm); }
 tbody tr:last-child td { border-bottom: 0; }
 tr.click { cursor: pointer; }
@@ -166,7 +177,7 @@ tr[data-sev="high"] { --row-sev: var(--sev-high); }
 tr[data-sev="medium"] { --row-sev: var(--sev-medium); }
 tr[data-sev="low"] { --row-sev: var(--sev-low); }
 .empty { padding: var(--space-xl) var(--space-md); text-align: center; color: var(--color-muted); }
-.trunc { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trunc { max-width: clamp(180px, 32vw, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- chips ---------- */
 .pill { display: inline-block; line-height: 20px; padding: 0 var(--space-xs); border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; background: var(--p-slate); color: var(--color-ink-2); }
@@ -315,6 +326,12 @@ tr.row-warn td { background: var(--color-bad-soft); }
   .kpis .kpi:nth-child(n + 4) { grid-column: span 3; }
   .g4, .g5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g2 { grid-template-columns: minmax(0, 1fr); }
+  th + th, td + td { padding-left: var(--space-xs); }
+  th, td { padding-right: var(--space-xs); }
+  th:last-child, td:last-child { padding-right: var(--space-lg); }
+  .riskbar { display: none; }
+  .trunc { max-width: clamp(160px, 24vw, 420px); }
   .graph-layout { grid-template-columns: minmax(0, 1fr); }
   .graph-layout > .card:first-child { position: static; max-height: 300px; }
 }
