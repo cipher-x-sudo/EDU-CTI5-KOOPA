@@ -352,7 +352,7 @@ async function pageOverview(el) {
   const tiles = Object.entries(d.by_module || {}).sort((a, b) => b[1] - a[1]).map(([m, n], i) => {
     const top = items.filter((f) => f.module === m).sort(byRisk)[0];
     return `<a class="tile" style="--tile:var(${PASTEL[i % PASTEL.length]})" href="#/findings?module=${esc(m)}">
-      <span class="name">${label(m)}</span><span class="n">${n}</span><span class="top-f">${top ? esc(top.title) : "No open findings"}</span></a>`;
+      <span class="name">${label(m)}</span><span class="n">${n}</span><span class="top-f">${top ? esc(top.title) : failed(all) ? "" : "No open findings"}</span></a>`;
   }).join("");
   const COLS = [["new", "New"], ["triaged", "Triaged"], ["in_progress", "In progress"]];
   const queue = COLS.map(([st, name]) => {
