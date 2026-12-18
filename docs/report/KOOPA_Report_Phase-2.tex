@@ -144,7 +144,8 @@
   colbacktitle=AccentBlue, coltitle=white, #1}
 \newtcolorbox{notebox}[1][]{koopabox, colback=PastelButter, colframe=SoftGrey,
   colbacktitle=SoftGrey, coltitle=AccentBlue, title=Note, #1}
-\newtcolorbox{taskrefbox}[1][]{enhanced, breakable, sharp corners, colback=PastelRose,
+% Unbreakable: breakable taskrefbox inside figure[H] left empty PastelRose slabs across pages.
+\newtcolorbox{taskrefbox}[1][]{enhanced, sharp corners, colback=PastelRose,
   colframe=PastelRose, boxrule=0pt, borderline west={2.5pt}{0pt}{DeepGreen},
   left=8pt, right=6pt, top=4pt, bottom=4pt,
   title={\headingfont\small\bfseries\color{DeepGreen}Diagram Explanation}, coltitle=DeepGreen,
@@ -176,38 +177,46 @@
   },
 }
 
+% Used by TikZ / short figures where caption+note fit with the graphic.
 \newcommand{\diagramcaption}[3]{%
   \caption{#1}\label{#2}
+  \vspace{2pt}%
   \begin{taskrefbox}\small #3\end{taskrefbox}}
 
+\newcommand{\diagramnote}[1]{%
+  \par\vspace{2pt}%
+  \begin{taskrefbox}\small #1\end{taskrefbox}%
+  \par\medskip}
+
+% Full-width screenshots (Phase~1 style). Height cap keeps caption on the same page
+% so empty PastelRose slabs never appear; JazzCash stays full linewidth (not half).
 \newcommand{\reportscreenshot}[3]{%
+  \par\medskip
   \begin{figure}[H]
   \centering
   \begin{imagebox}[width=0.98\textwidth]
   \IfFileExists{img/#1}{%
-    \includegraphics[width=\linewidth,keepaspectratio]{img/#1}}{%
+    \includegraphics[width=\linewidth,height=0.62\textheight,keepaspectratio]{img/#1}}{%
     \fcolorbox{SoftGrey}{PastelButter}{\parbox{0.88\linewidth}{\centering\small
       Place \texttt{#1} under \texttt{docs/report/img/} (see \texttt{capture\_screenshots.py}).}}}
   \end{imagebox}
-  \diagramcaption{#2}{#3}{Captured from the offline Demo Bank tenant after \texttt{koopa seed-demo}. The API key was stored in browser local storage; no live collector ingest was required.}
-  \end{figure}}
+  \caption{#2}\label{#3}
+  \end{figure}
+  \diagramnote{Captured from the offline Demo Bank tenant after \texttt{koopa seed-demo}. The API key was stored in browser local storage; no live collector ingest was required.}}
 
-\newcommand{\reportscreenshotpair}[6]{%
+\newcommand{\jazzcashshot}[3]{%
+  \par\medskip
   \begin{figure}[H]
   \centering
-  \begin{minipage}[t]{0.48\textwidth}
-  \begin{imagebox}[width=\linewidth]
-  \IfFileExists{img/#1}{\includegraphics[width=\linewidth,keepaspectratio]{img/#1}}{}
+  \begin{imagebox}[width=0.98\textwidth]
+  \IfFileExists{figures/jazzcash/#1}{%
+    \includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/#1}}{%
+    \fcolorbox{SoftGrey}{PastelButter}{\parbox{0.88\linewidth}{\centering\small
+      Missing \texttt{figures/jazzcash/#1}.}}}
   \end{imagebox}
-  \captionof{figure}{#2}\label{#3}
-  \end{minipage}\hfill
-  \begin{minipage}[t]{0.48\textwidth}
-  \begin{imagebox}[width=\linewidth]
-  \IfFileExists{img/#4}{\includegraphics[width=\linewidth,keepaspectratio]{img/#4}}{}
-  \end{imagebox}
-  \captionof{figure}{#5}\label{#6}
-  \end{minipage}
-  \end{figure}}
+  \caption{#2}\label{#3}
+  \end{figure}
+  \diagramnote{Live tenant \texttt{jazzcash}, passive-only collectors, 2026-12-18.}}
 
 
 \begin{document}
@@ -330,6 +339,7 @@ Phase~1 defined KOOPA as a unified external threat intelligence platform: one ST
 \textbf{Outcomes:} Exposure, Identity, Dark Web, Fraud, AI Analyst, Intel-to-Detection, AI Threats, and Attack Surface integrate with the dashboard. Alerts, cases, takedowns, and STIX/TAXII/MISP JSON/IOC CSV are implemented and covered by tests. Offline evaluation: typosquat recall \textbf{1.0} / precision \textbf{0.862} (F1 \textbf{0.926}) on 35 labelled rows; pickle-scan accuracy \textbf{1.0} on 9 samples (7 true positives, 2 true negatives); codescan false positives \textbf{0/8} at score $\geq 30$ (3/3 malicious controls). Suite: \textbf{500 passed, 1 skipped}.
 
 % =====================================================================
+\reportbreak
 \reportsection{}{Literature Review and Standards Context}
 
 Phase~1 surveyed typosquatting measurement~\cite{ref1,ref2,ref3}, CT-based phishing detection~\cite{ref5,ref6}, and LLM-assisted CTI extraction~\cite{ref7,ref8,ref11}. Phase~2 adds the sharing and registration-data standards that govern exports: \textbf{STIX~2.1}~\cite{ref13} object types for internal and outbound bundles; \textbf{TAXII~2.1}~\cite{ref15} discovery/collection/pagination at \texttt{/taxii2/}; \textbf{TLP~2.0}~\cite{ref17} with default TLP:AMBER and SQL so TLP:RED never crosses the API; \textbf{RDAP}~\cite{ref16} for registrar/abuse contacts during takedown drafting. MISP remains available for event JSON or optional push~\cite{ref12}; ATT\&CK tags techniques in findings and detection content~\cite{ref14}. The Phase~1 comparative author table is not repeated.
@@ -446,6 +456,7 @@ Validation used three layers: \textbf{unit/integration} \texttt{pytest} with fak
 \textbf{Purpose:} model-hub and package-registry supply-chain risk. \textbf{Sources:} public hubs/registries; uploaded model bytes. \textbf{Key logic:} static pickletools analysis; codescan score $\geq 30$; typosquat names against a popular-name list. \textbf{Result:} pickle accuracy \textbf{1.0} on 9 samples; codescan \textbf{0/8} benign FP; live HF/PyPI/npm ok-empty for HBL.
 
 % =====================================================================
+\reportbreak
 \reportsection{}{Quantitative Evaluation}
 
 Offline scripts in \texttt{backend/eval/} invoke production modules without network access (Windows~11, Python~3.14.5, December~2026).
@@ -480,6 +491,7 @@ Skipped test & YARA rule generation when \texttt{yara-python} is absent \\
 The growth from 231 tests (Phase~1) to 518 collected reflects scheduler, alerts, takedowns, sharing/TAXII, verify-collectors, Identity, Dark Web, Attack Surface, and demo-readiness coverage.
 
 % =====================================================================
+\reportbreak
 \reportsection{}{Functional and Integration Testing}
 
 Phase~2 extended the Phase~1 catalogue with operational and export cases. All representative cases TC-P2-01 through TC-P2-21 are \textbf{Passed} (scheduler Redis locks; alert dedupe; takedown 422/dry-run/private-redirect; TLP:RED holdback and NULL inheritance; TAXII cursors; CT not ok-empty on failure; evil pickle; Sigma; RLS; Identity mask/reveal ACL; Dark Web vendor match, Tor OFF, confidence $<$0.6; live JazzCash passive run). Full ID/expected table: Appendix~B. Live SMTP, Telegram, and optional LLM paths use fakes or skip when credentials are absent.
@@ -496,6 +508,7 @@ The web dashboard at \texttt{/app} exposes findings, cases, campaign graph, per-
 \reportscreenshot{06-graph.png}{Campaign graph cluster linking shared infrastructure.}{fig:scr-graph}
 
 % =====================================================================
+\reportbreak
 \reportsection{}{Live Collector Verification (HBL Passive Campaign)}
 
 On 2026-12-16 the team ran \texttt{koopa verify-collectors --live --record --brand HBL --domains hbl.com,hblibank.com.pk}. The brand is not owned by the project; only passive checks (DNS, RDAP, registry metadata, lookalike page probes) were performed. User-Agent: \texttt{KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)}. The full collector/helper table is in Appendix~C and \texttt{docs/collector-status.md}.
@@ -552,45 +565,11 @@ On 2026-12-18 the team created a fresh tenant for \textit{jazzcash.com.pk} (bran
 \texttt{jazzc.ash.com.pk} is a known false positive (subdomain-split of an unrelated name). Domains such as \texttt{jazzcash.com}/\texttt{.net}/\texttt{.pk} may be defensive registrations by the brand owner---a lookalike is not proof of phishing. Several graph clusters share Cloudflare addresses, which indicates shared hosting rather than a single attacker. The CT stream source was unreliable during the run. Wording throughout is ``may be used for phishing''; this case study does not claim that JazzCash itself is compromised.
 \end{keyfindingbox}
 
-\begin{figure}[H]
-\centering
-\begin{minipage}[t]{0.48\textwidth}
-\begin{imagebox}[width=\linewidth]
-\IfFileExists{figures/jazzcash/collectors.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/collectors.png}}{}
-\end{imagebox}
-\captionof{figure}{Collectors: 11 ready rows after JazzCash Run all.}\label{fig:jc-collectors}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.48\textwidth}
-\begin{imagebox}[width=\linewidth]
-\IfFileExists{figures/jazzcash/identity.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/identity.png}}{}
-\end{imagebox}
-\captionof{figure}{Identity: Hudson Rock aggregate (12{,}375 / 3 / 3).}\label{fig:jc-identity}
-\end{minipage}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\begin{minipage}[t]{0.48\textwidth}
-\begin{imagebox}[width=\linewidth]
-\IfFileExists{figures/jazzcash/findings.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/findings.png}}{}
-\end{imagebox}
-\captionof{figure}{Findings list: lookalikes + identity aggregate.}\label{fig:jc-findings}
-\end{minipage}\hfill
-\begin{minipage}[t]{0.48\textwidth}
-\begin{imagebox}[width=\linewidth]
-\IfFileExists{figures/jazzcash/finding-detail.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/finding-detail.png}}{}
-\end{imagebox}
-\captionof{figure}{Detail: \texttt{jazzcash.xyz} tld-swap signals.}\label{fig:jc-detail}
-\end{minipage}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\begin{imagebox}[width=0.92\textwidth]
-\IfFileExists{figures/jazzcash/graph.png}{\includegraphics[width=\linewidth,keepaspectratio]{figures/jazzcash/graph.png}}{}
-\end{imagebox}
-\diagramcaption{Campaign graph clustering JazzCash lookalikes with resolved IPs (Cloudflare shared hosting visible).}{fig:jc-graph}{Live tenant \texttt{jazzcash}, passive-only, 2026-12-18.}
-\end{figure}
+\jazzcashshot{collectors.png}{Collectors: 11 ready rows after JazzCash Run all.}{fig:jc-collectors}
+\jazzcashshot{identity.png}{Identity: Hudson Rock aggregate (12{,}375 total / 3 employees / 3 third-parties).}{fig:jc-identity}
+\jazzcashshot{findings.png}{Findings list: lookalikes plus identity aggregate.}{fig:jc-findings}
+\jazzcashshot{finding-detail.png}{Finding detail: \texttt{jazzcash.xyz} tld-swap signals and RDAP abuse path.}{fig:jc-detail}
+\jazzcashshot{graph.png}{Campaign graph clustering JazzCash lookalikes with resolved IPs (Cloudflare shared hosting visible).}{fig:jc-graph}
 
 % =====================================================================
 \reportbreak
@@ -643,6 +622,7 @@ Phase~2 transformed KOOPA from a core-plus-modules prototype into an operable ex
 The dashboard and \texttt{seed-demo} tenant allow an academic audience to inspect realistic workflows without commercial threat feeds or paid LLM keys. Live verification against HBL domains, the authorised sudo-fuzzers.com assessment, and the passive JazzCash case study confirm DNS, RDAP, lookalike, and identity paths while documenting crt.sh, Cloudflare, and false-positive limits. Remaining gaps---Telegram fraud ingestion, optional language-model API in production, and SMTP-delivered takedowns---are bounded by credentials and scope rather than unknown design. KOOPA therefore meets the Phase~2 goal of demonstrating unified external threat intelligence from collection through correlation, response, and controlled export.
 
 % =====================================================================
+\reportbreak
 \reportsection{}{References}
 \begingroup
 \renewcommand{\section}[2]{}
