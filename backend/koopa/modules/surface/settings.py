@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,7 +28,8 @@ class SurfaceSettings(BaseSettings):
         "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
     )
     epss_url: str = "https://api.first.org/data/v1/epss"
-    cache_dir: str = ".cache/surface"
+    # Absolute user cache dir: a relative path breaks when the CWD is not writable (e.g. /app).
+    cache_dir: str = Field(default_factory=lambda: _default_cache_dir())
     kev_cache_hours: int = 24
     epss_cache_hours: int = 12
     nuclei_allowlist_path: str = ""
@@ -41,6 +44,11 @@ class SurfaceSettings(BaseSettings):
     subfinder_passive: bool = True
     # Lab / docker-compose only — never enable against untrusted networks.
     allow_private_targets: bool = False
+
+
+def _default_cache_dir() -> str:
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return str(Path(base) / "koopa" / "surface")
 
 
 @lru_cache

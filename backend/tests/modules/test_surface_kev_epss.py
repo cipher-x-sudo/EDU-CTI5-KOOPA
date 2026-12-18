@@ -50,3 +50,11 @@ async def test_kev_stale_when_old(tmp_path: Path):
     os.utime(path, (old, old))
     client = KevClient(settings)
     assert client._stale(path) is True
+
+
+def test_default_cache_dir_is_absolute_user_cache(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("KOOPA_SURFACE_CACHE_DIR", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    assert SurfaceSettings().cache_dir == str(tmp_path / "koopa" / "surface")
+    monkeypatch.delenv("XDG_CACHE_HOME")
+    assert Path(SurfaceSettings().cache_dir).is_absolute()
