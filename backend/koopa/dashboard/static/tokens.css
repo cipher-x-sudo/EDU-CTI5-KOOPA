@@ -1,0 +1,50 @@
+:root {
+  color-scheme: light;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --color-error: oklch(72% 0.15 27); --color-success: oklch(76% 0.13 150);
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+  --color-paper: #fbfbfc; --color-paper-2: #ffffff; --color-paper-3: #f3f4f6;
+  --color-ink: #111827; --color-ink-2: #374151; --color-muted: #6b7280;
+  --color-rule: #e5e7eb; --color-rule-2: #d1d5db; --color-hover: #e9ebef;
+  --color-accent: #2650e6; --color-accent-ink: #ffffff; --color-accent-soft: #e9eefe; --color-focus: #2650e6;
+  --color-cool: #2650e6; --color-cool-soft: #e9eefe;
+  --color-ok: #15803d; --color-ok-soft: #dcfce7; --color-bad: #dc2626; --color-bad-soft: #fee2e2;
+  --font-display: "Inter Tight", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; --font-body: var(--font-display);
+  --font-outlier: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
+  --radius-card: 12px; --radius-pill: 8px; --rule-hair: 1px;
+  --shadow-card: 0 1px 2px #1118270d; --shadow-pop: 0 8px 24px #11182724;
+  --tracking-display: -0.02em; --display-weight: 600;
+}
+
+/* KOOPA additions: severity, module tiles and graph entity colours, kept as tokens so both colourways stay in step. */
+:root {
+  --sev-critical: #dc2626; --sev-high: #ea7a0c; --sev-medium: #ca8a04; --sev-low: #2f8f5b; --sev-info: #8a919e;
+  --sev-critical-ink: #b91c1c; --sev-high-ink: #c2410c; --sev-medium-ink: #a16207; --sev-low-ink: #166534;
+  --p-blue: #e8eeff; --p-lime: #eef8d4; --p-sun: #fff4cc; --p-coral: #ffe6e1; --p-mint: #dff5ec; --p-slate: #eceff4;
+  --node-domain: #0e7490; --node-url: #2650e6; --node-ip: #ea7a0c; --node-phone: #dc2626;
+  --node-email: #9333ea; --node-file: #6b7280; --node-pattern: #111827; --node-wallet: #ca8a04; --node-other: #9ca3af;
+  --color-scrim: #11182759;
+}
+
+/* dark colourway: the same roles on a slate ground */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: #0f1115; --color-paper-2: #171a20; --color-paper-3: #12151a;
+  --color-ink: #f3f4f6; --color-ink-2: #d1d5db; --color-muted: #9ca3af;
+  --color-rule: #262a33; --color-rule-2: #363b46; --color-hover: #1f232b;
+  --color-accent: #5b7cfa; --color-accent-ink: #ffffff; --color-accent-soft: #1d2647; --color-focus: #7d96ff;
+  --color-cool: #7d96ff; --color-cool-soft: #1d2647;
+  --color-ok: #4ade80; --color-ok-soft: #12291b; --color-bad: #f87171; --color-bad-soft: #2d1616;
+  --shadow-card: none; --shadow-pop: 0 8px 24px #00000066;
+  --sev-critical: #f87171; --sev-high: #fb923c; --sev-medium: #facc15; --sev-low: #4ade80;
+  --sev-critical-ink: #fca5a5; --sev-high-ink: #fdba74; --sev-medium-ink: #fde047; --sev-low-ink: #86efac;
+  --p-blue: #1d2647; --p-lime: #1f2a12; --p-sun: #2b2510; --p-coral: #2d1a17; --p-mint: #112a22; --p-slate: #1e222a;
+  --node-domain: #22d3ee; --node-url: #7d96ff; --node-ip: #fb923c; --node-phone: #f87171;
+  --node-email: #c084fc; --node-file: #9ca3af; --node-pattern: #e5e7eb; --node-wallet: #facc15; --node-other: #6b7280;
+  --color-scrim: #000000a6;
+}

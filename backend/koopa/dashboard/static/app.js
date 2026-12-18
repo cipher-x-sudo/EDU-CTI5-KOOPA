@@ -5,7 +5,10 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const KEY_STORE = "koopa.apiKey";
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
-const SEV_COLOR = { critical: "#c0392b", high: "#e67e22", medium: "#d4ac0d", low: "#2e86c1", info: "#7f8c8d" };
+const SEV_COLOR = { critical: "var(--sev-critical)", high: "var(--sev-high)", medium: "var(--sev-medium)", low: "var(--sev-low)", info: "var(--sev-info)" };
+const THEME_STORE = "koopa.theme";
+function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem(THEME_STORE, t); }
+document.documentElement.dataset.theme = localStorage.getItem(THEME_STORE) || "light";
 const FINDING_STATUSES = ["new", "triaged", "in_progress", "resolved", "false_positive"];
 const CASE_STATUSES = ["open", "in_progress", "closed"];
 const ASSET_TYPES = ["domain", "brand", "keyword", "phone_number", "mobile_app", "social_account", "email_domain", "ip_range", "person", "vendor"];
@@ -91,25 +94,28 @@ async function safe(fn, fallback = null) {
 // ------------------------------------------------------------------ icons
 
 const ICON = {
-  overview: '<path d="M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z"/>',
-  findings: '<path d="M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/>',
-  cases: '<path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>',
-  assets: '<path d="M12 1 3 5v6c0 5.6 3.8 10.7 9 12 5.2-1.3 9-6.4 9-12V5l-9-4z"/>',
-  graph: '<path d="M17 16a3 3 0 0 0-2.1.9l-5-2.9a3 3 0 0 0 0-1.9l5-2.9A3 3 0 1 0 14 7l-5 2.9a3 3 0 1 0 0 4.2l5 2.9A3 3 0 1 0 17 16z"/>',
-  exposure: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3a15.7 15.7 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.2 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.8 1.9-4zM4.3 14a8 8 0 0 1 0-4h3.4a16 16 0 0 0 0 4H4.3zm.8 2h3a15.7 15.7 0 0 0 1.4 3.6A8 8 0 0 1 5.1 16zm3-8h-3a8 8 0 0 1 4.4-3.6A15.7 15.7 0 0 0 8.1 8zM12 20c-.8-1.2-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.8-1.9 4zm2.3-6H9.7a14.6 14.6 0 0 1 0-4h4.6a14.6 14.6 0 0 1 0 4z"/>',
-  identity: '<path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z"/>',
-  darkweb: '<path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 15h-2v-2h2zm0-4h-2V7h2z"/>',
-  surface: '<path d="M4 6h16v2H4zm0 5h10v2H4zm0 5h16v2H4zm12-8 6 3-6 3-6-3z"/>',
-  fraud: '<path d="M20 15.5c-1.2 0-2.4-.2-3.6-.6a1 1 0 0 0-1 .2l-2.2 2.2a15 15 0 0 1-6.6-6.6l2.2-2.2a1 1 0 0 0 .3-1A11.4 11.4 0 0 1 8.5 4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1 17 17 0 0 0 17 17 1 1 0 0 0 1-1v-3.5a1 1 0 0 0-1-1z"/>',
-  analyst: '<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9v1z"/>',
-  aithreats: '<path d="M21 10.1V8h-2V6a2 2 0 0 0-2-2h-2V2h-2v2h-2V2H9v2H7a2 2 0 0 0-2 2v2H3v2h2v2H3v2h2v2a2 2 0 0 0 2 2h2v2h2v-2h2v2h2v-2h2a2 2 0 0 0 2-2v-2h2v-2h-2v-2h2zM15 15H9V9h6v6z"/>',
-  detection: '<path d="M9.4 16.6 4.8 12l4.6-4.6L8 6l-6 6 6 6 1.4-1.4zm5.2 0 4.6-4.6-4.6-4.6L16 6l6 6-6 6-1.4-1.4z"/>',
-  collectors: '<path d="M12 2a4 4 0 0 1 4 4v1h2a2 2 0 0 1 2 2v3h-2.1a5 5 0 0 0-9.8 0H6V9a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4zm-5 10a3 3 0 0 1 5.8-1H20v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7h3.2A3 3 0 0 1 7 12z"/>',
-  alerts: '<path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 1 0-12 0v5l-2 2v1h16v-1l-2-2z"/>',
-  takedowns: '<path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3zm-1 14-4-4 1.4-1.4L11 13.2l4.6-4.6L17 10l-6 6z"/>',
-  sharing: '<path d="M18 16.1a3 3 0 0 0-2.1.9l-7.1-4.1A3.1 3.1 0 0 0 9 12a3.1 3.1 0 0 0-.2-.9l7.1-4.1A3 3 0 1 0 15 5a3 3 0 0 0 .2.9L8.1 10a3 3 0 1 0 0 4l7.1 4.1a3 3 0 1 0 2.8-2z"/>',
+  overview: "M4 13h6V4H4zM14 20h6v-9h-6zM14 4h6v4h-6zM4 20h6v-3H4z",
+  findings: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.8-4.8",
+  cases: "M4 7h16v12H4zM9 7V5h6v2",
+  takedowns: "M5 12l4 4 10-10",
+  graph: "M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 6.3l8 1.4M7 8l4 8M17 10l-4 6",
+  exposure: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  identity: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4.5-6 8-6s7 2 8 6",
+  darkweb: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
+  surface: "M4 6h16v5H4zM4 13h16v5H4zM7 8.5h.01M7 15.5h.01",
+  fraud: "M7 3h10v18H7zM11 18h2",
+  analyst: "M4 19V5M4 19h16M8 15l4-4 3 3 5-6",
+  detection: "M12 4v3M12 17v3M4 12h3M17 12h3M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  aithreats: "M8 8h8v8H8zM10 4v4M14 4v4M10 16v4M14 16v4M4 10h4M4 14h4M16 10h4M16 14h4",
+  assets: "M4 7l8-4 8 4-8 4zM4 12l8 4 8-4M4 17l8 4 8-4",
+  collectors: "M12 3v12M7 10l5 5 5-5M5 21h14",
+  alerts: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  sharing: "M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4",
+  search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.8-4.8",
+  out: "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10",
+  theme: "M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z",
 };
-const icon = (n) => `<svg viewBox="0 0 24 24" fill="currentColor">${ICON[n]}</svg>`;
+const icon = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 
 const PAGES = [
   { group: "Monitor" },
@@ -145,13 +151,13 @@ function renderLogin(error = "") {
   $("#root").innerHTML = `
     <div class="login">
       <form class="card" id="loginForm">
-        <div class="brand" style="padding:0 0 14px"><div class="logo">K</div><div><b style="color:var(--navy)">KOOPA</b><span>Unified External Threat Intelligence</span></div></div>
+        <div class="brand"><b>KOOPA</b><span>Unified external threat intelligence</span></div>
         <h1>Sign in</h1>
         <p class="muted">Enter an API key created with <code>koopa create-api-key</code>.</p>
         <label for="key">API key</label>
         <input id="key" type="password" autocomplete="off" placeholder="kpa_…" required>
         ${error ? `<div class="banner">${esc(error)}</div>` : ""}
-        <button type="submit" style="width:100%;justify-content:center">Sign in</button>
+        <button type="submit">Sign in</button>
       </form>
     </div>`;
   $("#loginForm").onsubmit = async (e) => {
@@ -169,19 +175,37 @@ function renderLogin(error = "") {
 }
 
 function start() {
+  let group = "";
+  const nav = PAGES.map((p) => p.group ? ((group = p.group), `<h2>${p.group}</h2>`) :
+    `<a href="#/${p.id}" data-page="${p.id}" data-group="${group}" title="${p.title}">${icon(p.id)}<span>${p.title}</span></a>`).join("");
   $("#root").innerHTML = `
     <div class="shell">
-      <aside class="side">
-        <div class="brand"><div class="logo">K</div><div><b>KOOPA</b><span>Threat Intelligence</span></div></div>
-        <nav class="nav">${PAGES.map((p) => p.group ? `<div class="group">${p.group}</div>` :
-          `<a href="#/${p.id}" data-page="${p.id}">${icon(p.id)}<span>${p.title}</span></a>`).join("")}</nav>
-        <div class="side-foot"><div class="muted small" id="health" style="margin-bottom:8px">Checking API…</div>
-          <button class="dark small" id="logout">Sign out</button></div>
+      <aside class="side" aria-label="Primary">
+        <div class="ws"><span class="mark" aria-hidden="true">K</span><div><b>KOOPA</b><small>Threat intelligence</small></div></div>
+        <button class="search" id="jump" type="button" aria-label="Search pages and findings (Ctrl K)">${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
+        <nav class="nav">${nav}</nav>
+        <div class="side-foot">
+          <span class="health" id="health">Checking API…</span>
+          <button class="side-btn" id="theme" type="button">${icon("theme")}<span>Dark mode</span></button>
+          <button class="side-btn" id="logout" type="button">${icon("out")}<span>Sign out</span></button>
+        </div>
       </aside>
-      <main class="main" id="page"></main>
-    </div>`;
+      <div class="content">
+        <header class="top"><div class="crumb" id="crumb"></div><div class="top-actions" id="topActions"></div></header>
+        <main class="main" id="page"></main>
+      </div>
+    </div>
+    <dialog class="palette" id="palette" aria-label="Jump to">
+      <form method="dialog"><input id="pq" autocomplete="off" placeholder="Overview, dark web, demobank-secure.top" aria-label="Page or search"></form>
+      <ul id="pl" role="listbox"></ul>
+    </dialog>`;
   $("#logout").onclick = logout;
-  safe(() => api("/ready")).then((r) => { $("#health").innerHTML = r ? "● API online" : "● API not ready"; $("#health").style.color = r ? "#5fd3a3" : "#f1948a"; });
+  const themeBtn = $("#theme");
+  const themeLabel = () => { $("span", themeBtn).textContent = document.documentElement.dataset.theme === "dark" ? "Light mode" : "Dark mode"; };
+  themeLabel();
+  themeBtn.onclick = () => { setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"); themeLabel(); };
+  bindPalette();
+  safe(() => api("/ready")).then((r) => { const h = $("#health"); h.textContent = r ? "API online" : "API not ready"; h.classList.add(r ? "up" : "down"); });
   window.onhashchange = route;
   route();
 }
@@ -189,15 +213,44 @@ function start() {
 async function route() {
   const id = (location.hash.replace(/^#\//, "").split("?")[0]) || "overview";
   const page = PAGES.find((p) => p.id === id) || PAGES[1];
-  $$(".nav a").forEach((a) => a.classList.toggle("active", a.dataset.page === page.id));
+  let current;
+  $$(".nav a").forEach((a) => { const on = a.dataset.page === page.id; if (on) { a.setAttribute("aria-current", "page"); current = a; } else a.removeAttribute("aria-current"); });
+  $("#crumb").innerHTML = `${esc(current?.dataset.group || "")} / <b>${esc(page.title)}</b>`;
+  $("#topActions").innerHTML = page.id === "overview" ? `<span class="range">Last 30 days</span><a class="btn" href="#/findings">Open findings queue</a>` : "";
+  document.body.dataset.page = page.id;
   const el = $("#page");
   el.innerHTML = `<div class="loading">Loading…</div>`;
   closeDrawer();
   try {
     await page.render(el);
+    labelFields(el);
   } catch (e) {
     if (e.status !== 401) el.innerHTML = `<div class="banner">Could not load this page: ${esc(e.message)}</div>`;
   }
+}
+
+function bindPalette() {
+  const dlg = $("#palette"), q = $("#pq"), list = $("#pl");
+  let items = [], sel = 0;
+  const draw = () => {
+    const t = q.value.trim().toLowerCase();
+    items = PAGES.filter((p) => p.id && (!t || p.title.toLowerCase().includes(t))).map((p) => ({ text: p.title, hint: "Page", go: `#/${p.id}` }));
+    if (t) items.push({ text: `Search findings for "${q.value.trim()}"`, hint: "Findings", go: `#/findings?q=${encodeURIComponent(q.value.trim())}` });
+    sel = Math.min(sel, items.length - 1);
+    list.innerHTML = items.map((x, i) => `<li role="option" aria-selected="${i === sel}" data-i="${i}">${esc(x.text)}<small>${x.hint}</small></li>`).join("");
+  };
+  const go = (i) => { if (!items[i]) return; dlg.close(); location.hash = items[i].go; };
+  const open = () => { q.value = ""; sel = 0; draw(); dlg.showModal(); q.focus(); };
+  $("#jump").onclick = open;
+  document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); dlg.open ? dlg.close() : open(); } });
+  q.oninput = () => { sel = 0; draw(); };
+  q.onkeydown = (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); draw(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); sel = Math.max(0, sel - 1); draw(); }
+    else if (e.key === "Enter") { e.preventDefault(); go(sel); }
+  };
+  list.onclick = (e) => { const li = e.target.closest("[data-i]"); if (li) go(Number(li.dataset.i)); };
+  dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
 }
 
 function header(title, sub = "", actions = "") {
@@ -211,10 +264,22 @@ function openDrawer(title, bodyHtml, sub = "") {
   ov.onclick = closeDrawer;
   const d = document.createElement("aside");
   d.className = "drawer";
-  d.innerHTML = `<header><div><h2 style="margin:0">${title}</h2><div class="muted small">${sub}</div></div><button class="x" aria-label="Close">×</button></header><div class="body">${bodyHtml}</div>`;
+  d.innerHTML = `<header><div><h2>${title}</h2><div class="muted small">${sub}</div></div><button class="x" aria-label="Close">×</button></header><div class="body">${bodyHtml}</div>`;
   $(".x", d).onclick = closeDrawer;
   document.body.append(ov, d);
+  setTimeout(() => labelFields(d));
   return $(".body", d);
+}
+// Ties each visible label to the control after it, and names controls that only had a placeholder.
+let fieldSeq = 0;
+function labelFields(root) {
+  $$("label:not([for]):not(.check)", root).forEach((l) => {
+    const c = l.nextElementSibling;
+    if (c && /^(INPUT|SELECT|TEXTAREA)$/.test(c.tagName) && !l.contains(c)) { c.id ||= `fld${++fieldSeq}`; l.htmlFor = c.id; }
+  });
+  $$("input:not([type=hidden]):not([type=checkbox]), select, textarea", root).forEach((c) => {
+    if (!c.labels?.length && !c.getAttribute("aria-label")) c.setAttribute("aria-label", c.placeholder || c.name.replace(/_/g, " "));
+  });
 }
 function closeDrawer() { $$(".overlay, .drawer").forEach((x) => x.remove()); }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
@@ -224,7 +289,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawe
 function bars(data, colors = {}) {
   const max = Math.max(1, ...Object.values(data));
   return `<div class="bars">${Object.entries(data).map(([k, v]) => `
-    <div class="bar"><span>${label(k)}</span><div class="track"><div class="fill" style="width:${(100 * v) / max}%;background:${colors[k] || "var(--teal)"}"></div></div><span class="n">${v}</span></div>`).join("")}</div>`;
+    <div class="bar"><span>${label(k)}</span><div class="track"><div class="fill" style="width:${(100 * v) / max}%;background:${colors[k] || "var(--color-cool)"}"></div></div><span class="n">${v}</span></div>`).join("")}</div>`;
 }
 function donut(data, colors) {
   const total = Object.values(data).reduce((a, b) => a + b, 0);
@@ -236,44 +301,98 @@ function donut(data, colors) {
     acc += len;
     return s;
   }).join("");
-  return `<div class="donut"><svg width="120" height="120" viewBox="0 0 120 120"><circle r="${r}" cx="60" cy="60" fill="none" stroke="#eef2f4" stroke-width="16"/>${arcs}
-    <text x="60" y="58" text-anchor="middle" font-size="22" font-weight="700" fill="#0c0f2c">${total}</text><text x="60" y="76" text-anchor="middle" font-size="10" fill="#5c6878">findings</text></svg>
+  return `<div class="donut"><svg width="120" height="120" viewBox="0 0 120 120"><circle class="ring" r="${r}" cx="60" cy="60" fill="none" stroke-width="16"/>${arcs}
+    <text class="total" x="60" y="62" text-anchor="middle">${total}</text><text class="unit" x="60" y="78" text-anchor="middle">findings</text></svg>
     <div class="legend">${Object.entries(data).map(([k, v]) => `<div><i style="background:${colors[k]}"></i>${label(k)} <b>${v}</b></div>`).join("")}</div></div>`;
 }
 
 // ------------------------------------------------------------------ Overview
 
 async function pageOverview(el) {
-  const [brief, numbers, coverage, cases] = await Promise.all([
+  const [brief, numbers, coverage, cases, all, tds] = await Promise.all([
     safe(() => api("/v1/analyst/briefing", { method: "POST", body: { days: 30, narrative: false } })),
-    safe(() => api("/v1/fraud/numbers?limit=5"), { items: [], total: 0 }),
+    safe(() => api("/v1/fraud/numbers?limit=8"), { items: [], total: 0 }),
     safe(() => api("/v1/detection/coverage")),
     safe(() => api("/v1/cases?limit=5"), { items: [], total: 0 }),
+    safe(() => api("/v1/findings?limit=500"), { items: [], total: 0 }),
+    safe(() => api("/v1/takedowns?limit=8"), { items: [], total: 0 }),
   ]);
-  const d = brief?.digest;
-  const t = d?.totals || {};
-  const sev = d?.by_severity || {};
+  const d = brief?.digest || {};
+  const t = d.totals || {};
+  const sev = d.by_severity || {};
   const covPct = coverage?.summary?.observed_coverage_pct;
-  el.innerHTML = header("Overview", "Last 30 days across all modules") + `
-    <div class="grid g5" style="margin-bottom:16px">
-      <div class="card kpi accent"><span class="label">Open findings</span><span class="value">${t.open_findings ?? "—"}</span><span class="sub">${t.new_findings ?? 0} new this period</span></div>
-      <div class="card kpi danger"><span class="label">Critical</span><span class="value">${sev.critical ?? 0}</span><span class="sub">${sev.high ?? 0} high</span></div>
-      <div class="card kpi accent"><span class="label">Cases opened</span><span class="value">${t.cases_opened ?? 0}</span><span class="sub">${cases.total} total</span></div>
-      <div class="card kpi accent"><span class="label">Scam numbers</span><span class="value">${numbers.total}</span><span class="sub">reported by customers</span></div>
-      <div class="card kpi accent"><span class="label">ATT&amp;CK coverage</span><span class="value">${covPct == null ? "—" : covPct + "%"}</span><span class="sub">${coverage?.summary?.gaps ?? 0} gaps observed</span></div>
+  const items = all.items || [];
+  const byRisk = (a, b) => (b.risk_score || 0) - (a.risk_score || 0);
+  const feed = [...items].sort((a, b) => new Date(b.last_seen) - new Date(a.last_seen)).slice(0, 9);
+  const PASTEL = ["--p-blue", "--p-lime", "--p-sun", "--p-coral", "--p-mint", "--p-slate"];
+  const tiles = Object.entries(d.by_module || {}).sort((a, b) => b[1] - a[1]).map(([m, n], i) => {
+    const top = items.filter((f) => f.module === m).sort(byRisk)[0];
+    return `<a class="tile" style="--tile:var(${PASTEL[i % PASTEL.length]})" href="#/findings?module=${esc(m)}">
+      <span class="name">${label(m)}</span><span class="n">${n}</span><span class="top-f">${top ? esc(top.title) : "No open findings"}</span></a>`;
+  }).join("");
+  const COLS = [["new", "New"], ["triaged", "Triaged"], ["in_progress", "In progress"]];
+  const queue = COLS.map(([st, name]) => {
+    const list = items.filter((f) => f.status === st).sort(byRisk);
+    return `<section class="col" aria-label="${name}"><h3>${name}<span class="mono">${list.length}</span></h3>${list.length
+      ? list.slice(0, 4).map((f) => `<a class="kc" href="#" data-finding="${esc(f.id)}" style="--c:${SEV_COLOR[f.severity] || "var(--sev-info)"}"><div class="t">${esc(f.title)}</div>
+        <div class="m">${label(f.module)}, ${label(f.severity)}, risk <span class="mono">${esc(f.risk_score)}</span></div></a>`).join("")
+      : `<div class="none">Nothing here</div>`}</section>`;
+  }).join("");
+  const sevs = SEVERITIES.filter((s) => items.some((f) => f.severity === s));
+  el.innerHTML = `
+    <div class="page-head"><h1>Overview</h1><p class="muted">External threat exposure across brand, identity, dark web, attack surface and fraud.</p></div>
+    <section class="kpis" aria-label="Key figures">
+      <a class="card kpi" style="--c:var(--color-accent)" href="#/findings"><span>Open findings</span><b>${t.open_findings ?? "—"}</b><small>${t.new_findings ?? 0} new this period</small></a>
+      <a class="card kpi" style="--c:var(--sev-critical)" href="#/findings?severity=critical"><span>Critical</span><b>${sev.critical ?? 0}</b><small>${sev.high ?? 0} high</small></a>
+      <a class="card kpi" style="--c:var(--sev-high)" href="#/cases"><span>Cases opened</span><b>${t.cases_opened ?? 0}</b><small>${cases.total} total</small></a>
+      <a class="card kpi" style="--c:var(--sev-low)" href="#/fraud"><span>Scam numbers</span><b>${numbers.total}</b><small>reported by customers</small></a>
+      <a class="card kpi" style="--c:var(--color-cool)" href="#/detection"><span>ATT&amp;CK coverage</span><b>${covPct == null ? "—" : covPct + "%"}</b><small>${coverage?.summary?.gaps ?? 0} gaps observed</small></a>
+    </section>
+    <div class="row2">
+      <section class="card"><header class="card-head"><h2>Threat radar</h2><a href="#/findings">All findings</a></header>
+        <div class="radar-wrap">${items.length ? radar(items) : `<div class="empty">No findings on the radar yet. Run the collectors to fill it.</div>`}</div>
+        <div class="legend">${sevs.map((s) => `<span><i style="--c:${SEV_COLOR[s]}"></i>${label(s)}</span>`).join("")}<span>Closer to the centre means a higher risk score</span></div></section>
+      <section class="card"><header class="card-head"><h2>Incoming</h2><a href="#/findings">View all</a></header>
+        ${feed.length ? `<ul class="feed">${feed.map((f) => `<li><a href="#" data-finding="${esc(f.id)}"><i style="--c:${SEV_COLOR[f.severity] || "var(--sev-info)"}"></i><span>
+          <span class="t">${esc(f.title)}</span><span class="m">${label(f.severity)}, ${label(f.module)}, ${ago(f.last_seen)}</span></span></a></li>`).join("")}</ul>` : `<div class="empty">No findings yet</div>`}</section>
     </div>
-    <div class="grid g3" style="margin-bottom:16px">
-      <div class="card"><h2>By severity</h2>${donut(Object.fromEntries(SEVERITIES.map((s) => [s, sev[s] || 0])), SEV_COLOR)}</div>
-      <div class="card"><h2>By module</h2>${Object.keys(d?.by_module || {}).length ? bars(d.by_module) : `<div class="empty">No findings yet</div>`}</div>
-      <div class="card"><h2>Notable changes</h2>${(d?.notable_changes || []).slice(0, 6).map((n) => `
-        <div style="margin-bottom:8px"><span class="tag">${label(n.kind)}</span> <a href="#/findings" data-finding="${esc(n.finding_id)}">${esc(n.title)}</a><div class="muted small">${esc(n.detail)}</div></div>`).join("") || `<div class="empty">Nothing notable</div>`}</div>
+    <section class="tiles" aria-label="Findings by module">${tiles || `<div class="empty">No module data in this period</div>`}</section>
+    <section class="card"><header class="card-head"><h2>Work queue</h2><a href="#/findings">Open findings</a></header><div class="queue-board">${queue}</div></section>
+    <div class="grid g2">
+      <section class="card"><header class="card-head"><h2>Scam numbers</h2><a href="#/fraud">Fraud</a></header>${numbersTable(numbers.items)}</section>
+      <section class="card"><header class="card-head"><h2>Takedowns</h2><a href="#/takedowns">All takedowns</a></header>${(tds.items || []).length ? `<div class="tbl-wrap"><table><thead><tr><th>Reference</th><th>Target</th><th>Status</th></tr></thead><tbody>${tds.items.map((x) =>
+        `<tr><td class="mono small">${esc(x.reference)}</td><td class="mono small"><div class="trunc">${esc(x.target)}</div></td><td>${stPill(x.status)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">No takedowns filed yet</div>`}</section>
     </div>
     <div class="grid g2">
-      <div class="card"><h2>Top risks</h2>${findingsTable(d?.top_risks || [], true)}</div>
-      <div class="card"><h2>Top scam numbers</h2>${numbersTable(numbers.items)}
-        <h3>Biggest detection gaps</h3>${gapsTable((coverage?.gaps || []).slice(0, 5))}</div>
+      <section class="card"><header class="card-head"><h2>Notable changes</h2></header>${(d.notable_changes || []).length ? `<ul class="changes">${d.notable_changes.slice(0, 6).map((n) => `
+        <li><span class="tag">${label(n.kind)}</span> <a href="#" data-finding="${esc(n.finding_id)}">${esc(n.title)}</a><div class="muted small">${esc(n.detail)}</div></li>`).join("")}</ul>` : `<div class="empty">Nothing notable this period</div>`}</section>
+      <section class="card"><header class="card-head"><h2>Biggest detection gaps</h2><a href="#/detection">Detection</a></header>${gapsTable((coverage?.gaps || []).slice(0, 5))}</section>
     </div>`;
   bindFindingLinks(el);
+}
+
+// Radar: one sector per module, each finding a blip; distance from the centre is 100 minus its risk score.
+function radar(findings) {
+  const R = 180, SIZE = { critical: 6.5, high: 4.8, medium: 3.6, low: 3, info: 3 };
+  const pt = (deg, r) => { const a = (deg - 90) * Math.PI / 180; return [Math.cos(a) * r, Math.sin(a) * r]; };
+  const mods = [...new Set(findings.map((f) => f.module))].sort();
+  const span = 360 / Math.max(mods.length, 1);
+  let out = "";
+  for (const k of [1, 0.75, 0.5, 0.25]) out += `<circle class="ring${k === 1 ? " outer" : ""}" r="${R * k}"/><text class="ringlbl" x="3" y="${-R * k + 10}">risk ${Math.round(100 - k * 100)}</text>`;
+  const blips = [];
+  mods.forEach((m, i) => {
+    const [lx, ly] = pt(i * span, R), [tx, ty] = pt(i * span + span / 2, R + 20);
+    const list = findings.filter((f) => f.module === m);
+    out += `<line class="spoke" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}"/><text class="sector" text-anchor="middle" x="${tx.toFixed(1)}" y="${ty.toFixed(1)}">${label(m)}<tspan class="sector-n" dx="5">${list.length}</tspan></text>`;
+    list.forEach((f, j) => {
+      const [x, y] = pt(i * span + span * (0.1 + 0.8 * (j + 0.5) / list.length), Math.max(10, (100 - (f.risk_score || 0)) / 100 * R));
+      const sv = SIZE[f.severity] ? f.severity : "info", c = `cx="${x.toFixed(1)}" cy="${y.toFixed(1)}"`;
+      blips.push([SEVERITIES.indexOf(sv), `<a class="blip" href="#" data-finding="${esc(f.id)}" style="--c:${SEV_COLOR[sv]}"><title>${esc(f.title)} (${esc(f.severity)}, risk ${esc(f.risk_score)})</title>` +
+        (sv === "critical" ? `<circle class="halo" ${c} r="${SIZE[sv]}"/>` : "") + `<circle class="dot" ${c} r="${SIZE[sv]}"/></a>`]);
+    });
+  });
+  out += blips.sort((a, b) => b[0] - a[0]).map((b) => b[1]).join("") + `<circle class="core" r="3"/>`;
+  return `<svg class="radar" viewBox="-240 -222 480 444" role="img" aria-label="Threat radar: ${findings.length} findings by module and risk">${out}</svg>`;
 }
 
 // ------------------------------------------------------------------ Findings
@@ -281,7 +400,7 @@ async function pageOverview(el) {
 function findingsTable(items, compact = false) {
   if (!items.length) return `<div class="empty">No findings</div>`;
   return `<div class="tbl-wrap"><table><thead><tr><th>Severity</th><th>Finding</th><th>Risk</th>${compact ? "" : "<th>Module</th><th>Status</th>"}<th>Last seen</th></tr></thead><tbody>
-    ${items.map((f) => `<tr class="click" data-finding="${esc(f.id)}"><td>${sevPill(f.severity)}</td>
+    ${items.map((f) => `<tr class="click" tabindex="0" data-sev="${esc(f.severity)}" data-finding="${esc(f.id)}"><td>${sevPill(f.severity)}</td>
       <td><div class="trunc">${esc(f.title)}</div><div class="muted small">${label(f.category)}${f.occurrences > 1 ? ` · seen ${f.occurrences}×` : ""}</div></td>
       <td style="white-space:nowrap">${riskBar(f.risk_score)}</td>${compact ? "" : `<td>${label(f.module)}</td><td>${stPill(f.status)}</td>`}
       <td class="muted small">${ago(f.last_seen)}</td></tr>`).join("")}</tbody></table></div>`;
@@ -291,7 +410,8 @@ function bindFindingLinks(el) {
 }
 
 async function pageFindings(el) {
-  const state = { severity: "", status: "", module: "", q: "", offset: 0, limit: 25 };
+  const params = new URLSearchParams(location.hash.split("?")[1] || "");
+  const state = { severity: params.get("severity") || "", status: "", module: params.get("module") || "", q: params.get("q") || "", offset: 0, limit: 25 };
   el.innerHTML = header("Findings", "Every observation matched to your assets, scored and deduplicated") + `
     <div class="card">
       <form class="row filters" id="ff">
@@ -303,12 +423,14 @@ async function pageFindings(el) {
       </form>
       <div id="flist"><div class="loading">Loading…</div></div>
     </div>`;
+  for (const k of ["q", "severity", "module"]) if (state[k]) $(`[name=${k}]`, el).value = state[k];
   const load = async () => {
     const qs = new URLSearchParams({ limit: state.limit, offset: state.offset });
     for (const k of ["severity", "status", "module", "q"]) if (state[k]) qs.set(k, state[k]);
     const page = await api(`/v1/findings?${qs}`);
     $("#flist").innerHTML = findingsTable(page.items) + pager(page, state);
     bindFindingLinks($("#flist"));
+    $$("tr[data-finding]", $("#flist")).forEach((tr) => tr.addEventListener("keydown", (e) => { if (e.key === "Enter") tr.click(); }));
     bindPager($("#flist"), state, load);
   };
   $("#ff").onsubmit = (e) => {
@@ -613,7 +735,7 @@ async function pageSurface(el) {
         <td class="mono small">${(h.addresses || []).slice(0, 2).map(esc).join(", ")}</td>
         <td>${h.stale ? '<span class="pill sev-medium">yes</span>' : "—"}</td>
         <td class="muted small">${ago(h.last_seen)}</td></tr>`).join("")}
-      </tbody></table>` : `<div class="empty">No hosts — run surface collectors or seed-demo</div>`;
+      </tbody></table>` : `<div class="empty">No hosts yet. Run the surface collectors or seed the demo data.</div>`;
     $$("[data-hid]", $("#sfinv")).forEach((r) => r.onclick = () => showHost(r.dataset.hid));
 
     $("#sfexps").innerHTML = (exps.items || []).length ? `<table><thead><tr><th>Category</th><th>Title</th><th>KEV</th><th>EPSS</th><th>When</th></tr></thead><tbody>
@@ -646,22 +768,24 @@ async function pageSurface(el) {
 
 // ------------------------------------------------------------------ Graph
 
-const NODE_COLOR = { "domain-name": "#169394", url: "#087298", "ipv4-addr": "#e67e22", "ipv6-addr": "#e67e22", "phone-number": "#c0392b", "email-addr": "#8e44ad", file: "#566573", "attack-pattern": "#0c0f2c", "x-koopa-wallet": "#b7950b" };
+const NODE_COLOR = { "domain-name": "var(--node-domain)", url: "var(--node-url)", "ipv4-addr": "var(--node-ip)", "ipv6-addr": "var(--node-ip)", "phone-number": "var(--node-phone)", "email-addr": "var(--node-email)", file: "var(--node-file)", "attack-pattern": "var(--node-pattern)", "x-koopa-wallet": "var(--node-wallet)" };
 
 async function pageGraph(el) {
   el.innerHTML = header("Campaign Graph", "Entities that share infrastructure are grouped into campaigns") + `
-    <div class="grid g3">
+    <div class="graph-layout">
       <div class="card"><h2>Campaign clusters</h2><div id="clusters"><div class="loading">Loading…</div></div>
         <h3>Search entity</h3><form class="row" id="gs"><input class="grow" name="q" placeholder="domain, IP, number…"><button>Find</button></form><div id="gsr"></div></div>
-      <div class="card span2"><div class="row" style="justify-content:space-between"><h2 id="gtitle">Select a cluster</h2><span class="muted small">Drag nodes · click a node to expand</span></div>
+      <div class="card"><div class="row" style="justify-content:space-between"><h2 id="gtitle">Select a cluster</h2><span class="muted small">Drag a node to move it. Click a node to expand it.</span></div>
         <svg class="graph-box" id="gsvg"></svg><div class="legend row" style="margin-top:8px">${Object.entries(NODE_COLOR).map(([k, c]) => `<div><i style="background:${c}"></i>${esc(k)}</div>`).join("")}</div></div>
     </div>`;
   const data = await api("/v1/graph/clusters?min_size=2&min_weight=0&limit=50");
   $("#clusters").innerHTML = data.clusters.length ? data.clusters.map((c, i) => `
-    <div class="card" style="padding:10px 12px;margin-bottom:8px;cursor:pointer" data-cl="${i}"><b>Campaign #${i + 1}</b> <span class="muted small">${c.size} entities</span>
+    <div class="cluster" role="button" tabindex="0" data-cl="${i}"><b>Campaign #${i + 1}</b> <span class="muted small">${c.size} entities</span>
       <div class="small">${Object.entries(c.types).map(([t, n]) => `<span class="tag">${esc(t)} ${n}</span>`).join("")}</div>
       <div class="muted small trunc">${c.entities.slice(0, 3).map((e) => esc(e.value)).join(", ")}</div></div>`).join("") : `<div class="empty">No clusters yet. Clusters form when findings share domains, IPs or numbers.</div>`;
+  $$("[data-cl]", el).forEach((d) => d.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); d.click(); } });
   $$("[data-cl]", el).forEach((d) => d.onclick = () => {
+    $$("[data-cl]", el).forEach((x) => x.classList.toggle("on", x === d));
     const c = data.clusters[Number(d.dataset.cl)];
     $("#gtitle").textContent = `Campaign #${Number(d.dataset.cl) + 1}`;
     expand(c.entities[0].id, true);
@@ -714,8 +838,8 @@ function drawForce(svg, graph, onClick) {
   const render = () => {
     svg.innerHTML = edges.map((e) => {
       const a = graph.nodes.get(e.source), b = graph.nodes.get(e.target);
-      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#b9c6cc" stroke-width="${1 + (e.weight || 0.5) * 2}"><title>${esc(e.type)}</title></line>`;
-    }).join("") + nodes.map((n) => `<g data-n="${esc(n.id)}" style="cursor:pointer"><circle cx="${n.x}" cy="${n.y}" r="10" fill="${NODE_COLOR[n.type] || "#7f8c8d"}" stroke="#fff" stroke-width="2"><title>${esc(n.type)}: ${esc(n.value)}</title></circle>
+      return `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke-width="${1 + (e.weight || 0.5) * 2}"><title>${esc(e.type)}</title></line>`;
+    }).join("") + nodes.map((n) => `<g data-n="${esc(n.id)}" style="cursor:pointer"><circle cx="${n.x}" cy="${n.y}" r="10" fill="${NODE_COLOR[n.type] || "var(--node-other)"}" stroke-width="2"><title>${esc(n.type)}: ${esc(n.value)}</title></circle>
       <text x="${n.x + 13}" y="${n.y + 4}">${esc(n.value.length > 34 ? n.value.slice(0, 32) + "…" : n.value)}</text></g>`).join("");
     $$("[data-n]", svg).forEach((g) => {
       const n = graph.nodes.get(g.dataset.n);
@@ -844,7 +968,7 @@ async function pageDarkWeb(el) {
         <td><span class="pill">${Math.round((m.confidence || 0) * 100)}%</span> <span class="muted small">${label(m.match_kind)}</span></td>
         <td><span class="tag">${esc(m.source)}</span></td>
         <td class="muted small">${ago(m.observed_at)}</td>
-      </tr>`).join("")}</tbody></table>` : `<div class="empty">No mentions — run collectors or import a keyword feed</div>`;
+      </tr>`).join("")}</tbody></table>` : `<div class="empty">No mentions yet. Run the collectors or import a keyword feed.</div>`;
   };
   $("#dwcat").onchange = () => load();
   $("#dwsearch").onsubmit = async (e) => {
@@ -918,7 +1042,7 @@ async function pageIdentity(el) {
         <td class="muted small">${ago(x.observed_at)}</td>
         <td><button class="ghost small" data-reveal="${esc(x.id)}">Reveal</button>
           ${x.finding_id ? `<a class="small" href="#/findings/${esc(x.finding_id)}">Finding</a>` : ""}</td>
-      </tr>`).join("")}</tbody></table>` : `<div class="empty">No exposures yet — import a stealer log or run collectors</div>`;
+      </tr>`).join("")}</tbody></table>` : `<div class="empty">No exposures yet. Import a stealer log or run the collectors.</div>`;
     $$("[data-reveal]", expsBox).forEach((b) => b.onclick = async () => {
       try {
         const r = await api(`/v1/identity/exposures/${b.dataset.reveal}/reveal`, { method: "POST" });
@@ -937,7 +1061,7 @@ async function pageIdentity(el) {
       $("#ihrout").innerHTML = `<dl class="kv"><dt>Total</dt><dd>${r.total_compromised}</dd>
         <dt>Employees</dt><dd>${r.employees}</dd><dt>Third party</dt><dd>${r.third_party}</dd>
         <dt>Families</dt><dd>${(r.stealer_families || []).map((f) => `<span class="tag">${esc(f)}</span>`).join(" ") || "—"}</dd></dl>
-        <p class="muted small">Aggregates only — no per-person rows stored from this check.</p>`;
+        <p class="muted small">Aggregates only. This check stores no per-person rows.</p>`;
     } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
   };
   $("#iimp").onsubmit = async (e) => {
@@ -1208,7 +1332,7 @@ function aiReport(r) {
   if ((r.files || []).length) {
     html += `<h3>Model files (${r.files.length})</h3><table><thead><tr><th>File</th><th>Format</th><th>Verdict</th><th>Imports</th></tr></thead><tbody>${r.files.map((f) => `
       <tr><td class="mono">${esc(f.filename)}${f.partial ? ' <span class="muted small">(partial)</span>' : ""}</td><td>${esc(f.format)}</td><td>${verdictPill(f.verdict)}</td>
-      <td class="small">${f.globals.filter((g) => g.risk !== "safe").map((g) => `<span class="tag" style="${g.risk === "dangerous" ? "background:#fdecea;color:#c0392b" : ""}">${esc(g.module)}.${esc(g.name)}</span>`).join("") || '<span class="muted">only safe imports</span>'}</td></tr>`).join("")}</tbody></table>`;
+      <td class="small">${f.globals.filter((g) => g.risk !== "safe").map((g) => `<span class="tag" style="${g.risk === "dangerous" ? "background:var(--color-bad-soft);color:var(--color-bad)" : ""}">${esc(g.module)}.${esc(g.name)}</span>`).join("") || '<span class="muted">only safe imports</span>'}</td></tr>`).join("")}</tbody></table>`;
     if ((r.safe_files || []).length) html += `<p class="muted small">Safe weight files: ${r.safe_files.slice(0, 8).map(esc).join(", ")}</p>`;
   }
   if (r.globals && !r.files) {
@@ -1293,7 +1417,7 @@ async function pageAIThreats(el) {
   $("#sqf").onsubmit = (e) => { e.preventDefault(); run(e.target, "#sqout", async (fd) => {
     const r = await api("/v1/ai_threats/typosquats", { method: "POST", body: { ecosystem: fd.get("ecosystem"), name: fd.get("name").trim(), check: fd.get("check") === "on", limit: 150 } });
     const rows = [...r.candidates].sort((a, b) => (b.registered === true) - (a.registered === true));
-    return `<p><b>${r.count}</b> candidates${r.registered != null ? ` · <b style="color:#c0392b">${r.registered} registered</b>` : ""}</p>
+    return `<p><b>${r.count}</b> candidates${r.registered != null ? ` <b style="color:var(--color-bad)">${r.registered} registered</b>` : ""}</p>
       <div class="tbl-wrap" style="max-height:440px;overflow:auto"><table><thead><tr><th>Name</th><th>Technique</th><th>Registered</th><th></th></tr></thead><tbody>${rows.map((c) => `
         <tr><td class="mono">${esc(c.name)}</td><td>${label(c.kind)}</td><td>${c.registered === true ? `<span class="pill sev-high">yes</span> <span class="muted small">${c.first_release ? ago(c.first_release) : ""}</span>` : c.registered === false ? '<span class="muted">no</span>' : "—"}</td>
         <td>${c.registered ? `<button type="button" class="ghost small" data-scan="${esc(c.name)}">Scan</button>` : ""}</td></tr>`).join("")}</tbody></table></div>`;
@@ -1425,7 +1549,7 @@ async function showTakedown(id) {
       <h3>Actions</h3>
       <div class="row" id="tdacts">
         ${t.status === "draft" ? `<button id="tdapprove">Approve</button>` : ""}
-        ${t.status === "approved" ? `<button id="tdsubmit">Submit</button>` : ""}
+        ${t.status === "approved" ? `<button id="tdsubmit">Submit report</button>` : ""}
         ${t.status === "submitted" || t.status === "acknowledged" ? `
           <button class="ghost" data-mark="acknowledged">Ack</button>
           <button class="ghost" data-mark="taken_down">Taken down</button>
@@ -1560,7 +1684,7 @@ async function pageAlerts(el) {
           <td class="small">${(r.channel_ids || []).map((id) => esc(chMap[id] || id)).join(", ") || "—"}</td>
           <td>${r.enabled ? '<span class="pill sev-low">on</span>' : '<span class="pill st-closed">off</span>'}</td>
           <td class="row-actions"><button class="ghost small" data-rdel="${esc(r.id)}">Delete</button></td>
-        </tr>`).join("")}</tbody></table>` : `<div class="empty">No rules yet — new tenants start with none</div>`}`;
+        </tr>`).join("")}</tbody></table>` : `<div class="empty">No rules yet. New tenants start with none.</div>`}`;
     $("#newRule", panel).onclick = () => {
       const body = openDrawer("New rule", `
         <form id="rform" class="stack">
