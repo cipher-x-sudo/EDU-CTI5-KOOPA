@@ -122,6 +122,11 @@ const ICON = {
   search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.8-4.8",
   out: "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10",
   theme: "M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z",
+  menu: "M4 5h16M4 12h16M4 19h16",
+  star: "m12 3 2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.9L6.6 19.6l1-6L3.3 9.4l6-.9z",
+  chev: "m9 6 6 6-6 6",
+  trendup: "M3 14l5-5 3 3 5-6M12 6h4v4",
+  trenddown: "M3 6l5 5 3-3 5 6M12 14h4v-4",
 };
 const icon = (n) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 
@@ -182,28 +187,62 @@ function renderLogin(error = "") {
   };
 }
 
+const MODULE_ICON = { brand: "exposure", identity: "identity", darkweb: "darkweb", surface: "surface", fraud: "fraud", ai_threats: "aithreats", core: "findings" };
+const SEV_LETTER = { critical: "C", high: "H", medium: "M", low: "L", info: "I" };
+const railRow = (href, lead, title, sub, attrs = "") =>
+  `<li><a class="rail-item" href="${href}" ${attrs} title="${esc(title)}">${lead}<span class="rail-txt"><span class="rail-t">${esc(title)}</span>${sub ? `<span class="rail-s">${esc(sub)}</span>` : ""}</span></a></li>`;
+
+// Right rail: real KOOPA data in the SnowUI Notifications / Activities / Contacts layout.
+async function loadRail() {
+  const rail = $("#rail");
+  if (!rail) return;
+  const [findings, people] = await Promise.all([
+    attempt(() => api("/v1/findings?limit=20")),
+    attempt(() => api("/v1/identity/people?limit=6")),
+  ]);
+  const items = failed(findings) ? [] : (findings.items || []);
+  const notes = [...items].sort((a, b) => (b.risk_score || 0) - (a.risk_score || 0)).slice(0, 4);
+  const acts = [...items].sort((a, b) => new Date(b.last_seen) - new Date(a.last_seen)).slice(0, 5);
+  const ppl = failed(people) ? [] : (people.items || []);
+  const noteHtml = notes.map((f) => railRow("#", `<span class="rail-ico">${icon(MODULE_ICON[f.module] || "findings")}</span>`, f.title, ago(f.last_seen), `data-finding="${esc(f.id)}"`)).join("");
+  const actHtml = acts.map((f) => railRow("#", `<span class="rail-ava ava-${esc(f.severity)}">${SEV_LETTER[f.severity] || "•"}</span>`, f.title, ago(f.last_seen), `data-finding="${esc(f.id)}"`)).join("");
+  const pplHtml = ppl.map((p) => {
+    const name = p.display || (p.person_key || "Identity").slice(0, 12);
+    const initial = (name.replace(/[^A-Za-z0-9]/g, "").slice(0, 1) || "•").toUpperCase();
+    return railRow("#/identity", `<span class="rail-ava">${esc(initial)}</span>`, name);
+  }).join("");
+  rail.innerHTML = `
+    <section class="rail-sec"><h2>Notifications</h2>${noteHtml ? `<ul class="rail-list">${noteHtml}</ul>` : `<p class="rail-empty">${failed(findings) ? "Findings didn't load." : "No findings yet."}</p>`}</section>
+    <section class="rail-sec"><h2>Activities</h2>${actHtml ? `<ul class="rail-list">${actHtml}</ul>` : `<p class="rail-empty">${failed(findings) ? "Findings didn't load." : "No activity yet."}</p>`}</section>
+    <section class="rail-sec rail-contacts"><h2>Contacts</h2>${pplHtml ? `<ul class="rail-list">${pplHtml}</ul>` : `<p class="rail-empty">${failed(people) ? "Identity data didn't load." : "No exposed people yet."}</p>`}</section>`;
+  bindFindingLinks(rail);
+}
+
 function start() {
   let group = "";
   const nav = PAGES.map((p) => p.group ? ((group = p.group), `<h2>${p.group}</h2>`) :
-    `<a href="#/${p.id}" data-page="${p.id}" data-group="${group}" title="${p.title}">${icon(p.id)}<span>${p.title}</span></a>`).join("");
+    `<a href="#/${p.id}" data-page="${p.id}" data-group="${group}" title="${p.title}"><span class="chev" aria-hidden="true">›</span>${icon(p.id)}<span>${p.title}</span></a>`).join("");
   $("#root").innerHTML = `
     <a class="skip" href="#" id="skip">Skip to content</a>
     <div class="shell">
       <aside class="side" id="side" aria-label="Primary">
-        <div class="ws"><span class="mark" aria-hidden="true">K</span><div><b>KOOPA</b><small>Threat intelligence</small></div></div>
-        <button class="search" id="jump" type="button" aria-label="Search pages and findings (Ctrl K)">${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
+        <div class="ws"><span class="mark" aria-hidden="true">K</span><b>KOOPA</b></div>
         <nav class="nav">${nav}</nav>
-        <div class="side-foot">
-          <span class="health" id="health">Checking API…</span>
-          <button class="side-btn" id="theme" type="button">${icon("theme")}<span>Dark mode</span></button>
-          <button class="side-btn" id="logout" type="button">${icon("out")}<span>Sign out</span></button>
-        </div>
+        <div class="side-foot"><span class="health" id="health">Checking API…</span></div>
       </aside>
       <div class="content">
-        <header class="top"><button class="menu-btn ghost" id="menuBtn" type="button" aria-controls="side" aria-expanded="false">Menu</button><div class="crumb" id="crumb"></div><div class="top-actions" id="topActions"></div></header>
+        <header class="top">
+          <button class="menu-btn icon-btn" id="menuBtn" type="button" aria-controls="side" aria-expanded="false" aria-label="Menu">${icon("menu")}</button>
+          <span class="top-star" aria-hidden="true">${icon("star")}</span>
+          <div class="crumb" id="crumb"></div>
+          <button class="search" id="jump" type="button" aria-label="Search pages and findings (Ctrl K)">${icon("search")}<span>Search</span><kbd>Ctrl K</kbd></button>
+          <button class="icon-btn" id="theme" type="button" aria-label="Dark mode" title="Dark mode">${icon("theme")}<span class="sr-only">Dark mode</span></button>
+          <button class="icon-btn" id="logout" type="button" aria-label="Sign out" title="Sign out">${icon("out")}</button>
+        </header>
         <div class="offline" id="offline" role="status" hidden>Can't reach the KOOPA API. Checking again every 30 seconds; what's on screen may be out of date.</div>
         <main class="main" id="page" tabindex="-1"></main>
       </div>
+      <aside class="rail" id="rail" aria-label="Workspace activity"></aside>
       <div class="side-scrim" id="sideScrim" hidden></div>
     </div>
     <dialog class="palette" id="palette" aria-label="Jump to">
@@ -228,7 +267,12 @@ function start() {
   $(".nav").addEventListener("click", (e) => { if (e.target.closest("a")) setMenu(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && document.body.classList.contains("nav-open")) { setMenu(false); menu.focus(); } });
   const themeBtn = $("#theme");
-  const themeLabel = () => { $("span", themeBtn).textContent = document.documentElement.dataset.theme === "dark" ? "Light mode" : "Dark mode"; };
+  const themeLabel = () => {
+    const t = document.documentElement.dataset.theme === "dark" ? "Light mode" : "Dark mode";
+    $("span", themeBtn).textContent = t;
+    themeBtn.setAttribute("aria-label", t);
+    themeBtn.title = t;
+  };
   themeLabel();
   themeBtn.onclick = () => { setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"); themeLabel(); };
   bindPalette();
@@ -253,6 +297,7 @@ function start() {
   });
   window.onhashchange = route;
   route();
+  loadRail().catch(() => {});
 }
 
 // Keeps view state (filters, page, tab) in the hash without re-rendering.
@@ -268,7 +313,7 @@ let lastLoad = null, prevLoad = null;
 const kpiPrev = {};
 const isFresh = (f) => prevLoad != null && new Date(f.first_seen) > prevLoad;
 function markFreshKpis(el, pageId) {
-  $$(".kpi", el).forEach((k) => {
+  $$(".kpi, .stat-tile", el).forEach((k) => {
     const b = $("b", k), key = pageId + "|" + ($("span", k)?.textContent || "");
     if (!b) return;
     if (key in kpiPrev && kpiPrev[key] !== b.textContent) b.classList.add("fresh", "keep-motion");
@@ -282,8 +327,7 @@ async function route() {
   const page = PAGES.find((p) => p.id === id) || PAGES[1];
   let current;
   $$(".nav a").forEach((a) => { const on = a.dataset.page === page.id; if (on) { a.setAttribute("aria-current", "page"); current = a; } else a.removeAttribute("aria-current"); });
-  $("#crumb").innerHTML = `${esc(current?.dataset.group || "")} / <b>${esc(page.title)}</b>`;
-  $("#topActions").innerHTML = page.id === "overview" ? `<span class="range">Last 30 days</span><a class="btn" href="#/findings">Open findings queue</a>` : "";
+  $("#crumb").innerHTML = `${esc(current?.dataset.group || "")} <i>/</i> <b>${esc(page.title)}</b>`;
   document.body.dataset.page = page.id;
   document.title = `${page.title} - KOOPA`;
   const el = $("#page");
@@ -374,21 +418,90 @@ function bars(data, colors = {}) {
     <div class="bar"><span>${label(k)}</span><div class="track"><div class="fill" style="width:${(100 * v) / max}%;background:${colors[k] || "var(--color-cool)"}"></div></div><span class="n">${v}</span></div>`).join("")}</div>`;
 }
 function donut(data, colors) {
-  const total = Object.values(data).reduce((a, b) => a + b, 0);
+  const entries = Object.entries(data);
+  const total = entries.reduce((a, [, v]) => a + v, 0);
+  const r = 44, c = 2 * Math.PI * r, gap = 3;
   let acc = 0;
-  const r = 42, c = 2 * Math.PI * r;
-  const arcs = Object.entries(data).filter(([, v]) => v > 0).map(([k, v]) => {
-    const len = (v / total) * c;
-    const s = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${colors[k]}" stroke-width="16" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-acc}" transform="rotate(-90 60 60)"/>`;
+  const arcs = entries.filter(([, v]) => v > 0).map(([k, v]) => {
+    const len = (v / total) * c, dash = Math.max(0.5, len - gap);
+    const s = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${colors[k]}" stroke-width="15" stroke-dasharray="${dash} ${c - dash}" stroke-dashoffset="${-acc}" transform="rotate(-90 60 60)"/>`;
     acc += len;
     return s;
   }).join("");
-  return `<div class="donut"><svg width="120" height="120" viewBox="0 0 120 120"><circle class="ring" r="${r}" cx="60" cy="60" fill="none" stroke-width="16"/>${arcs}
-    <text class="total" x="60" y="62" text-anchor="middle">${total}</text><text class="unit" x="60" y="78" text-anchor="middle">findings</text></svg>
-    <div class="legend">${Object.entries(data).map(([k, v]) => `<div><i style="background:${colors[k]}"></i>${label(k)} <b>${v}</b></div>`).join("")}</div></div>`;
+  const labelText = entries.map(([k, v]) => `${label(k)} ${total ? Math.round((v / total) * 100) : 0}%`).join(", ");
+  return `<div class="donut"><svg width="128" height="128" viewBox="0 0 120 120" role="img" aria-label="${esc(labelText)}"><circle class="ring" r="${r}" cx="60" cy="60" fill="none" stroke-width="15"/>${arcs}</svg>
+    <div class="legend">${entries.map(([k, v]) => `<div><i style="background:${colors[k]}"></i><span>${label(k)}</span><b>${total ? ((v / total) * 100).toFixed(1) : "0.0"}%</b></div>`).join("")}</div></div>`;
 }
 
 // ------------------------------------------------------------------ Overview
+
+const STAT_COLOR = { critical: "var(--chart-3)", high: "var(--chart-4)", medium: "var(--chart-5)", low: "var(--chart-2)", info: "var(--chart-1)" };
+const STATUS_COLOR = { new: "var(--chart-3)", triaged: "var(--chart-4)", in_progress: "var(--chart-5)", resolved: "var(--chart-6)", false_positive: "var(--chart-1)" };
+const WEEK_MS = 7 * 86400000;
+function niceMax(v) {
+  if (v <= 30) return Math.ceil(v / 3) * 3;
+  const pow = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * pow >= v) return m * pow;
+  return 10 * pow;
+}
+const axisNum = (n) => (n >= 1000 ? Math.round(n / 100) / 10 + "K" : String(Math.round(n)));
+function smoothPath(pts) {
+  if (!pts.length) return "";
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+// SnowUI line chart: solid primary line with a soft area fill, dotted comparison line.
+function lineChart(labels, a, b) {
+  const W = 600, H = 216, L = 36, R = 10, T = 12, B = 28;
+  const max = niceMax(Math.max(1, ...a, ...b));
+  const stepX = (W - L - R) / Math.max(1, labels.length - 1);
+  const px = (i) => L + i * stepX, py = (v) => T + (H - T - B) * (1 - v / max);
+  const ptsA = a.map((v, i) => [px(i), py(v)]), ptsB = b.map((v, i) => [px(i), py(v)]);
+  const dA = smoothPath(ptsA), dB = smoothPath(ptsB);
+  const area = `${dA} L${px(a.length - 1).toFixed(1)},${(H - B).toFixed(1)} L${L.toFixed(1)},${(H - B).toFixed(1)} Z`;
+  const ticks = [0, 1 / 3, 2 / 3, 1].map((f) => `<text class="ov-tick" x="0" y="${(py(max * f) + 4).toFixed(1)}">${axisNum(max * f)}</text>`).join("");
+  const xl = labels.map((l, i) => `<text class="ov-tick" x="${px(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>`).join("");
+  return `<svg class="ov-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Findings trend over the last 8 weeks">
+    <defs><linearGradient id="ovgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--color-ink)" stop-opacity="0.16"/><stop offset="1" stop-color="var(--color-ink)" stop-opacity="0"/></linearGradient></defs>
+    ${ticks}${xl}
+    <path d="${area}" fill="url(#ovgrad)"/>
+    <path d="${dB}" fill="none" stroke="var(--chart-1)" stroke-width="1.3" stroke-dasharray="2 4" stroke-linecap="round"/>
+    <path d="${dA}" fill="none" stroke="var(--color-ink)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+}
+function vbars(data, colors) {
+  const entries = Object.entries(data);
+  const top = niceMax(Math.max(1, ...entries.map(([, v]) => v)));
+  const aria = entries.map(([k, v]) => `${label(k)} ${v}`).join(", ");
+  return `<div class="vbars" role="img" aria-label="${esc(aria)}">
+    <div class="vaxis" aria-hidden="true"><span>${axisNum(top)}</span><span>${axisNum((top * 2) / 3)}</span><span>${axisNum(top / 3)}</span><span>0</span></div>
+    <div class="vcols">${entries.map(([k, v]) => `<div class="vcol"><div class="vslot"><i style="height:${v > 0 ? Math.max(3, Math.round((v / top) * 100)) : 0}%;background:${colors[k] || "var(--chart-1)"}" title="${esc(label(k))}: ${v}"></i></div><span class="vname">${label(k)}</span></div>`).join("")}</div>
+  </div>`;
+}
+function weekBuckets(items) {
+  const now = Date.now();
+  const buckets = Array.from({ length: 8 }, (_, i) => {
+    const end = now - (7 - i) * WEEK_MS;
+    return { start: end - WEEK_MS, end, all: 0, hi: 0, riskSum: 0, riskMax: 0, riskN: 0 };
+  });
+  for (const f of items) {
+    const t = new Date(f.first_seen).getTime();
+    if (!isFinite(t)) continue;
+    const b = buckets.find((x) => t >= x.start && t < x.end);
+    if (!b) continue;
+    b.all += 1;
+    if (f.severity === "critical" || f.severity === "high") b.hi += 1;
+    const r = Number(f.risk_score) || 0;
+    b.riskSum += r; b.riskMax = Math.max(b.riskMax, r); b.riskN += 1;
+  }
+  return { buckets, labels: buckets.map((b) => new Date(b.start).toLocaleDateString(undefined, { month: "short", day: "numeric" })) };
+}
 
 async function pageOverview(el) {
   const [brief, numbers, coverage, cases, all, tds] = await Promise.all([
@@ -399,7 +512,6 @@ async function pageOverview(el) {
     attempt(() => api("/v1/findings?limit=500")),
     attempt(() => api("/v1/takedowns?limit=8")),
   ]);
-  const kv = (src, val, sub) => failed(src) ? `<b>—</b><small>Didn't load</small>` : `<b>${val}</b><small>${sub}</small>`;
   const d = (!failed(brief) && brief?.digest) || {};
   const t = d.totals || {};
   const sev = d.by_severity || {};
@@ -421,20 +533,68 @@ async function pageOverview(el) {
         <div class="m">${label(f.module)}, ${label(f.severity)}, risk <span class="mono">${esc(f.risk_score)}</span></div></a>`).join("")
       : `<div class="none">Nothing here</div>`}</section>`;
   }).join("");
-  const sevs = SEVERITIES.filter((s) => items.some((f) => f.severity === s));
+
+  // SnowUI top: four pastel tiles, line chart, module mini-bars, severity bars, status donut, recent findings.
+  const tile = (cls, href, name, val, delta, ok) => `<a class="stat-tile ${cls}" href="${href}">
+    <span class="stat-label">${name}</span>
+    <span class="stat-row"><b>${ok ? esc(val) : "—"}</b><span class="delta">${ok ? esc(delta) : "Didn't load"}${ok ? icon("trendup") : ""}</span></span></a>`;
+  const modMap = Object.entries(failed(brief) ? items.reduce((o, f) => ((o[f.module] = (o[f.module] || 0) + 1), o), {}) : (d.by_module || {})).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const modMax = Math.max(1, ...modMap.map(([, v]) => v));
+  const modHtml = modMap.map(([m, n]) => `<div class="mini-row" title="${label(m)}: ${n}"><span class="mini-name">${label(m)}</span><span class="mini" aria-hidden="true"><i style="width:${Math.round((n / modMax) * 100)}%"></i></span><span class="visually-hidden">${n}</span></div>`).join("");
+  const sevMap = SEVERITIES.reduce((o, s) => { o[s] = failed(brief) ? items.filter((f) => f.severity === s).length : (sev[s] ?? 0); return o; }, {});
+  const sevTotal = Object.values(sevMap).reduce((a, b) => a + b, 0);
+  const statusMap = FINDING_STATUSES.reduce((o, s) => { o[s] = items.filter((f) => f.status === s).length; return o; }, {});
+  const statusTotal = Object.values(statusMap).reduce((a, b) => a + b, 0);
+  const { buckets, labels } = weekBuckets(items);
+  const cumulative = (key) => { let sum = 0; return buckets.map((b) => (sum += b[key])); };
+  const series = {
+    weekly: { a: buckets.map((b) => b.all), b: buckets.map((b) => b.hi), la: "All findings", lb: "High & critical" },
+    cumulative: { a: cumulative("all"), b: cumulative("hi"), la: "All findings", lb: "High & critical" },
+    risk: { a: buckets.map((b) => (b.riskN ? Math.round(b.riskSum / b.riskN) : 0)), b: buckets.map((b) => b.riskMax), la: "Average risk", lb: "Peak risk" },
+  };
+  const recent = [...items].sort((a, b) => new Date(b.first_seen) - new Date(a.first_seen)).slice(0, 6);
+
   el.innerHTML = `
-    <div class="page-head"><h1>Overview</h1><p class="muted">External threat exposure across brand, identity, dark web, attack surface and fraud.</p></div>
-    <section class="kpis" aria-label="Key figures">
-      <a class="card kpi" style="--c:var(--color-accent)" href="#/findings"><span>Open findings</span>${kv(brief, t.open_findings ?? "—", `${t.new_findings ?? 0} new this period`)}</a>
-      <a class="card kpi" style="--c:var(--sev-critical)" href="#/findings?severity=critical"><span>Critical</span>${kv(brief, sev.critical ?? 0, `${sev.high ?? 0} high`)}</a>
-      <a class="card kpi" style="--c:var(--sev-high)" href="#/cases"><span>Cases opened</span>${kv(brief, t.cases_opened ?? 0, `${failed(cases) ? "—" : cases.total} total`)}</a>
-      <a class="card kpi" style="--c:var(--sev-low)" href="#/fraud"><span>Scam numbers</span>${kv(numbers, numbers.total, "reported by customers")}</a>
-      <a class="card kpi" style="--c:var(--color-cool)" href="#/detection"><span>ATT&amp;CK coverage</span>${kv(coverage, covPct == null ? "—" : covPct + "%", `${coverage?.summary?.gaps ?? 0} gaps observed`)}</a>
+    <div class="ov-head"><h1>Overview</h1><span class="date-pill">Last 30 days ${icon("chev")}</span></div>
+    <section class="ov-tiles" aria-label="Key figures">
+      ${tile("tile-a", "#/findings", "Open findings", t.open_findings ?? "—", `${t.new_findings ?? 0} new`, !failed(brief))}
+      ${tile("tile-b", "#/findings?severity=critical", "Critical", sev.critical ?? 0, `${sev.high ?? 0} high`, !failed(brief))}
+      ${tile("tile-a", "#/cases", "Cases opened", t.cases_opened ?? 0, `${failed(cases) ? "—" : cases.total} total`, !failed(brief))}
+      ${tile("tile-b", "#/detection", "ATT&amp;CK coverage", covPct == null ? "—" : covPct + "%", `${coverage?.summary?.gaps ?? 0} gaps`, !failed(coverage))}
     </section>
+    <div class="ov-grid">
+      <section class="block span-3">
+        <div class="chart-tabs" role="tablist" aria-label="Findings trend">
+          <button type="button" class="chart-tab on" role="tab" aria-selected="true" data-ov="weekly">New findings</button>
+          <button type="button" class="chart-tab" role="tab" aria-selected="false" data-ov="cumulative">Cumulative</button>
+          <button type="button" class="chart-tab" role="tab" aria-selected="false" data-ov="risk">Risk score</button>
+          <span class="chart-sep" aria-hidden="true"></span>
+          <span class="chart-legend"><i aria-hidden="true"></i><span id="ovLegA">All findings</span></span>
+          <span class="chart-legend"><i class="dash" aria-hidden="true"></i><span id="ovLegB">High &amp; critical</span></span>
+        </div>
+        <div class="line-chart" id="ovLine">${failed(all) ? failHtml(all) : lineChart(labels, series.weekly.a, series.weekly.b)}</div>
+      </section>
+      <section class="block span-1">
+        <h2 class="block-title">Top modules</h2>
+        ${failed(brief) && failed(all) ? failHtml(brief) : modHtml ? `<div class="mini-bars">${modHtml}</div>` : emptyHtml("No findings by module in the last 30 days.")}
+      </section>
+      <section class="block span-2">
+        <h2 class="block-title">Findings by severity</h2>
+        ${sevTotal ? vbars(sevMap, STAT_COLOR) : emptyHtml("No active findings in the last 30 days.")}
+      </section>
+      <section class="block span-2">
+        <h2 class="block-title">Findings by status</h2>
+        ${statusTotal ? donut(statusMap, STATUS_COLOR) : emptyHtml("No findings yet. Collectors add them as they run.")}
+      </section>
+      <section class="block span-4">
+        <header class="card-head"><h2 class="block-title">Recent findings</h2><a href="#/findings">View all</a></header>
+        ${failed(all) ? failHtml(all) : recent.length ? findingsTable(recent) : emptyHtml("No findings yet. Collectors add them as they run.", COLLECTORS)}
+      </section>
+    </div>
     <div class="row2">
       <section class="card"><header class="card-head"><h2>Threat radar</h2><a href="#/findings">All findings</a></header>
         <div class="radar-wrap">${failed(all) ? failHtml(all) : items.length ? radar(items) : emptyHtml("No findings on the radar yet. Run the collectors to fill it.", COLLECTORS)}</div>
-        <div class="legend">${sevs.map((s) => `<span><i style="--c:${SEV_COLOR[s]}"></i>${label(s)}</span>`).join("")}<span>Closer to the centre means a higher risk score</span></div></section>
+        <div class="legend">${SEVERITIES.filter((s) => items.some((f) => f.severity === s)).map((s) => `<span><i style="--c:${SEV_COLOR[s]}"></i>${label(s)}</span>`).join("")}<span>Closer to the centre means a higher risk score</span></div></section>
       <section class="card"><header class="card-head"><h2>Incoming</h2><a href="#/findings">View all</a></header>
         ${failed(all) ? failHtml(all) : feed.length ? `<ul class="feed">${feed.map((f) => `<li><a href="#" data-finding="${esc(f.id)}"><i style="--c:${SEV_COLOR[f.severity] || "var(--sev-info)"}"></i><span>
           <span class="t">${esc(f.title)}</span><span class="m">${label(f.severity)}, ${label(f.module)}, ${ago(f.last_seen)}</span></span></a></li>`).join("")}</ul>` : emptyHtml("No findings yet. Collectors add them as they run.", COLLECTORS)}</section>
@@ -451,6 +611,18 @@ async function pageOverview(el) {
         <li><span class="tag">${label(n.kind)}</span> <a href="#" data-finding="${esc(n.finding_id)}">${esc(n.title)}</a><div class="muted small">${esc(n.detail)}</div></li>`).join("")}</ul>` : emptyHtml("Nothing notable changed in the last 30 days.")}</section>
       <section class="card"><header class="card-head"><h2>Biggest detection gaps</h2><a href="#/detection">Detection</a></header>${failed(coverage) ? failHtml(coverage) : gapsTable((coverage?.gaps || []).slice(0, 5))}</section>
     </div>`;
+
+  if (!failed(all)) {
+    const chartBox = $("#ovLine", el);
+    const drawChart = (key) => {
+      const s = series[key] || series.weekly;
+      chartBox.innerHTML = lineChart(labels, s.a, s.b);
+      $("#ovLegA", el).textContent = s.la;
+      $("#ovLegB", el).textContent = s.lb;
+      $$(".chart-tab", el).forEach((b) => { const on = b.dataset.ov === key; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
+    };
+    $$(".chart-tab", el).forEach((b) => (b.onclick = () => drawChart(b.dataset.ov)));
+  }
   bindFindingLinks(el);
 }
 

@@ -1,50 +1,65 @@
+/* KOOPA design tokens: SnowUI Dashboard Design System (Figma GEq5o5GE5RfYiWkltc6pSr).
+   White frame, #f9f9fa blocks, 10% hairlines, Inter, pastel stat tiles, radius 20.
+   One token set, two colourways: light (default) and dark (#333 frame, 4% white blocks). */
 :root {
   color-scheme: light;
-  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
-  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
-  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 28px; --space-2xl: 40px; --space-3xl: 64px; --space-4xl: 96px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem; --text-xl: 1.25rem; --text-2xl: 1.5rem; --text-3xl: 2rem;
+  --text-display-s: 1.25rem; --text-display: 1.5rem; --text-section: 0.875rem; --text-title: 0.875rem; --text-lead: 0.875rem;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-press: 90ms; --dur-micro: 120ms; --dur-enter: 180ms; --dur-glow: 1200ms; --dur-short: 220ms; --dur-long: 420ms;
-  --color-error: oklch(72% 0.15 27); --color-success: oklch(76% 0.13 150);
+  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: var(--font-display);
+  --font-outlier: var(--font-display);
   --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
-  --color-paper: #fbfbfc; --color-paper-2: #ffffff; --color-paper-3: #f3f4f6;
-  --color-ink: #111827; --color-ink-2: #374151; --color-muted: #5f6672;
-  --color-rule: #e5e7eb; --color-rule-2: #d1d5db; --color-hover: #e9ebef;
-  --color-accent: #2650e6; --color-accent-ink: #ffffff; --color-accent-soft: #e9eefe; --color-accent-text: #2650e6; --color-focus: #2650e6;
-  --color-cool: #2650e6; --color-cool-soft: #e9eefe;
-  --color-ok: #15803d; --color-ok-soft: #dcfce7; --color-bad: #dc2626; --color-bad-soft: #fee2e2;
-  --font-display: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; --font-body: var(--font-display);
-  --font-outlier: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
-  --radius-card: 6px; --radius-pill: 4px; --rule-hair: 1px;
-  --shadow-card: 0 1px 2px #1118270d; --shadow-pop: 0 8px 24px #11182724;
-  --tracking-display: -0.02em; --display-weight: 600;
+
+  /* SnowUI surfaces */
+  --color-paper: #ffffff; --color-paper-2: #ffffff; --color-paper-3: #f5f5f6;
+  --color-block: #f9f9fa;
+  --color-ink: #000000; --color-ink-2: #333333; --color-muted: #6f6f6f;
+  --color-rule: #0000001a; --color-rule-2: #00000026; --color-hover: #0000000f;
+  --color-accent: #000000; --color-accent-ink: #ffffff; --color-accent-soft: #0000000f; --color-accent-text: #000000; --color-focus: #33d1ff;
+  --color-cool: #33d1ff; --color-cool-soft: #e6f1fd;
+  --color-ok: #178a50; --color-ok-soft: #e3f6ec; --color-bad: #d92d20; --color-bad-soft: #fde8e6;
+
+  /* SnowUI stat tiles (pastel in both themes) and chart palette */
+  --tile-1: #e6f1fd; --tile-2: #edeefc; --tile-ink: #000000;
+  --chart-1: #a0bce8; --chart-2: #6be6d3; --chart-3: #000000; --chart-4: #33d1ff; --chart-5: #b899eb; --chart-6: #71dd8c;
+  --black-4: #0000000a; --black-10: #0000001a; --black-20: #00000033; --black-40: #00000066; --black-80: #000000cc;
+
+  /* KOOPA severity and entity colours on SnowUI's light ground */
+  --sev-critical: #d92d20; --sev-high: #c4320a; --sev-medium: #a16207; --sev-low: #217a48; --sev-info: #6b7280;
+  --sev-critical-ink: #b42318; --sev-high-ink: #b93815; --sev-medium-ink: #8f5600; --sev-low-ink: #17643a;
+  --st-blue: #0b6bcb; --st-purple: #6e56cf; --st-green: #178a50; --st-amber: #b54708; --st-cyan: #0e7490;
+  --p-blue: #e6f1fd; --p-lime: #e4f6e9; --p-sun: #fff3d6; --p-coral: #ffe7e0; --p-mint: #dcf5ec; --p-slate: #f0f0f2;
+  --node-domain: #0e7490; --node-url: #1a73e8; --node-ip: #c2410c; --node-phone: #d92d20;
+  --node-email: #7c3aed; --node-file: #6b7280; --node-pattern: #000000; --node-wallet: #a16207; --node-other: #9ca3af;
+  --color-scrim: #00000059;
+
+  --radius-card: 20px; --radius-pill: 12px; --rule-hair: 1px;
+  --shadow-card: none; --shadow-pop: 0 8px 24px #0000001f;
+  --tracking-display: -0.01em; --display-weight: 600;
 }
 
-/* KOOPA additions: severity, module tiles and graph entity colours, kept as tokens so both colourways stay in step. */
-:root {
-  --sev-critical: #dc2626; --sev-high: #ea7a0c; --sev-medium: #ca8a04; --sev-low: #2f8f5b; --sev-info: #8a919e;
-  --sev-critical-ink: #b91c1c; --sev-high-ink: #b03a0a; --sev-medium-ink: #8a5306; --sev-low-ink: #166534;
-  --p-blue: #e8eeff; --p-lime: #eef8d4; --p-sun: #fff4cc; --p-coral: #ffe6e1; --p-mint: #dff5ec; --p-slate: #eceff4;
-  --node-domain: #0e7490; --node-url: #2650e6; --node-ip: #ea7a0c; --node-phone: #dc2626;
-  --node-email: #9333ea; --node-file: #6b7280; --node-pattern: #111827; --node-wallet: #ca8a04; --node-other: #9ca3af;
-  --color-scrim: #11182759;
-}
-
-/* dark colourway: the same roles on a slate ground */
+/* dark colourway: #333 frame, 4% white blocks, 15% white hairlines, same pastel tiles */
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-paper: #0f1115; --color-paper-2: #171a20; --color-paper-3: #12151a;
-  --color-ink: #f3f4f6; --color-ink-2: #d1d5db; --color-muted: #9ca3af;
-  --color-rule: #262a33; --color-rule-2: #363b46; --color-hover: #1f232b;
-  --color-accent: #5b7cfa; --color-accent-ink: #0b1020; --color-accent-soft: #1d2647; --color-accent-text: #93a8ff; --color-focus: #7d96ff;
-  --color-cool: #7d96ff; --color-cool-soft: #1d2647;
-  --color-ok: #4ade80; --color-ok-soft: #12291b; --color-bad: #f87171; --color-bad-soft: #2d1616;
-  --shadow-card: none; --shadow-pop: 0 8px 24px #00000066;
-  --sev-critical: #f87171; --sev-high: #fb923c; --sev-medium: #facc15; --sev-low: #4ade80;
-  --sev-critical-ink: #fca5a5; --sev-high-ink: #fdba74; --sev-medium-ink: #fde047; --sev-low-ink: #86efac;
-  --p-blue: #1d2647; --p-lime: #1f2a12; --p-sun: #2b2510; --p-coral: #2d1a17; --p-mint: #112a22; --p-slate: #1e222a;
-  --node-domain: #22d3ee; --node-url: #7d96ff; --node-ip: #fb923c; --node-phone: #f87171;
-  --node-email: #c084fc; --node-file: #9ca3af; --node-pattern: #e5e7eb; --node-wallet: #facc15; --node-other: #6b7280;
+  --color-paper: #333333; --color-paper-2: #3d3d3d; --color-paper-3: #444444;
+  --color-block: #ffffff0a;
+  --color-ink: #ffffff; --color-ink-2: #e6e6e6; --color-muted: #b0b0b0;
+  --color-rule: #ffffff26; --color-rule-2: #ffffff33; --color-hover: #ffffff1a;
+  --color-accent: #ffffff; --color-accent-ink: #000000; --color-accent-soft: #ffffff1a; --color-accent-text: #ffffff; --color-focus: #33d1ff;
+  --color-cool: #33d1ff; --color-cool-soft: #ffffff14;
+  --color-ok: #71dd8c; --color-ok-soft: #ffffff0f; --color-bad: #ff8a80; --color-bad-soft: #3a2626;
+  --chart-3: #4d4d4d;
+  --black-4: #ffffff0a; --black-10: #ffffff1a; --black-20: #ffffff33; --black-40: #ffffff66; --black-80: #ffffffcc;
+  --sev-critical: #ff8a80; --sev-high: #ffb374; --sev-medium: #e8c35a; --sev-low: #71dd8c; --sev-info: #a3a3a3;
+  --sev-critical-ink: #ff9d94; --sev-high-ink: #ffbe88; --sev-medium-ink: #ebcd76; --sev-low-ink: #8fe5a3;
+  --st-blue: #7cc4ff; --st-purple: #b899eb; --st-green: #71dd8c; --st-amber: #f5b04c; --st-cyan: #6be6d3;
+  --p-blue: #ffffff14; --p-lime: #ffffff14; --p-sun: #ffffff14; --p-coral: #ffffff14; --p-mint: #ffffff14; --p-slate: #ffffff14;
+  --node-domain: #22d3ee; --node-url: #7aa7ff; --node-ip: #ffa657; --node-phone: #ff8a80;
+  --node-email: #c084fc; --node-file: #9ca3af; --node-pattern: #ffffff; --node-wallet: #e8c35a; --node-other: #6b7280;
   --color-scrim: #000000a6;
+  --shadow-card: none; --shadow-pop: 0 8px 24px #00000080;
 }
