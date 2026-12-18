@@ -425,7 +425,7 @@ function findingsTable(items, compact = false) {
   if (!items.length) return `<div class="empty">No findings</div>`;
   return `<div class="tbl-wrap"><table><thead><tr><th>Severity</th><th>Finding</th><th>Risk</th>${compact ? "" : "<th>Module</th><th>Status</th>"}<th>Last seen</th></tr></thead><tbody>
     ${items.map((f) => `<tr class="click" tabindex="0" data-sev="${esc(f.severity)}" data-finding="${esc(f.id)}"><td>${sevPill(f.severity)}</td>
-      <td><div class="trunc">${esc(f.title)}</div><div class="muted small">${label(f.category)}${f.occurrences > 1 ? ` · seen ${f.occurrences}×` : ""}</div></td>
+      <td><div class="trunc">${esc(f.title)}</div><div class="muted small">${label(f.category)}${f.occurrences > 1 ? `, seen ${f.occurrences} times` : ""}</div></td>
       <td style="white-space:nowrap">${riskBar(f.risk_score)}</td>${compact ? "" : `<td>${label(f.module)}</td><td>${stPill(f.status)}</td>`}
       <td class="muted small">${ago(f.last_seen)}</td></tr>`).join("")}</tbody></table></div>`;
 }
@@ -482,7 +482,7 @@ async function pageFindings(el) {
 function pager(page, state) {
   const end = Math.min(page.total, state.offset + page.items.length);
   return `<div class="row" style="justify-content:space-between;margin-top:12px"><span class="muted small">${page.total ? state.offset + 1 : 0}–${end} of ${page.total}</span>
-    <div class="row"><button class="ghost small" data-pg="-1" ${state.offset === 0 ? "disabled" : ""}>‹ Prev</button><button class="ghost small" data-pg="1" ${end >= page.total ? "disabled" : ""}>Next ›</button></div></div>`;
+    <div class="row"><button class="ghost small" data-pg="-1" ${state.offset === 0 ? "disabled" : ""}>Previous</button><button class="ghost small" data-pg="1" ${end >= page.total ? "disabled" : ""}>Next</button></div></div>`;
 }
 function bindPager(el, state, load) {
   $$("[data-pg]", el).forEach((b) => b.onclick = () => { state.offset = Math.max(0, state.offset + Number(b.dataset.pg) * state.limit); load(); });
@@ -494,7 +494,7 @@ async function showFinding(id) {
   const m = f.match || {};
   const rf = f.risk_factors || {};
   body.innerHTML = `
-    <div class="row" style="margin-bottom:10px">${sevPill(f.severity)} ${stPill(f.status)} <span class="muted small">${label(f.module)} · ${label(f.category)}</span></div>
+    <div class="row" style="margin-bottom:10px">${sevPill(f.severity)} ${stPill(f.status)} <span class="muted small">${label(f.module)}, ${label(f.category)}</span></div>
     <h2>${esc(f.title)}</h2>
     <div class="grid g3" style="margin:12px 0">
       <div class="card kpi"><span class="label">Risk score</span><span class="value">${f.risk_score}</span></div>
@@ -564,7 +564,7 @@ async function showFinding(id) {
 // ------------------------------------------------------------------ Cases
 
 async function pageCases(el) {
-  el.innerHTML = header("Cases", "Group related findings into an investigation", `<button id="newCase">+ New case</button>`) + `<div class="card" id="clist">${skel()}</div>`;
+  el.innerHTML = header("Cases", "Group related findings into an investigation", `<button id="newCase">New case</button>`) + `<div class="card" id="clist">${skel()}</div>`;
   const load = async () => {
     const page = await api("/v1/cases?limit=100");
     $("#clist").innerHTML = page.items.length ? `<div class="tbl-wrap"><table><thead><tr><th>Severity</th><th>Title</th><th>Status</th><th>Assignee</th><th>Updated</th></tr></thead><tbody>
@@ -720,7 +720,7 @@ async function pageAssets(el) {
 // ------------------------------------------------------------------ Attack Surface
 
 async function pageSurface(el) {
-  el.innerHTML = header("Attack Surface", "Owned domains: subdomains, live services, CVE exposure, email authentication — active scans need per-asset consent") + `
+  el.innerHTML = header("Attack Surface", "Owned domains: subdomains, live services, CVE exposure, email authentication. Active scans need consent per asset") + `
     <div class="grid g4" style="margin-bottom:16px" id="sfcards">${skel()}</div>
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card span2"><h2>Host inventory</h2><div id="sfinv">${skel()}</div></div>
@@ -933,10 +933,10 @@ async function pageExposure(el) {
     try {
       const r = await api("/v1/exposure/analyze-url", { method: "POST", body: { url: fd.get("url").trim(), submit: fd.get("submit") === "on" } });
       const a = r.analysis || {};
-      $("#uout").innerHTML = `<div class="banner ${r.is_phishing ? "" : "ok"}"><b>${r.is_phishing ? "Likely phishing" : "No phishing verdict"}</b> · confidence ${Math.round(r.confidence * 100)}%${a.error ? ` · <span class="small">${esc(a.error)}</span>` : ""}</div>
+      $("#uout").innerHTML = `<div class="banner ${r.is_phishing ? "" : "ok"}"><b>${r.is_phishing ? "Likely phishing" : "No phishing verdict"}</b>, confidence ${Math.round(r.confidence * 100)}%${a.error ? `<div class="small">${esc(a.error)}</div>` : ""}</div>
         <dl class="kv">${["final_url", "status", "live", "title", "has_login_form", "has_password_field", "cross_domain_redirect", "external_form_action", "tls_verified", "brand_visual_match"].filter((k) => a[k] !== undefined && a[k] !== null && a[k] !== "").map((k) => `<dt>${label(k)}</dt><dd>${esc(a[k])}</dd>`).join("")}
         ${Object.keys(r.signals || {}).length ? `<dt>Signals</dt><dd>${Object.entries(r.signals).map(([k, v]) => `<span class="tag">${label(k)}${v === true ? "" : ": " + esc(v)}</span>`).join("")}</dd>` : ""}</dl>
-        ${r.submitted?.finding_id ? `<p><a href="#" data-finding="${esc(r.submitted.finding_id)}">Open the finding →</a></p>` : ""}`;
+        ${r.submitted?.finding_id ? `<p><a href="#" data-finding="${esc(r.submitted.finding_id)}">Open the finding</a></p>` : ""}`;
       bindFindingLinks($("#uout"));
     } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
   };
@@ -950,7 +950,7 @@ async function pageExposure(el) {
 // ------------------------------------------------------------------ Dark Web
 
 async function pageDarkWeb(el) {
-  el.innerHTML = header("Dark Web", "Ransomware leak-site claims and chatter — metadata only, never dumps") + `
+  el.innerHTML = header("Dark Web", "Ransomware leak-site claims and chatter. KOOPA keeps metadata only, never the dumps") + `
     <div class="grid g4" style="margin-bottom:16px" id="dwcards">${skel()}</div>
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card"><h2>Sources</h2><div id="dwstatus">${skel()}</div>
@@ -1016,7 +1016,7 @@ async function pageDarkWeb(el) {
     try {
       const r = await api(`/v1/darkweb/search?q=${encodeURIComponent(q)}`, { method: "POST" });
       $("#dwsearchout").innerHTML = `<div class="banner ok">Preview only (not stored): ${r.total} hit(s)</div>
-        ${(r.items || []).slice(0, 8).map((i) => `<div class="small"><b>${esc(i.victim)}</b> · ${esc(i.group)} · <span class="mono">${esc(i.domain || "—")}</span></div>`).join("") || "<div class='muted small'>No hits</div>"}`;
+        ${(r.items || []).slice(0, 8).map((i) => `<div class="small"><b>${esc(i.victim)}</b>, listed by ${esc(i.group)}, <span class="mono">${esc(i.domain || "—")}</span></div>`).join("") || "<div class='muted small'>No hits</div>"}`;
     } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
   };
   await load();
@@ -1025,7 +1025,7 @@ async function pageDarkWeb(el) {
 // ------------------------------------------------------------------ Identity
 
 async function pageIdentity(el) {
-  el.innerHTML = header("Identity Exposure", "Stealer logs, session cookies and secret leaks — identities stay masked until an analyst reveals them") + `
+  el.innerHTML = header("Identity Exposure", "Stealer logs, session cookies and secret leaks. Identities stay masked until an analyst reveals them") + `
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card"><h2>Sources</h2><div id="istatus">${skel()}</div>
         <h3 style="margin-top:12px">Hudson Rock domain check</h3>
@@ -1175,9 +1175,9 @@ async function pageFraud(el) {
       let text = esc(r.redacted_text);
       for (const cue of c.cues || []) if (cue.match) text = text.replace(new RegExp(esc(cue.match).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), (m) => `<span class="cue">${m}</span>`);
       const ents = Object.entries(r.entities || {}).filter(([, v]) => v.length);
-      $("#mout").innerHTML = `<div class="banner ${c.is_scam ? "" : "ok"}"><b>${c.is_scam ? "Scam" : "Probably not a scam"}</b> · ${label(c.label)} · score ${Math.round(c.score * 100)}% · language ${esc(c.language)}</div>
+      $("#mout").innerHTML = `<div class="banner ${c.is_scam ? "" : "ok"}"><b>${c.is_scam ? "Scam" : "Probably not a scam"}</b>: ${label(c.label)}, score ${Math.round(c.score * 100)}%, language ${esc(c.language)}</div>
         <p class="answer">${text}</p>
-        ${ents.length ? `<h3>Extracted</h3><dl class="kv">${ents.map(([k, v]) => `<dt>${label(k)}</dt><dd>${v.map((x) => `<span class="tag">${esc(x.value)}${x.attributes?.operator ? " · " + esc(x.attributes.operator) : ""}</span>`).join("")}</dd>`).join("")}</dl>` : ""}
+        ${ents.length ? `<h3>Extracted</h3><dl class="kv">${ents.map(([k, v]) => `<dt>${label(k)}</dt><dd>${v.map((x) => `<span class="tag">${esc(x.value)}${x.attributes?.operator ? " (" + esc(x.attributes.operator) + ")" : ""}</span>`).join("")}</dd>`).join("")}</dl>` : ""}
         ${r.brand ? `<p>Impersonates: <b>${esc(r.brand.value || JSON.stringify(r.brand))}</b></p>` : ""}`;
     } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
   };
@@ -1190,15 +1190,15 @@ async function pageAnalyst(el) {
   const status = await safe(() => api("/v1/analyst/status"));
   const llm = status?.llm?.configured;
   el.innerHTML = header("AI Analyst", "Turn reports into STIX, ask questions about your threats, get briefings") + `
-    ${llm ? `<div class="banner ok">Connected to ${esc(status.llm.provider)} · ${esc(status.llm.model)}</div>` :
+    ${llm ? `<div class="banner ok">Connected to ${esc(status.llm.provider)}, model ${esc(status.llm.model)}</div>` :
       `<div class="banner">No LLM key configured: report extraction and STIX export work; Ask and AI narratives need <code>KOOPA_ANTHROPIC_API_KEY</code>.</div>`}
-    <div class="tabs"><button class="on" data-tab="ask">Ask</button><button data-tab="report">Report → STIX</button><button data-tab="brief">Briefing</button></div>
+    <div class="tabs"><button class="on" data-tab="ask">Ask</button><button data-tab="report">Report to STIX</button><button data-tab="brief">Briefing</button></div>
     <div data-pane="ask" class="card"><h2>Ask about your threats</h2>
       <form id="af"><textarea name="question" placeholder="Who is targeting us this week and how?" required style="min-height:70px"></textarea>
         <div class="row" style="margin-top:8px">${["Which campaigns target us this week?", "What are our most critical open findings?", "Which scam numbers are most reported?"].map((q) => `<button type="button" class="ghost small" data-q="${esc(q)}">${esc(q)}</button>`).join("")}
         <button type="submit" style="margin-left:auto" ${llm ? "" : "disabled"}>Ask</button></div></form>
       <div id="aout" style="margin-top:14px"></div></div>
-    <div data-pane="report" class="card hidden"><h2>Threat report → STIX 2.1</h2>
+    <div data-pane="report" class="card hidden"><h2>Threat report to STIX 2.1</h2>
       <form id="rf"><input name="title" placeholder="Report title" style="width:100%;margin-bottom:8px"><textarea name="text" placeholder="Paste threat report text (defanged IOCs like hxxp://evil[.]top are handled)" required style="min-height:160px"></textarea>
         <div class="row" style="margin-top:8px"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> add IOCs to the graph</label>
           <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="enrich" ${llm ? "checked" : "disabled"}> AI enrichment</label><button type="submit" style="margin-left:auto">Extract</button></div></form>
@@ -1220,7 +1220,7 @@ async function pageAnalyst(el) {
       const answer = esc(r.answer).replace(/\[(finding|entity|case):\s*([0-9a-f-]{36})\]/gi, (_, t, id) => t === "finding" ? `<a href="#" data-finding="${id}">[finding]</a>` : `<span class="tag">${t}</span>`);
       $("#aout").innerHTML = `<div class="answer">${answer}</div>
         ${r.citations.length ? `<h3>Evidence</h3>${r.citations.map((c) => `<div class="small"><span class="tag">${esc(c.type)}</span>${c.type === "finding" ? `<a href="#" data-finding="${esc(c.id)}">${esc(c.label)}</a>` : esc(c.label)}</div>`).join("")}` : ""}
-        <p class="muted small">${r.tool_calls.length} tool calls · ${r.iterations} steps · ${esc(r.model)}</p>`;
+        <p class="muted small">${r.tool_calls.length} tool calls in ${r.iterations} steps, model ${esc(r.model)}</p>`;
       bindFindingLinks($("#aout"));
     } catch (err) { $("#aout").innerHTML = `<div class="banner">${esc(err.message)}</div>`; } finally { busy(btn, false); }
   };
@@ -1283,7 +1283,7 @@ async function showRule(rule) {
 }
 
 async function pageDetection(el) {
-  el.innerHTML = header("Intel → Detection", "Rules for your SIEM and an ATT&CK map of what you can and cannot detect", `<button class="ghost" id="nav">Download Navigator layer</button>`) + `
+  el.innerHTML = header("Intel to detection", "Rules for your SIEM and an ATT&CK map of what you can and cannot detect", `<button class="ghost" id="nav">Download Navigator layer</button>`) + `
     <div class="tabs"><button class="on" data-tab="coverage">ATT&amp;CK coverage</button><button data-tab="rules">Rules</button><button data-tab="gen">Generate from IOCs</button></div>
     <div data-pane="coverage"><div id="cov">${skel()}</div></div>
     <div data-pane="rules" class="hidden card">
@@ -1341,7 +1341,7 @@ async function pageDetection(el) {
     const btn = $("button", e.target.lastElementChild); busy(btn, true);
     try {
       const r = await api("/v1/detection/rules/generate", { method: "POST", body: { name: fd.get("name") || null, severity: fd.get("severity"), iocs, techniques: lines(fd.get("techniques") || ""), formats: fd.getAll("fmt"), store: fd.get("store") === "on" } });
-      $("#gout").innerHTML = `<div class="banner ok">${r.rules.length} rules · ${Object.entries(r.indicators).map(([k, n]) => `${n} ${esc(k)}`).join(", ")}${r.stored ? ` · ${r.stored} stored` : ""}</div>
+      $("#gout").innerHTML = `<div class="banner ok">${r.rules.length} rules from ${Object.entries(r.indicators).map(([k, n]) => `${n} ${esc(k)}`).join(", ")}${r.stored ? `. ${r.stored} stored` : ""}</div>
         ${r.excluded.length ? `<p class="small muted">Excluded (safe-listed or private): ${r.excluded.map((x) => esc(x.value)).join(", ")}</p>` : ""}
         ${r.rejected.length ? `<p class="small muted">Rejected: ${r.rejected.map((x) => `${esc(x.value)} (${esc(x.reason)})`).join(", ")}</p>` : ""}
         ${r.warnings.map((w) => `<div class="banner">${esc(w)}</div>`).join("")}${rulesList(r.rules)}`;
@@ -1359,8 +1359,8 @@ const verdictPill = (v) => `<span class="pill ${VERDICT_CLASS[v] || "st-closed"}
 function aiReport(r) {
   const bad = r.verdict === "malicious" || r.verdict === "suspicious";
   const target = r.target || r.filename;
-  let html = `<div class="banner ${bad ? "" : "ok"}"><b>${label(r.verdict).toUpperCase()}</b> · ${esc(target)}${r.version ? " " + esc(r.version) : ""} · risk ${r.risk ?? 0}/100
-    ${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">open</a>` : ""}</div>`;
+  let html = `<div class="banner ${bad ? "" : "ok"}"><b>${label(r.verdict)}</b>: ${esc(target)}${r.version ? " " + esc(r.version) : ""}, risk ${r.risk ?? 0} of 100
+    ${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">open</a>` : ""}</div>`;
   if ((r.reasons || []).length) html += `<h3>Why</h3><ul>${r.reasons.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
   const squat = (r.typosquat_of || [])[0] || r.impersonation;
   if (squat) html += `<p><span class="tag">typosquat</span> imitates <b>${esc(squat.target)}</b> (${label(squat.technique)})</p>`;
@@ -1377,12 +1377,12 @@ function aiReport(r) {
   }
   if (r.globals && !r.files) {
     html += `<h3>Imports in the pickle</h3><table><tbody>${r.globals.map((g) => `<tr><td class="mono">${esc(g.module)}.${esc(g.name)}</td><td>${g.risk === "dangerous" ? sevPill("critical") : g.risk === "unknown" ? sevPill("medium") : '<span class="muted">safe</span>'}</td><td class="muted small">${g.count}×</td></tr>`).join("") || '<tr><td class="muted">none</td></tr>'}</tbody></table>
-      <p class="muted small">Format ${esc(r.format)} · SHA-256 <span class="mono">${esc(r.sha256 || "—")}</span></p>`;
+      <p class="muted small">Format ${esc(r.format)}, SHA-256 <span class="mono">${esc(r.sha256 || "—")}</span></p>`;
   }
   const code = r.code || r.custom_code;
   if (code) {
     const shown = code.findings.filter((f) => f.severity !== "low");
-    html += `<h3>Code analysis</h3><p class="muted small">${code.files_scanned} files · score ${code.score}${code.install_hooks.length ? " · install hooks: " + code.install_hooks.map(esc).join("; ") : ""}</p>`;
+    html += `<h3>Code analysis</h3><p class="muted small">${code.files_scanned} files, score ${code.score}${code.install_hooks.length ? ". Install hooks: " + code.install_hooks.map(esc).join("; ") : ""}</p>`;
     if (shown.length) html += `<table><thead><tr><th>Rule</th><th>File</th><th>Evidence</th></tr></thead><tbody>${shown.slice(0, 30).map((f) => `
       <tr><td>${sevPill(f.severity === "high" ? "high" : "medium")} ${label(f.rule)}</td><td class="mono small">${esc(f.file.split("/").slice(-2).join("/"))}:${f.line}</td><td class="mono small trunc" style="max-width:380px">${esc(f.snippet)}</td></tr>`).join("")}</tbody></table>`;
   }
@@ -1390,7 +1390,7 @@ function aiReport(r) {
   const iocs = r.iocs || {};
   const all = [...(iocs.urls || []), ...(iocs.ips || []), ...(iocs.hashes || [])];
   if (all.length) html += `<h3>Indicators</h3><div>${all.map((x) => `<span class="tag mono">${esc(x)}</span>`).join("")}</div>`;
-  if (r.submitted?.finding_id) html += `<p style="margin-top:12px"><a href="#" data-finding="${esc(r.submitted.finding_id)}">Open the finding →</a></p>`;
+  if (r.submitted?.finding_id) html += `<p style="margin-top:12px"><a href="#" data-finding="${esc(r.submitted.finding_id)}">Open the finding</a></p>`;
   else if (r.submitted && r.submitted.reason) html += `<p class="muted small">Not turned into a finding: ${esc(r.submitted.reason)}</p>`;
   return html;
 }
@@ -1469,7 +1469,7 @@ async function pageAIThreats(el) {
   })).observe($("#sqout"), { childList: true });
   $("#pif").onsubmit = (e) => { e.preventDefault(); run(e.target, "#piout", async (fd) => {
     const r = await api("/v1/ai_threats/prompt-injection", { method: "POST", body: { text: fd.get("text") } });
-    return `<div class="banner ${r.verdict === "clean" ? "ok" : ""}"><b>${label(r.verdict).toUpperCase()}</b> · score ${Math.round(r.score * 100)}%${r.invisible_chars ? ` · ${r.invisible_chars} invisible characters` : ""}</div>
+    return `<div class="banner ${r.verdict === "clean" ? "ok" : ""}"><b>${label(r.verdict)}</b>, score ${Math.round(r.score * 100)}%${r.invisible_chars ? `, ${r.invisible_chars} invisible characters` : ""}</div>
       ${r.hits.length ? `<table><thead><tr><th>Technique</th><th>Matched text</th></tr></thead><tbody>${r.hits.map((h) => `<tr><td>${esc(h.label)}${h.hidden ? ' <span class="tag">hidden</span>' : ""}</td><td class="mono small">${esc(h.match)}</td></tr>`).join("")}</tbody></table>` : ""}
       ${r.hidden_text.length ? `<h3>Hidden text found</h3>${r.hidden_text.map((t) => `<pre class="code">${esc(t)}</pre>`).join("")}` : ""}`;
   }); };
@@ -1492,7 +1492,7 @@ async function pageAIThreats(el) {
       <td>${esc(s.ecosystem || s.target_type)}</td><td>${riskBar(s.risk)}</td><td class="small">${esc(s.origin)}</td><td class="muted small">${ago(s.created_at)}</td></tr>`).join("")}</tbody></table>` : emptyHtml("No scans yet. Scan a package or model above.");
     $$("[data-sid]", el).forEach((row) => row.onclick = async () => {
       const s = await api(`/v1/ai_threats/scans/${row.dataset.sid}`);
-      const body = openDrawer(esc(s.target), aiReport({ ...s.report, submitted: s.finding_id ? { finding_id: s.finding_id } : null }), `${esc(s.target_type)} · ${fmtDate(s.created_at)}`);
+      const body = openDrawer(esc(s.target), aiReport({ ...s.report, submitted: s.finding_id ? { finding_id: s.finding_id } : null }), `${esc(s.target_type)}, ${fmtDate(s.created_at)}`);
       bindFindingLinks(body);
     });
   }
@@ -1503,7 +1503,7 @@ async function pageAIThreats(el) {
 const TD_STATUSES = ["draft", "approved", "submitted", "acknowledged", "taken_down", "rejected", "failed", "withdrawn"];
 const tdPill = (s, overdue) => {
   const cls = overdue ? "sev-critical" : s === "taken_down" ? "sev-low" : s === "draft" ? "st-closed" : s === "submitted" || s === "acknowledged" ? "sev-medium" : "sev-high";
-  return `<span class="pill ${cls}">${esc(s)}${overdue ? " · overdue" : ""}</span>`;
+  return `<span class="pill ${cls}">${esc(s)}${overdue ? ", overdue" : ""}</span>`;
 };
 const slaLabel = (iso, overdue) => {
   if (!iso) return "—";
@@ -1515,7 +1515,7 @@ const slaLabel = (iso, overdue) => {
 };
 
 async function pageTakedowns(el) {
-  el.innerHTML = header("Takedowns", "Abuse reports for lookalikes, phishing and brand abuse — approve, send, track SLA") + `
+  el.innerHTML = header("Takedowns", "Abuse reports for lookalikes, phishing and brand abuse. Approve, send and track each one against its SLA") + `
     <div class="toolbar">
       <select id="tdst"><option value="">All statuses</option>${options(TD_STATUSES)}</select>
       <label class="check"><input type="checkbox" id="tdov"> Overdue only</label>
@@ -1656,7 +1656,7 @@ async function pageAlerts(el) {
   async function loadChannels() {
     const items = await api("/v1/alerts/channels");
     panel.innerHTML = `
-      <div class="row" style="margin-bottom:12px"><button id="newCh">+ Channel</button></div>
+      <div class="row" style="margin-bottom:12px"><button id="newCh">Add channel</button></div>
       ${items.length ? `<table><thead><tr><th>Name</th><th>Type</th><th>Enabled</th><th></th></tr></thead><tbody>
         ${items.map((c) => `<tr>
           <td>${esc(c.name)}</td><td>${label(c.type)}</td>
@@ -1665,7 +1665,7 @@ async function pageAlerts(el) {
             <button class="ghost small" data-test="${esc(c.id)}">Send test</button>
             <button class="ghost small" data-edel="${esc(c.id)}">Delete</button>
           </td>
-        </tr>`).join("")}</tbody></table>` : emptyHtml("No channels yet. Add a webhook, Slack or email channel with + Channel.")}`;
+        </tr>`).join("")}</tbody></table>` : emptyHtml("No channels yet. Add a webhook, Slack or email channel with Add channel.")}`;
     $("#newCh", panel).onclick = () => {
       const body = openDrawer("New channel", `
         <form id="chform" class="stack">
@@ -1716,7 +1716,7 @@ async function pageAlerts(el) {
     const [rules, channels] = await Promise.all([api("/v1/alerts/rules"), api("/v1/alerts/channels")]);
     const chMap = Object.fromEntries(channels.map((c) => [c.id, c.name]));
     panel.innerHTML = `
-      <div class="row" style="margin-bottom:12px"><button id="newRule">+ Rule</button></div>
+      <div class="row" style="margin-bottom:12px"><button id="newRule">Add rule</button></div>
       ${rules.length ? `<table><thead><tr><th>Name</th><th>Min severity</th><th>Kinds</th><th>Channels</th><th>Enabled</th><th></th></tr></thead><tbody>
         ${rules.map((r) => `<tr>
           <td>${esc(r.name)}</td><td>${esc(r.min_severity)}</td>
@@ -1964,7 +1964,7 @@ async function pageSharing(el) {
         <div class="row gap"><input class="mono" id="sh-taxii" readonly value="${esc(c.taxii_discovery_url)}">
         <button type="button" class="ghost" id="sh-copy">Copy</button></div>
       </label>
-      <ul class="small muted">${(c.collections || []).map((x) => `<li><span class="mono">${esc(x.id)}</span> — ${esc(x.url)}</li>`).join("")}</ul>
+      <ul class="small muted">${(c.collections || []).map((x) => `<li><span class="mono">${esc(x.id)}</span>: ${esc(x.url)}</li>`).join("")}</ul>
       <h3 style="margin-top:1.25rem">TLP default</h3>
       <form id="sh-form" class="stack">
         <select name="default_tlp">
@@ -1976,7 +1976,7 @@ async function pageSharing(el) {
         <p class="muted small">Push is off unless the server flag <span class="mono">KOOPA_SHARING_MISP_PUSH_ENABLED</span> is set.</p>
         <label class="check"><input type="checkbox" name="misp_push_enabled" ${c.misp_push_enabled ? "checked" : ""}> Enable push for this tenant</label>
         <input name="misp_url" placeholder="https://misp.example" value="${esc(c.misp_url || "")}">
-        <input name="misp_api_key" type="password" placeholder="${c.misp_key_set ? "(key set — leave blank to keep)" : "MISP API key"}" autocomplete="off">
+        <input name="misp_api_key" type="password" placeholder="${c.misp_key_set ? "Key set. Leave blank to keep it" : "MISP API key"}" autocomplete="off">
         <label class="check"><input type="checkbox" name="misp_verify_ssl" ${c.misp_verify_ssl ? "checked" : ""}> Verify TLS</label>
         <div class="row gap">
           <button type="submit">Save</button>

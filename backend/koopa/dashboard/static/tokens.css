@@ -14,9 +14,9 @@
   --color-accent: #2650e6; --color-accent-ink: #ffffff; --color-accent-soft: #e9eefe; --color-focus: #2650e6;
   --color-cool: #2650e6; --color-cool-soft: #e9eefe;
   --color-ok: #15803d; --color-ok-soft: #dcfce7; --color-bad: #dc2626; --color-bad-soft: #fee2e2;
-  --font-display: "Inter Tight", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; --font-body: var(--font-display);
-  --font-outlier: "JetBrains Mono", ui-monospace, "Cascadia Mono", monospace;
-  --radius-card: 12px; --radius-pill: 8px; --rule-hair: 1px;
+  --font-display: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; --font-body: var(--font-display);
+  --font-outlier: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+  --radius-card: 6px; --radius-pill: 4px; --rule-hair: 1px;
   --shadow-card: 0 1px 2px #1118270d; --shadow-pop: 0 8px 24px #11182724;
   --tracking-display: -0.02em; --display-weight: 600;
 }
