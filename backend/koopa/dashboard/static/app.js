@@ -263,7 +263,21 @@ function setHashParams(changes) {
   history.replaceState(null, "", `${path || "#/overview"}${qs.toString() ? "?" + qs : ""}`);
 }
 
+// Findings first seen after the previous page load, and KPI values changed since, glow once.
+let lastLoad = null, prevLoad = null;
+const kpiPrev = {};
+const isFresh = (f) => prevLoad != null && new Date(f.first_seen) > prevLoad;
+function markFreshKpis(el, pageId) {
+  $$(".kpi", el).forEach((k) => {
+    const b = $("b", k), key = pageId + "|" + ($("span", k)?.textContent || "");
+    if (!b) return;
+    if (key in kpiPrev && kpiPrev[key] !== b.textContent) b.classList.add("fresh", "keep-motion");
+    kpiPrev[key] = b.textContent;
+  });
+}
+
 async function route() {
+  prevLoad = lastLoad; lastLoad = Date.now();
   const id = (location.hash.replace(/^#\//, "").split("?")[0]) || "overview";
   const page = PAGES.find((p) => p.id === id) || PAGES[1];
   let current;
@@ -278,6 +292,8 @@ async function route() {
   try {
     await page.render(el);
     labelFields(el);
+    markFreshKpis(el, page.id);
+    el.classList.toggle("settle", false); void el.offsetWidth; el.classList.add("settle");
     const tab = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
     if (tab) $(`.tabs [data-tab="${CSS.escape(tab)}"]`, el)?.click();
   } catch (e) {
@@ -467,7 +483,7 @@ function radar(findings) {
 function findingsTable(items, compact = false) {
   if (!items.length) return `<div class="empty">No findings</div>`;
   return `<div class="tbl-wrap"><table><thead><tr><th>Severity</th><th>Finding</th><th>Risk</th>${compact ? "" : "<th>Module</th><th>Status</th>"}<th>Last seen</th></tr></thead><tbody>
-    ${items.map((f) => `<tr class="click" tabindex="0" data-sev="${esc(f.severity)}" data-finding="${esc(f.id)}"><td>${sevPill(f.severity)}</td>
+    ${items.map((f) => `<tr class="click${isFresh(f) ? " fresh keep-motion" : ""}" tabindex="0" data-sev="${esc(f.severity)}" data-finding="${esc(f.id)}"><td>${sevPill(f.severity)}</td>
       <td><div class="trunc">${esc(f.title)}</div><div class="muted small">${label(f.category)}${f.occurrences > 1 ? `, seen ${f.occurrences} times` : ""}</div></td>
       <td style="white-space:nowrap">${riskBar(f.risk_score)}</td>${compact ? "" : `<td>${label(f.module)}</td><td>${stPill(f.status)}</td>`}
       <td class="muted small">${ago(f.last_seen)}</td></tr>`).join("")}</tbody></table></div>`;
