@@ -49,7 +49,7 @@ function toast(msg, err = false) {
   t.className = "toast" + (err ? " err" : "");
   t.textContent = msg;
   document.body.append(t);
-  setTimeout(() => t.remove(), err ? 6000 : 3000);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), reducedMotion() ? 0 : 150); }, err ? 6000 : 3000);
 }
 function download(name, data, type = "application/json") {
   const blob = new Blob([typeof data === "string" ? data : JSON.stringify(data, null, 2)], { type });
@@ -65,6 +65,30 @@ function busy(btn, on) {
   else { btn.innerHTML = btn.dataset.text || btn.innerHTML; btn.disabled = false; }
 }
 const lines = (text) => text.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Counts KPI numbers up once per load; skipped under reduced motion.
+function animateCounts(root) {
+  if (reducedMotion()) return;
+  $$(".stat-tile b, .kpi .value, .kpi > b", root).forEach((b) => {
+    const m = b.textContent.trim().match(/^([^\d-]*)(-?[\d,]+(?:\.\d+)?)(.*)$/);
+    if (!m) return;
+    const [, pre, num, suf] = m;
+    const target = parseFloat(num.replace(/,/g, ""));
+    if (!isFinite(target) || target === 0) return;
+    const decimals = (num.split(".")[1] || "").length;
+    const grouped = num.includes(",");
+    const fmt = (v) => pre + (grouped ? Math.round(v).toLocaleString() : v.toFixed(decimals)) + suf;
+    const start = performance.now(), dur = 520;
+    const tick = (now) => {
+      if (!b.isConnected) return;
+      const p = Math.min(1, (now - start) / dur);
+      b.textContent = fmt(target * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    b.textContent = fmt(0);
+    requestAnimationFrame(tick);
+  });
+}
 
 // ------------------------------------------------------------------ API
 
@@ -332,11 +356,13 @@ async function route() {
   document.title = `${page.title} - KOOPA`;
   const el = $("#page");
   el.innerHTML = pageSkel();
-  closeDrawer();
+  closeDrawer(true);
   try {
     await page.render(el);
     labelFields(el);
     markFreshKpis(el, page.id);
+    animateCounts(el);
+    $$(":scope > *", el).forEach((c, i) => c.style.setProperty("--i", Math.min(i, 8)));
     el.classList.toggle("settle", false); void el.offsetWidth; el.classList.add("settle");
     const tab = new URLSearchParams(location.hash.split("?")[1] || "").get("tab");
     if (tab) $(`.tabs [data-tab="${CSS.escape(tab)}"]`, el)?.click();
@@ -384,7 +410,7 @@ new MutationObserver(() => {
 }).observe(document.body, { childList: true, subtree: true });
 
 function openDrawer(title, bodyHtml, sub = "") {
-  closeDrawer();
+  closeDrawer(true);
   const ov = document.createElement("div");
   ov.className = "overlay";
   ov.onclick = closeDrawer;
@@ -407,7 +433,15 @@ function labelFields(root) {
     if (!c.labels?.length && !c.getAttribute("aria-label")) c.setAttribute("aria-label", c.placeholder || c.name.replace(/_/g, " "));
   });
 }
-function closeDrawer() { $$(".overlay, .drawer").forEach((x) => x.remove()); }
+function closeDrawer(instant = false) {
+  const els = $$(".overlay, .drawer");
+  if (instant || reducedMotion()) { els.forEach((x) => x.remove()); return; }
+  els.forEach((x) => {
+    if (x.classList.contains("closing")) return;
+    x.classList.add("closing");
+    setTimeout(() => x.remove(), 160);
+  });
+}
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
 
 // ------------------------------------------------------------------ charts
@@ -470,9 +504,9 @@ function lineChart(labels, a, b) {
   return `<svg class="ov-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Findings trend over the last 8 weeks">
     <defs><linearGradient id="ovgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--color-ink)" stop-opacity="0.16"/><stop offset="1" stop-color="var(--color-ink)" stop-opacity="0"/></linearGradient></defs>
     ${ticks}${xl}
-    <path d="${area}" fill="url(#ovgrad)"/>
-    <path d="${dB}" fill="none" stroke="var(--chart-1)" stroke-width="1.3" stroke-dasharray="2 4" stroke-linecap="round"/>
-    <path d="${dA}" fill="none" stroke="var(--color-ink)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path class="ov-area" d="${area}" fill="url(#ovgrad)"/>
+    <path class="ov-line-b" d="${dB}" fill="none" stroke="var(--chart-1)" stroke-width="1.3" stroke-dasharray="2 4" stroke-linecap="round"/>
+    <path class="ov-line-a" d="${dA}" pathLength="1" fill="none" stroke="var(--color-ink)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
   </svg>`;
 }
 function vbars(data, colors) {
@@ -481,7 +515,7 @@ function vbars(data, colors) {
   const aria = entries.map(([k, v]) => `${label(k)} ${v}`).join(", ");
   return `<div class="vbars" role="img" aria-label="${esc(aria)}">
     <div class="vaxis" aria-hidden="true"><span>${axisNum(top)}</span><span>${axisNum((top * 2) / 3)}</span><span>${axisNum(top / 3)}</span><span>0</span></div>
-    <div class="vcols">${entries.map(([k, v]) => `<div class="vcol"><div class="vslot"><i style="height:${v > 0 ? Math.max(3, Math.round((v / top) * 100)) : 0}%;background:${colors[k] || "var(--chart-1)"}" title="${esc(label(k))}: ${v}"></i></div><span class="vname">${label(k)}</span></div>`).join("")}</div>
+    <div class="vcols">${entries.map(([k, v], i) => `<div class="vcol"><div class="vslot"><i style="--h:${v > 0 ? Math.max(0.03, v / top).toFixed(3) : 0};--i:${i};background:${colors[k] || "var(--chart-1)"}" title="${esc(label(k))}: ${v}"></i></div><span class="vname">${label(k)}</span></div>`).join("")}</div>
   </div>`;
 }
 function weekBuckets(items) {
@@ -540,7 +574,7 @@ async function pageOverview(el) {
     <span class="stat-row"><b>${ok ? esc(val) : "—"}</b><span class="delta">${ok ? esc(delta) : "Didn't load"}${ok ? icon("trendup") : ""}</span></span></a>`;
   const modMap = Object.entries(failed(brief) ? items.reduce((o, f) => ((o[f.module] = (o[f.module] || 0) + 1), o), {}) : (d.by_module || {})).sort((a, b) => b[1] - a[1]).slice(0, 6);
   const modMax = Math.max(1, ...modMap.map(([, v]) => v));
-  const modHtml = modMap.map(([m, n]) => `<div class="mini-row" title="${label(m)}: ${n}"><span class="mini-name">${label(m)}</span><span class="mini" aria-hidden="true"><i style="width:${Math.round((n / modMax) * 100)}%"></i></span><span class="visually-hidden">${n}</span></div>`).join("");
+  const modHtml = modMap.map(([m, n], i) => `<div class="mini-row" title="${label(m)}: ${n}"><span class="mini-name">${label(m)}</span><span class="mini" aria-hidden="true"><i style="--w:${(n / modMax).toFixed(3)};--i:${i}"></i></span><span class="visually-hidden">${n}</span></div>`).join("");
   const sevMap = SEVERITIES.reduce((o, s) => { o[s] = failed(brief) ? items.filter((f) => f.severity === s).length : (sev[s] ?? 0); return o; }, {});
   const sevTotal = Object.values(sevMap).reduce((a, b) => a + b, 0);
   const statusMap = FINDING_STATUSES.reduce((o, s) => { o[s] = items.filter((f) => f.status === s).length; return o; }, {});
