@@ -458,13 +458,13 @@ function donut(data, colors) {
   let acc = 0;
   const arcs = entries.filter(([, v]) => v > 0).map(([k, v]) => {
     const len = (v / total) * c, dash = Math.max(0.5, len - gap);
-    const s = `<circle r="${r}" cx="60" cy="60" fill="none" stroke="${colors[k]}" stroke-width="15" stroke-dasharray="${dash} ${c - dash}" stroke-dashoffset="${-acc}" transform="rotate(-90 60 60)"/>`;
+    const s = `<circle class="arc" data-k="${esc(k)}" r="${r}" cx="60" cy="60" fill="none" stroke="${colors[k]}" stroke-width="15" stroke-dasharray="${dash} ${c - dash}" stroke-dashoffset="${-acc}" transform="rotate(-90 60 60)"/>`;
     acc += len;
     return s;
   }).join("");
   const labelText = entries.map(([k, v]) => `${label(k)} ${total ? Math.round((v / total) * 100) : 0}%`).join(", ");
   return `<div class="donut"><svg width="128" height="128" viewBox="0 0 120 120" role="img" aria-label="${esc(labelText)}"><circle class="ring" r="${r}" cx="60" cy="60" fill="none" stroke-width="15"/>${arcs}</svg>
-    <div class="legend">${entries.map(([k, v]) => `<div><i style="background:${colors[k]}"></i><span>${label(k)}</span><b>${total ? ((v / total) * 100).toFixed(1) : "0.0"}%</b></div>`).join("")}</div></div>`;
+    <div class="legend">${entries.map(([k, v]) => `<div data-k="${esc(k)}"><i style="background:${colors[k]}"></i><span>${label(k)}</span><b>${total ? ((v / total) * 100).toFixed(1) : "0.0"}%</b></div>`).join("")}</div></div>`;
 }
 
 // ------------------------------------------------------------------ Overview
@@ -490,9 +490,10 @@ function smoothPath(pts) {
   }
   return d;
 }
-// SnowUI line chart: solid primary line with a soft area fill, dotted comparison line.
+// SnowUI line chart: solid primary line with a soft area fill, dotted comparison line, hover crosshair.
+const OV = { W: 600, H: 216, L: 36, R: 10, T: 12, B: 28 };
 function lineChart(labels, a, b) {
-  const W = 600, H = 216, L = 36, R = 10, T = 12, B = 28;
+  const { W, H, L, R, T, B } = OV;
   const max = niceMax(Math.max(1, ...a, ...b));
   const stepX = (W - L - R) / Math.max(1, labels.length - 1);
   const px = (i) => L + i * stepX, py = (v) => T + (H - T - B) * (1 - v / max);
@@ -507,7 +508,12 @@ function lineChart(labels, a, b) {
     <path class="ov-area" d="${area}" fill="url(#ovgrad)"/>
     <path class="ov-line-b" d="${dB}" fill="none" stroke="var(--chart-1)" stroke-width="1.3" stroke-dasharray="2 4" stroke-linecap="round"/>
     <path class="ov-line-a" d="${dA}" pathLength="1" fill="none" stroke="var(--color-ink)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
-  </svg>`;
+    <g class="ov-hover" aria-hidden="true">
+      <line class="ov-hover-line" x1="0" x2="0" y1="${T}" y2="${H - B}"/>
+      <circle class="ov-hover-dot dot-b" r="3"/>
+      <circle class="ov-hover-dot dot-a" r="3.5"/>
+    </g>
+  </svg><div class="ov-tip" hidden></div>`;
 }
 function vbars(data, colors) {
   const entries = Object.entries(data);
@@ -515,7 +521,7 @@ function vbars(data, colors) {
   const aria = entries.map(([k, v]) => `${label(k)} ${v}`).join(", ");
   return `<div class="vbars" role="img" aria-label="${esc(aria)}">
     <div class="vaxis" aria-hidden="true"><span>${axisNum(top)}</span><span>${axisNum((top * 2) / 3)}</span><span>${axisNum(top / 3)}</span><span>0</span></div>
-    <div class="vcols">${entries.map(([k, v], i) => `<div class="vcol"><div class="vslot"><i style="--h:${v > 0 ? Math.max(0.03, v / top).toFixed(3) : 0};--i:${i};background:${colors[k] || "var(--chart-1)"}" title="${esc(label(k))}: ${v}"></i></div><span class="vname">${label(k)}</span></div>`).join("")}</div>
+    <div class="vcols">${entries.map(([k, v], i) => `<div class="vcol" data-v="${esc(label(k))}: ${v}"><div class="vslot"><i style="--h:${v > 0 ? Math.max(0.03, v / top).toFixed(3) : 0};--i:${i};background:${colors[k] || "var(--chart-1)"}" title="${esc(label(k))}: ${v}"></i></div><span class="vname">${label(k)}</span></div>`).join("")}</div>
   </div>`;
 }
 function weekBuckets(items) {
@@ -648,14 +654,59 @@ async function pageOverview(el) {
 
   if (!failed(all)) {
     const chartBox = $("#ovLine", el);
+    let active = series.weekly;
     const drawChart = (key) => {
       const s = series[key] || series.weekly;
+      active = s;
       chartBox.innerHTML = lineChart(labels, s.a, s.b);
       $("#ovLegA", el).textContent = s.la;
       $("#ovLegB", el).textContent = s.lb;
       $$(".chart-tab", el).forEach((b) => { const on = b.dataset.ov === key; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
     };
     $$(".chart-tab", el).forEach((b) => (b.onclick = () => drawChart(b.dataset.ov)));
+    // Hover crosshair: nearest week, both series values, and a small tooltip.
+    chartBox.addEventListener("pointermove", (e) => {
+      const svg = chartBox.querySelector("svg");
+      const tip = chartBox.querySelector(".ov-tip");
+      const hover = svg?.querySelector(".ov-hover");
+      if (!svg || !tip || !hover) return;
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+      const xv = ((e.clientX - rect.left) / rect.width) * OV.W;
+      const step = (OV.W - OV.L - OV.R) / Math.max(1, labels.length - 1);
+      const i = Math.max(0, Math.min(labels.length - 1, Math.round((xv - OV.L) / step)));
+      const x = OV.L + i * step;
+      const max = niceMax(Math.max(1, ...active.a, ...active.b));
+      const py = (v) => OV.T + (OV.H - OV.T - OV.B) * (1 - v / max);
+      const ya = py(active.a[i]), yb = py(active.b[i]);
+      hover.style.opacity = "1";
+      const hl = svg.querySelector(".ov-hover-line"), da = svg.querySelector(".dot-a"), db = svg.querySelector(".dot-b");
+      hl.setAttribute("x1", x); hl.setAttribute("x2", x);
+      da.setAttribute("cx", x); da.setAttribute("cy", ya);
+      db.setAttribute("cx", x); db.setAttribute("cy", yb);
+      tip.hidden = false;
+      tip.innerHTML = `<b>${esc(labels[i])}</b><span><i class="ta"></i>${esc(active.la)} <b>${active.a[i]}</b></span><span><i class="tb"></i>${esc(active.lb)} <b>${active.b[i]}</b></span>`;
+      tip.style.left = `${Math.min(Math.max((x / OV.W) * rect.width, 86), rect.width - 86)}px`;
+      tip.style.top = `${Math.max(66, (ya / OV.H) * rect.height)}px`;
+    });
+    chartBox.addEventListener("pointerleave", () => {
+      const hover = chartBox.querySelector(".ov-hover"), tip = chartBox.querySelector(".ov-tip");
+      if (hover) hover.style.opacity = "0";
+      if (tip) tip.hidden = true;
+    });
+    drawChart("weekly");
+  }
+  // Donut hover: highlight one slice and its legend row at a time.
+  const donutBox = $(".donut", el);
+  if (donutBox) {
+    const setHot = (key) => {
+      donutBox.classList.toggle("has-hover", !!key);
+      $$(".arc", donutBox).forEach((c) => c.classList.toggle("hot", c.dataset.k === key));
+    };
+    $$(".legend div, .arc", donutBox).forEach((n) => {
+      n.addEventListener("pointerenter", () => setHot(n.dataset.k));
+      n.addEventListener("pointerleave", () => setHot(null));
+    });
   }
   bindFindingLinks(el);
 }
