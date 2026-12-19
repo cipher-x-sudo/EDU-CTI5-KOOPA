@@ -248,7 +248,7 @@ koopa/
 │   │   ├── scheduler/           # collector cron scheduler
 │   │   ├── alerts/              # channels, rules, notifier
 │   │   ├── db.py                # tenant-scoped sessions (row-level security)
-│   │   └── cli.py               # migrate / worker / scheduler / notifier / seed-demo
+│   │   └── cli.py               # migrate / worker / scheduler / notifier
 │   ├── migrations/              # Alembic (schema + RLS policies)
 │   └── tests/
 ├── web/                         # Next.js UI (planned)

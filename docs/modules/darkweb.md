@@ -45,7 +45,7 @@ Guards (false-positive control):
   the asset that matches the victim record); otherwise confidence ≤ **0.50**.
 
 Default `min_confidence = 0.6`: anything below is dropped (near-misses logged in import
-summary / seed output). Prefix false-positives (`HBL`≠`HBLX`, `Demo Bank`≠`DemoBanking Solutions`)
+summary output). Prefix false-positives (`HBL`≠`HBLX`, distinct full tokens)
 are rejected in code. Real ransomware.live `searchvictims/HBL` hits such as *Hbl Cpas, P.C.*
 (`hblcpa.com`) stay rejected.
 

@@ -90,17 +90,6 @@ def main(argv: list[str] | None = None) -> None:
     rc.add_argument("--tenant", required=True, help="tenant slug")
     rc.add_argument("--limit", type=int, default=None)
     rc.add_argument("--config", default="{}", help="JSON config for the collector")
-    sd = sub.add_parser(
-        "seed-demo",
-        help="fill a demo tenant with offline data for every dashboard page",
-    )
-    sd.add_argument("--slug", default="demo", help="tenant slug (default: demo)")
-    sd.add_argument("--name", default="Demo Bank", help="tenant display name")
-    sd.add_argument(
-        "--reset",
-        action="store_true",
-        help='delete and recreate the tenant (slug must start with "demo")',
-    )
     vc = sub.add_parser(
         "verify-collectors",
         help="verify collectors against live sources or recorded fixtures",
@@ -219,19 +208,6 @@ def main(argv: list[str] | None = None) -> None:
             return await run_collector(args.name, tid, json.loads(args.config), args.limit)
 
         print(f"published {asyncio.run(_run())} events")
-    elif args.cmd == "seed-demo":
-        from koopa.demo.seed import seed_demo
-
-        try:
-            summary = asyncio.run(seed_demo(slug=args.slug, name=args.name, reset=args.reset))
-        except ValueError as exc:
-            raise SystemExit(str(exc)) from exc
-        print(f"tenant {summary.slug} ({summary.tenant_id})")
-        for k, v in sorted(summary.counts.items()):
-            print(f"  {k}: {v}")
-        print("API key (shown once, store it safely):", file=sys.stderr)
-        print(summary.api_key)
-        print("Dashboard: http://localhost:8000/app", file=sys.stderr)
     elif args.cmd == "disable-unready-collectors":
         from koopa.collectors.readiness import OPTIONAL_UNTIL_READY, collector_need
         from koopa.core.models import CollectorSchedule

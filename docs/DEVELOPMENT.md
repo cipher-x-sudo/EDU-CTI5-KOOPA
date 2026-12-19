@@ -4,8 +4,8 @@
 
 ```bash
 docker compose up -d --build
-docker compose exec api koopa seed-demo    # Demo Bank + offline dashboard data + API key
-# or: create-tenant / create-api-key by hand — see docs/demo.md
+docker compose exec api koopa create-tenant --name "Acme" --slug acme
+docker compose exec api koopa create-api-key --tenant acme --name admin --role admin
 ```
 
 API docs: <http://localhost:8000/docs>. Add `--profile full` to also start OpenSearch and MinIO.
@@ -36,8 +36,8 @@ psql -c "CREATE DATABASE koopa_test OWNER koopa"
 cd backend
 uv venv && uv pip install -e ".[dev]"
 .venv/bin/koopa migrate
-.venv/bin/koopa create-tenant --name "Demo Bank" --slug demo
-.venv/bin/koopa create-api-key --tenant demo
+.venv/bin/koopa create-tenant --name "Acme" --slug acme
+.venv/bin/koopa create-api-key --tenant acme
 .venv/bin/uvicorn koopa.main:app --reload     # API
 .venv/bin/koopa worker                        # pipeline worker (separate shell)
 .venv/bin/koopa scheduler                     # collector scheduler (separate shell)
@@ -85,11 +85,11 @@ Optional: `pip install pre-commit && pre-commit install` (see `.pre-commit-confi
 ```bash
 KEY=...   # from create-api-key
 curl -H "X-API-Key: $KEY" -H 'content-type: application/json' \
-  localhost:8000/v1/assets -d '{"type":"domain","value":"demobank.com.pk","criticality":5}'
+  localhost:8000/v1/assets -d '{"type":"domain","value":"acme.example","criticality":5}'
 
 curl -H "X-API-Key: $KEY" -H 'content-type: application/json' localhost:8000/v1/events -d '[{
   "source": "manual", "module": "brand", "category": "phishing-site",
-  "observables": [{"type": "url", "value": "https://demobank-login.com/verify"}],
+  "observables": [{"type": "url", "value": "https://acme-login.example/verify"}],
   "signals": {"live": true, "credential_harvesting": true}}]'
 
 curl -H "X-API-Key: $KEY" localhost:8000/v1/findings

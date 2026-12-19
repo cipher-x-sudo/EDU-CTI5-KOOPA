@@ -270,7 +270,7 @@ function start() {
       <div class="side-scrim" id="sideScrim" hidden></div>
     </div>
     <dialog class="palette" id="palette" aria-label="Jump to">
-      <form method="dialog"><input id="pq" autocomplete="off" placeholder="Overview, dark web, demobank-secure.top" aria-label="Page or search"></form>
+      <form method="dialog"><input id="pq" autocomplete="off" placeholder="Overview, findings, assets" aria-label="Page or search"></form>
       <ul id="pl" role="listbox"></ul>
     </dialog>`;
   $("#logout").onclick = logout;
@@ -956,7 +956,7 @@ async function pageAssets(el) {
     <div class="card" style="margin-bottom:16px"><h2>Add an asset</h2>
       <form class="row" id="af">
         <div><label>Type</label><select name="type">${options(ASSET_TYPES, "domain")}</select></div>
-        <div class="grow"><label>Value</label><input name="value" required placeholder="demobank.com.pk" style="width:100%"></div>
+        <div class="grow"><label>Value</label><input name="value" required placeholder="company.com" style="width:100%"></div>
         <div><label>Criticality (1–5)</label><input name="criticality" type="number" min="1" max="5" value="3" style="width:90px"></div>
         <div class="grow"><label>Aliases / email / vendor domains</label><input name="aliases" style="width:100%" placeholder="brand aliases, person email, or vendor domains"></div>
         <label class="row" style="align-items:center;gap:6px"><input type="checkbox" name="vip"> VIP person</label>
@@ -1046,7 +1046,7 @@ async function pageSurface(el) {
   <div class="grid g2">
       <div class="card"><h2>Exposures</h2><div id="sfexps">${skel()}</div></div>
       <div class="card"><h2>Email security preview</h2>
-        <form class="row" id="sfem"><input class="grow" name="domain" placeholder="demobank.com.pk" required>
+        <form class="row" id="sfem"><input class="grow" name="domain" placeholder="company.com" required>
           <button type="submit">Check DNS</button></form>
         <div id="sfemout" class="small" style="margin-top:8px"></div></div>
     </div>`;
@@ -1221,7 +1221,7 @@ async function pageExposure(el) {
     <div class="grid g2">
       <div class="card"><h2>Lookalike domain generator</h2>
         <p class="muted small">Typos, homoglyphs, TLD swaps and brand + keyword combinations an attacker could register.</p>
-        <form class="row" id="pf"><input class="grow" name="domain" value="${esc(first)}" placeholder="demobank.com.pk" required><input name="max" type="number" value="200" min="1" max="5000" style="width:90px"><button>Generate</button></form>
+        <form class="row" id="pf"><input class="grow" name="domain" value="${esc(first)}" placeholder="company.com" required><input name="max" type="number" value="200" min="1" max="5000" style="width:90px"><button>Generate</button></form>
         <div id="pout" style="margin-top:12px"></div></div>
       <div class="card"><h2>Analyse a suspicious URL</h2>
         <p class="muted small">Fetches the page and checks for login forms, brand use, redirects and similarity to your official site.</p>
@@ -1347,7 +1347,7 @@ async function pageIdentity(el) {
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card"><h2>Sources</h2><div id="istatus">${skel()}</div>
         <h3 style="margin-top:12px">Hudson Rock domain check</h3>
-        <form class="row" id="ihr"><input class="grow" name="domain" placeholder="demobank.com.pk" required>
+        <form class="row" id="ihr"><input class="grow" name="domain" placeholder="company.com" required>
           <button type="submit">Check</button></form>
         <div id="ihrout" style="margin-top:8px"></div></div>
       <div class="card"><h2>Import stealer log</h2>

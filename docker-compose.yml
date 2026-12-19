@@ -1,7 +1,7 @@
 # KOOPA development stack.
 #   docker compose up -d
-#   docker compose exec api koopa create-tenant --name "Demo Bank" --slug demo
-#   docker compose exec api koopa create-api-key --tenant demo
+#   docker compose exec api koopa create-tenant --name "Acme" --slug acme
+#   docker compose exec api koopa create-api-key --tenant acme
 # API: http://localhost:8000/docs
 name: koopa
 

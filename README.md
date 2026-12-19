@@ -24,16 +24,16 @@ All modules share one CTI core: STIX-aligned graph, actor clustering, risk engin
 
 ```bash
 docker compose up -d --build
-docker compose exec api koopa seed-demo    # Demo Bank tenant + offline data + admin API key
+docker compose exec api koopa create-tenant --name "Acme" --slug acme
+docker compose exec api koopa create-api-key --tenant acme --name admin --role admin
 ```
 
-Open the web dashboard at <http://localhost:8000/app> and sign in with the printed key (API reference: <http://localhost:8000/docs>). Compose starts the API, pipeline workers and the **collector scheduler**. Details: [Development guide](docs/DEVELOPMENT.md), [Demo data](docs/demo.md), [Scheduler](docs/scheduler.md).
+Open the web dashboard at <http://localhost:8000/app> and sign in with the printed key (API reference: <http://localhost:8000/docs>). Compose starts the API, pipeline workers and the **collector scheduler**. Details: [Development guide](docs/DEVELOPMENT.md), [Scheduler](docs/scheduler.md).
 
 ## Documentation
 - [Product definition & problem statement](docs/PRODUCT.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development guide](docs/DEVELOPMENT.md)
-- [Demo tenant](docs/demo.md)
 - [Collector scheduler](docs/scheduler.md)
 - [Web dashboard](docs/dashboard.md)
 - [Alerts](docs/alerts.md) · [Takedowns](docs/takedowns.md)
@@ -52,8 +52,6 @@ docker compose exec api koopa create-tenant --name "Acme" --slug acme
 docker compose exec api koopa create-api-key --tenant acme --name admin --role admin
 # Open http://localhost:8000/app, paste the key, add brand/domain assets, then Collectors → Run all
 ```
-
-Or use the offline Demo Bank path: `docker compose exec api koopa seed-demo`.
 
 ### Known limitations
 - Lookalike findings are candidates that **may be used for phishing**; they are not proof of compromise. Some hits are false positives (e.g. subdomain-split) or defensive brand registrations.

@@ -91,11 +91,6 @@ Admin role for create/update/delete/test; viewer can list.
 .venv/bin/koopa notifier   # separate shell alongside api / worker / scheduler
 ```
 
-Demo Bank seed creates a **disabled** example webhook (`https://example.com/...`) and a
-“High and critical” rule so the Alerts UI has something to show without sending traffic.
-`koopa seed-demo` processes findings offline and **does not** publish alert outbox
-events — seeding never triggers deliveries.
-
 ## Docker e2e
 
 Compose includes a `webhook-receiver` service (host port `KOOPA_WEBHOOK_HOST_PORT`, default

@@ -33,7 +33,7 @@ STOP_WORDS = frozenset(
         "sa",
         "ag",
         "gmbh",
-        "demo",  # alone too weak; "Demo Bank" still matches as full phrase
+        "demo",  # alone too weak; full phrase still matches
     }
 )
 
