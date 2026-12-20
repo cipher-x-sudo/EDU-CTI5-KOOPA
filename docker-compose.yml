@@ -14,6 +14,8 @@ x-backend-env: &backend-env
   KOOPA_ALERTS_ALLOW_HTTP: ${KOOPA_ALERTS_ALLOW_HTTP:-true}
   KOOPA_ALERTS_DEV_ALLOW_HOSTS: ${KOOPA_ALERTS_DEV_ALLOW_HOSTS:-webhook-receiver}
   KOOPA_CT_CERTSTREAM_URL: ${KOOPA_CT_CERTSTREAM_URL:-ws://certstream:8080/}
+  KOOPA_MOBSF_URL: ${KOOPA_MOBSF_URL:-http://mobsf:8000}
+  KOOPA_MOBSF_API_KEY: ${KOOPA_MOBSF_API_KEY:-koopa-mobsf-key}
 
 services:
   postgres:
@@ -63,6 +65,14 @@ services:
   certstream:
     image: 0rickyy0/certstream-server-go:v1.10.2
     restart: unless-stopped
+
+  # Optional APK static analysis (GPL-3.0, separate service; start with --profile mobsf).
+  mobsf:
+    image: opensecurity/mobile-security-framework-mobsf:v4.7.1
+    profiles: ["mobsf"]
+    environment:
+      MOBSF_API_KEY: ${KOOPA_MOBSF_API_KEY:-koopa-mobsf-key}
+    ports: ["${KOOPA_MOBSF_HOST_PORT:-18081}:8000"]
 
   worker:
     build: ./backend

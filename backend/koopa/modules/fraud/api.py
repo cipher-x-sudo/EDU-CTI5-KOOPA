@@ -4,13 +4,13 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, null, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.api.deps import get_session, require
 from koopa.bus import commit_and_publish_changes, publish_raw
-from koopa.core.models.enums import Role
+from koopa.core.models.enums import EntityType, Role
 from koopa.core.pipeline.normalize import InvalidObservable, normalize_phone
 from koopa.core.pipeline.processor import load_matcher, process_event
 from koopa.modules.fraud.analysis import analyze
@@ -210,3 +210,45 @@ async def analyze_text(
     """Analyse one message without storing it: indicators, scam type, impersonated asset."""
     matcher = await load_matcher(session)
     return analyze(body.text, matcher, [body.number] if body.number else None).as_dict()
+
+
+@router.post("/apk/scan")
+async def scan_apk(
+    request: Request,
+    filename: str = Query("app.apk", min_length=1, max_length=200),
+    _: Principal = Depends(require(Role.ANALYST)),
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Send raw APK bytes to the configured MobSF service and return the static-analysis summary."""
+    from koopa.modules.fraud.mobsf import (
+        MobSFClient,
+        MobSFError,
+        MobSFNotConfigured,
+        mobsf_settings,
+    )
+
+    limit = 128 * 1024 * 1024
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf.extend(chunk)
+        if len(buf) > limit:
+            raise HTTPException(
+                status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "APK too large (max 128 MB)"
+            )
+    if not buf:
+        raise HTTPException(422, "empty APK upload")
+    try:
+        url, key = mobsf_settings()
+    except MobSFNotConfigured as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(exc)) from exc
+    try:
+        scan = await MobSFClient(url, key).scan_apk(bytes(buf), filename)
+    except MobSFError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    matcher = await load_matcher(session)
+    match = None
+    if scan.package_name:
+        m = matcher.match(EntityType.MOBILE_APP, scan.package_name, {"name": scan.app_name or ""})
+        if m is not None:
+            match = m.as_dict()
+    return {**scan.as_dict(), "match": match}

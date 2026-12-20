@@ -113,13 +113,19 @@ Tenant-owned, `FORCE ROW LEVEL SECURITY`, policy `tenant_isolation`, grants to `
 | GET | `/reports/{id}` | viewer | One report. |
 | GET | `/numbers` | viewer | Per number: report count, first/last seen, labels, channels, impersonated assets; most reported first. Filters `since`, `label`, `min_reports`, `q`. |
 | POST | `/analyze` | viewer | Analyse one text (`{text, number?}`) without storing it. |
+| POST | `/apk/scan?filename=app.apk` | analyst | Raw APK bytes → MobSF upload + static scan; returns app/package/sha256/size, permissions, trackers, exported components, security score and the tenant asset match. Needs the optional MobSF service (`docker compose --profile mobsf up -d mobsf`; `KOOPA_MOBSF_URL`, `KOOPA_MOBSF_API_KEY`). |
 
 ```bash
 curl -H "X-API-Key: $KEY" -H 'content-type: application/json' localhost:8000/v1/fraud/reports -d '[{
   "channel": "call", "number": "0300-1234567", "reporter": "0321-5550000",
   "text": "Main Meezan Bank head office se bol raha hoon, aap ka account block ho gaya hai, code batayen"}]'
 curl -H "X-API-Key: $KEY" localhost:8000/v1/fraud/numbers
+curl -H "X-API-Key: $KEY" --data-binary @app.apk "localhost:8000/v1/fraud/apk/scan?filename=app.apk"
 ```
+
+MobSF (GPL-3.0) is an optional separate service (`docker compose --profile mobsf up -d mobsf`).
+KOOPA only calls its REST API (`/api/v1/upload` then `/api/v1/scan`); live-tested with the
+Fossify Calculator APK (app `Calculator`, package `org.fossify.math`, security score 38).
 
 ## Collectors
 | Name | Schedule | Config |

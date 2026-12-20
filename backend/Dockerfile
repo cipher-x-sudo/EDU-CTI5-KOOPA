@@ -39,7 +39,7 @@ ENV KOOPA_SURFACE_SUBFINDER_PATH=/opt/koopa/bin/subfinder \
 COPY pyproject.toml README.md alembic.ini ./
 COPY koopa ./koopa
 COPY migrations ./migrations
-RUN pip install ".[exposure,fraud,analyst,detection,ai_threats,darkweb,surface]" \
+RUN pip install ".[exposure,fraud,analyst,litellm,detection,ai_threats,darkweb,surface]" \
     && useradd --system --uid 10001 --home-dir /home/koopa --create-home koopa \
     && mkdir -p /home/koopa/.config /home/koopa/.cache \
     && chown -R koopa:koopa /home/koopa /opt/koopa
