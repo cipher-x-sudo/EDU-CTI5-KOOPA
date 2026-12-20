@@ -1,7 +1,8 @@
 # AI Analyst module
 
 Package: `backend/koopa/modules/analyst/` · Install: `uv pip install -e ".[analyst]"`
-(anthropic, stix2, httpx; imported lazily, so the core runs without them).
+(anthropic, stix2, httpx, trafilatura; imported lazily, so the core runs without them).
+Optional multi-provider models: `uv pip install -e ".[analyst,litellm]"`.
 
 The AI Analyst turns threat reports into IOCs, TTPs and STIX, exports KOOPA findings as STIX,
 answers questions about the organisation's data with citations, and writes briefings. Every
@@ -21,13 +22,13 @@ last N days ──► deterministic digest ──► (LLM: executive summary fro
 |---|---|
 | `extract.py` | IOC/TTP extraction (pure, no LLM): refanging, patterns, checksums, noise filters, core `normalize()`. |
 | `stix.py` | STIX 2.1 bundles with the OASIS `stix2` library; KOOPA extension definitions. |
-| `llm.py` | `LLMProvider` interface, `AnthropicProvider` (Claude Messages API), scripted `FakeProvider`. |
+| `llm.py` | `LLMProvider` interface, `AnthropicProvider` (Claude Messages API), `LiteLLMProvider` (OpenAI/Gemini/Groq/Ollama via the optional `litellm` extra), scripted `FakeProvider`. |
 | `tools.py` | The read-only tools of the Ask loop and the evidence registry used to verify citations. |
 | `queries.py` | Tenant-scoped read queries shared by the tools and the briefing. |
 | `agent.py` | The Ask loop (bounded iterations and tokens, citation checking). |
 | `reports.py` | LLM enrichment (structured output) and `RawEvent`s for pipeline submission. |
 | `briefing.py` | Deterministic digest and LLM narrative. |
-| `fetch.py` | Optional report fetching by URL (`ReportFetcher`, SSRF guard, HTML to text). |
+| `fetch.py` | Optional report fetching by URL (`ReportFetcher`, SSRF guard, HTML to text via trafilatura with the built-in parser as fallback). |
 | `api.py` | REST endpoints under `/v1/analyst`. |
 | `settings.py` | Module settings (`KOOPA_ANALYST_*`, `KOOPA_ANTHROPIC_API_KEY`). |
 
@@ -146,9 +147,11 @@ written from the digest JSON alone and its finding citations are checked against
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `KOOPA_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) | — | Enables the LLM features. |
-| `KOOPA_ANALYST_PROVIDER` | `anthropic` | `none` disables every LLM call even with a key. |
-| `KOOPA_ANALYST_MODEL` | `claude-opus-5-5` | Model ID. |
+| `KOOPA_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) | — | Enables the LLM features for provider `anthropic`. |
+| `KOOPA_ANALYST_PROVIDER` | `anthropic` | `anthropic`, `litellm`, or `none` (disables every LLM call). |
+| `KOOPA_ANALYST_MODEL` | `claude-opus-5-5` | Model ID; for litellm e.g. `openai/gpt-4o-mini`, `gemini/gemini-2.5-flash`, `ollama/llama3.1`. |
+| `KOOPA_ANALYST_LITELLM_API_KEY` (or `KOOPA_LITELLM_API_KEY`) | — | Enables provider `litellm`; not needed for `ollama/` or when `litellm_base_url` is set. |
+| `KOOPA_ANALYST_LITELLM_BASE_URL` | — | Optional OpenAI-compatible base URL (e.g. `http://ollama:11434`). |
 | `KOOPA_ANALYST_EFFORT` | `medium` | `low` … `max` (`output_config.effort`). |
 | `KOOPA_ANALYST_FALLBACKS` | `default` | Server-side refusal fallback; empty string disables it. |
 | `KOOPA_ANALYST_ANTHROPIC_BASE_URL` | — | Alternative endpoint (gateway). |
@@ -171,6 +174,11 @@ strict tool definitions, prompt caching (cache breakpoints on the tool definitio
 system prompt, which stay byte-identical across the turns of a question), and the
 server-side refusal fallback. A refusal (`stop_reason: refusal`) returns 422; provider
 errors return 502, or 503 when retryable (rate limit, overload, network).
+
+With `KOOPA_ANALYST_PROVIDER=litellm`, requests are translated to OpenAI-style chat
+completions (system/user/assistant/tool messages, function tools, JSON-schema structured
+output) and sent through `litellm.acompletion`. The `litellm` package is an optional extra
+(`.[litellm]`); without it the provider returns 503 `LLMUnavailable`.
 
 ## Privacy: what is sent to the LLM provider
 

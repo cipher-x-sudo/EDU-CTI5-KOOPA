@@ -235,6 +235,167 @@ def _from_anthropic(resp: Any) -> LLMResponse:
     )
 
 
+# ---------------------------------------------------------------- LiteLLM (multi-provider)
+
+
+class LiteLLMProvider:
+    """Any LiteLLM-supported model (OpenAI, Gemini, Groq, Ollama, ...) via chat completions."""
+
+    name = "litellm"
+
+    def __init__(self, settings: AnalystSettings) -> None:
+        self.settings = settings
+        self.model = settings.model
+
+    def _messages(self, request: LLMRequest) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = [{"role": "system", "content": request.system}]
+        for msg in request.messages:
+            role = msg.get("role", "user")
+            content = msg.get("content")
+            if isinstance(content, str):
+                out.append({"role": role, "content": content})
+                continue
+            blocks = content if isinstance(content, list) else []
+            if role == "assistant":
+                texts = [
+                    b.get("text", "")
+                    for b in blocks
+                    if isinstance(b, dict) and b.get("type") == "text"
+                ]
+                calls = []
+                for b in blocks:
+                    if isinstance(b, dict) and b.get("type") == "tool_use":
+                        calls.append(
+                            {
+                                "id": b.get("id", ""),
+                                "type": "function",
+                                "function": {
+                                    "name": b.get("name", ""),
+                                    "arguments": json.dumps(b.get("input") or {}),
+                                },
+                            }
+                        )
+                entry: dict[str, Any] = {"role": "assistant", "content": "".join(texts) or None}
+                if calls:
+                    entry["tool_calls"] = calls
+                out.append(entry)
+                continue
+            texts = []
+            for b in blocks:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "tool_result":
+                    raw = b.get("content")
+                    text = raw if isinstance(raw, str) else json.dumps(raw)
+                    out.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": b.get("tool_use_id", ""),
+                            "content": text,
+                        }
+                    )
+                elif b.get("type") == "text":
+                    texts.append(str(b.get("text") or ""))
+            if texts:
+                out.append({"role": "user", "content": "\n".join(texts)})
+        return out
+
+    def build_params(self, request: LLMRequest) -> dict[str, Any]:
+        params: dict[str, Any] = {
+            "model": self.model,
+            "messages": self._messages(request),
+            "max_tokens": request.max_tokens or self.settings.max_tokens,
+        }
+        if request.tools:
+            params["tools"] = [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": t.name,
+                        "description": t.description,
+                        "parameters": t.input_schema,
+                    },
+                }
+                for t in request.tools
+            ]
+            if not request.allow_tools:
+                params["tool_choice"] = "none"
+        if request.output_schema is not None:
+            params["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "output",
+                    "schema": request.output_schema,
+                    "strict": True,
+                },
+            }
+        key = self.settings.litellm_key()
+        if key:
+            params["api_key"] = key
+        if self.settings.litellm_base_url:
+            params["api_base"] = self.settings.litellm_base_url
+        return params
+
+    async def complete(self, request: LLMRequest) -> LLMResponse:
+        try:
+            import litellm
+        except ImportError as exc:  # pragma: no cover - depends on installed extras
+            raise LLMUnavailable(
+                "the 'litellm' package is not installed (pip install 'koopa[analyst]')"
+            ) from exc
+        params = self.build_params(request)
+        try:
+            resp = await litellm.acompletion(**params)
+        except Exception as exc:  # litellm surfaces many provider-specific errors
+            low = str(exc).lower()
+            retryable = any(w in low for w in ("rate limit", "timeout", "connection", "temporar"))
+            raise LLMError(
+                f"LLM provider error: {type(exc).__name__}: {exc}", retryable=retryable
+            ) from exc
+        return _from_litellm(resp)
+
+
+def _from_litellm(resp: Any) -> LLMResponse:
+    choice = resp.choices[0] if getattr(resp, "choices", None) else None
+    message = getattr(choice, "message", None)
+    text = getattr(message, "content", None) or ""
+    raw_calls = getattr(message, "tool_calls", None) or []
+    calls: list[ToolCall] = []
+    blocks: list[dict[str, Any]] = []
+    if text:
+        blocks.append({"type": "text", "text": text})
+    for tc in raw_calls:
+        fn = getattr(tc, "function", None)
+        name = getattr(fn, "name", "") if fn is not None else ""
+        raw_args = getattr(fn, "arguments", None) if fn is not None else None
+        try:
+            args = (
+                json.loads(raw_args) if isinstance(raw_args, str) and raw_args else (raw_args or {})
+            )
+        except json.JSONDecodeError:
+            args = {}
+        if not isinstance(args, dict):
+            args = {}
+        call_id = getattr(tc, "id", "") or f"call_{len(calls)}"
+        calls.append(ToolCall(call_id, name, args))
+        blocks.append({"type": "tool_use", "id": call_id, "name": name, "input": args})
+    usage_raw = getattr(resp, "usage", None)
+    usage = Usage(
+        input_tokens=int(getattr(usage_raw, "prompt_tokens", 0) or 0),
+        output_tokens=int(getattr(usage_raw, "completion_tokens", 0) or 0),
+    )
+    finish = getattr(choice, "finish_reason", None) or "stop"
+    stop_reason = "tool_use" if calls else ("max_tokens" if finish == "length" else "end_turn")
+    return LLMResponse(
+        text=text or "",
+        tool_calls=calls,
+        stop_reason=stop_reason,
+        usage=usage,
+        model=str(getattr(resp, "model", "") or ""),
+        raw_content=blocks,
+    )
+
+
 # ---------------------------------------------------------------- scripted fake (tests)
 
 ScriptStep = LLMResponse | Callable[[LLMRequest], LLMResponse]
@@ -336,4 +497,6 @@ def build_provider(settings: AnalystSettings) -> LLMProvider | None:
         return None
     if settings.provider == "anthropic":
         return AnthropicProvider(settings)
+    if settings.provider == "litellm":
+        return LiteLLMProvider(settings)
     return None  # pragma: no cover

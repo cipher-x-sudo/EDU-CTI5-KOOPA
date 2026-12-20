@@ -189,3 +189,110 @@ async def test_fake_provider_records_and_exhausts():
     assert fake.requests[0].messages == [{"role": "user", "content": "q"}]
     with pytest.raises(LLMError, match="exhausted"):
         await fake.complete(LLMRequest(system="s", messages=[]))
+
+
+async def test_litellm_provider_translates_messages_tools_and_response(monkeypatch):
+    import sys
+    import types
+    from types import SimpleNamespace
+
+    from koopa.modules.analyst.llm import LiteLLMProvider
+
+    captured: dict = {}
+
+    class FakeLitellm(types.ModuleType):
+        async def acompletion(self, **params):
+            captured.update(params)
+            return SimpleNamespace(
+                model="openai/gpt-4o-mini",
+                choices=[
+                    SimpleNamespace(
+                        finish_reason="tool_calls",
+                        message=SimpleNamespace(
+                            content="Looking.",
+                            tool_calls=[
+                                SimpleNamespace(
+                                    id="call_1",
+                                    function=SimpleNamespace(
+                                        name="search_findings",
+                                        arguments=json.dumps({"status": "open", "limit": 5}),
+                                    ),
+                                )
+                            ],
+                        ),
+                    )
+                ],
+                usage=SimpleNamespace(prompt_tokens=120, completion_tokens=30),
+            )
+
+    monkeypatch.setitem(sys.modules, "litellm", FakeLitellm("litellm"))
+    s = AnalystSettings(
+        provider="litellm",
+        model="openai/gpt-4o-mini",
+        litellm_api_key="k-test",
+        litellm_base_url="http://localhost:9999/v1",
+    )
+    assert s.llm_enabled
+    p = build_provider(s)
+    assert isinstance(p, LiteLLMProvider)
+    messages = [
+        {"role": "user", "content": "what is open?"},
+        {
+            "role": "assistant",
+            "content": [
+                {"type": "text", "text": "Looking."},
+                {
+                    "type": "tool_use",
+                    "id": "call_1",
+                    "name": "search_findings",
+                    "input": {"status": "open", "limit": 5},
+                },
+            ],
+        },
+        {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": "call_1", "content": "{}"}],
+        },
+    ]
+    resp = await p.complete(LLMRequest(system="sys", messages=messages, tools=TOOLS))
+    assert resp.text == "Looking."
+    assert [(c.id, c.name, c.input) for c in resp.tool_calls] == [
+        ("call_1", "search_findings", {"status": "open", "limit": 5})
+    ]
+    assert resp.stop_reason == "tool_use"
+    assert resp.usage.input_tokens == 120 and resp.usage.output_tokens == 30
+    assert resp.model == "openai/gpt-4o-mini"
+    assert captured["api_key"] == "k-test"
+    assert captured["api_base"] == "http://localhost:9999/v1"
+    assert captured["messages"][0] == {"role": "system", "content": "sys"}
+    assert captured["messages"][1] == {"role": "user", "content": "what is open?"}
+    assert captured["messages"][2]["tool_calls"][0]["function"]["name"] == "search_findings"
+    assert captured["messages"][3] == {"role": "tool", "tool_call_id": "call_1", "content": "{}"}
+    assert captured["tools"][0]["function"]["name"] == "search_findings"
+    assert resp.raw_content[0] == {"type": "text", "text": "Looking."}
+    assert resp.raw_content[1]["type"] == "tool_use"
+
+
+def test_litellm_settings_and_params(monkeypatch):
+    from koopa.modules.analyst.llm import LiteLLMProvider
+
+    s = AnalystSettings(
+        provider="litellm", model="ollama/llama3.1", litellm_base_url="http://ollama:11434"
+    )
+    assert s.llm_enabled
+    assert not AnalystSettings(provider="litellm", model="openai/gpt-4o-mini").llm_enabled
+    p = LiteLLMProvider(s)
+    schema = {"type": "object", "properties": {"a": {"type": "integer"}}}
+    params = p.build_params(
+        LLMRequest(
+            system="s",
+            messages=[{"role": "user", "content": "x"}],
+            tools=TOOLS,
+            allow_tools=False,
+            output_schema=schema,
+        )
+    )
+    assert params["tool_choice"] == "none"
+    assert params["response_format"]["json_schema"]["schema"] == schema
+    assert "api_key" not in params
+    assert params["api_base"] == "http://ollama:11434"

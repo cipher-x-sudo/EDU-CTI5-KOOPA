@@ -72,7 +72,31 @@ def html_to_text(html: str) -> tuple[str, str | None]:
     parser = _TextExtractor()
     parser.feed(html)
     lines = [" ".join(line.split()) for line in "".join(parser.parts).splitlines()]
-    return "\n".join(line for line in lines if line), parser.title
+    fallback = "\n".join(line for line in lines if line)
+    title = parser.title
+    try:
+        import trafilatura
+    except ImportError:
+        return fallback, title
+    try:
+        extracted = trafilatura.extract(
+            html,
+            output_format="txt",
+            include_comments=False,
+            include_tables=True,
+            favor_recall=True,
+        )
+    except Exception:
+        extracted = None
+    if not extracted or not extracted.strip():
+        return fallback, title
+    if not title:
+        try:
+            meta = trafilatura.extract_metadata(html)
+            title = getattr(meta, "title", None) if meta else None
+        except Exception:
+            title = None
+    return extracted.strip(), title
 
 
 async def _public_only(host: str) -> None:

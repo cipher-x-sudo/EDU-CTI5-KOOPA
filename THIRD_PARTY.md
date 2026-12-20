@@ -16,6 +16,8 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [maigret](https://github.com/soxoj/maigret) | MIT | Exposure: `exposure.social-impersonation` external CLI lookup of brand-named accounts (extra `exposure`) |
 | [google-play-scraper](https://github.com/JoMingyu/google-play-scraper) | MIT | Exposure: `exposure.fake-apps` Google Play app search (extra `exposure`) |
 | [anthropic](https://github.com/anthropics/anthropic-sdk-python) (Anthropic Python SDK) | Apache-2.0 | AI Analyst: Claude Messages API client (extra `analyst`) |
+| [trafilatura](https://github.com/adbar/trafilatura) | Apache-2.0 | AI Analyst: clean article text/title extraction for report URLs, with built-in parser fallback (extra `analyst`) |
+| [litellm](https://github.com/BerriAI/litellm) | MIT (enterprise dir separate) | AI Analyst: optional multi-provider LLM client (`provider=litellm`; extra `litellm`) |
 | [stix2](https://github.com/oasis-open/cti-python-stix2) (OASIS) | BSD-3-Clause | AI Analyst + Sharing tests: STIX 2.1 parse/validate (extra `analyst` / `dev`) |
 | [taxii2-client](https://github.com/oasis-open/cti-taxii-client) (OASIS) | BSD-3-Clause | Sharing tests: TAXII 2.1 client compatibility (extra `dev`) |
 | [httpx](https://www.python-httpx.org/) | BSD-3-Clause | AI Analyst: optional fetching of threat reports by URL (extra `analyst`) |
