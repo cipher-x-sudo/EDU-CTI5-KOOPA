@@ -59,6 +59,7 @@ detection = [
 ]
 darkweb = [
     "httpx[socks]>=0.27",
+    "onionsearch>=1.3",
 ]
 surface = [
     "dnspython>=2.6",

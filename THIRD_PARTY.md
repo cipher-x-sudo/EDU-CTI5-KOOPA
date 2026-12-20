@@ -19,6 +19,7 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [trafilatura](https://github.com/adbar/trafilatura) | Apache-2.0 | AI Analyst: clean article text/title extraction for report URLs, with built-in parser fallback (extra `analyst`) |
 | [litellm](https://github.com/BerriAI/litellm) | MIT (enterprise dir separate) | AI Analyst: optional multi-provider LLM client (`provider=litellm`; extra `litellm`) |
 | [MobSF](https://github.com/MobSF/Mobile-Security-Framework-MobSF) | GPL-3.0 | Fraud: optional APK static analysis service (separate Docker profile `mobsf`, HTTP REST only; no code copied) |
+| [OnionSearch](https://github.com/megadose/OnionSearch) | GPL-3.0 | Dark Web: optional external CLI for `.onion` search-engine hits (`darkweb.onion-search`; extra `darkweb`, separate process, no code copied) |
 | [stix2](https://github.com/oasis-open/cti-python-stix2) (OASIS) | BSD-3-Clause | AI Analyst + Sharing tests: STIX 2.1 parse/validate (extra `analyst` / `dev`) |
 | [taxii2-client](https://github.com/oasis-open/cti-taxii-client) (OASIS) | BSD-3-Clause | Sharing tests: TAXII 2.1 client compatibility (extra `dev`) |
 | [httpx](https://www.python-httpx.org/) | BSD-3-Clause | AI Analyst: optional fetching of threat reports by URL (extra `analyst`) |

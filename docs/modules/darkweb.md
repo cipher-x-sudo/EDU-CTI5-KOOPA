@@ -23,6 +23,7 @@ Telegram chatter or in analyst-imported mentions — **as early as possible, met
 | `darkweb.ransomware-feed` | [ransomware.live](https://api.ransomware.live/v2) free API | Primary. Incremental high-water + fingerprint dedupe. |
 | *(legacy)* ransomwatch `posts.json` | optional when `ransomwatch_enabled` | Archived; treat as stale. |
 | `darkweb.onion-watch` | Curated `.onion` index list via SOCKS | NotConfigured unless Tor enabled; fixtures for tests. |
+| `darkweb.onion-search` | OnionSearch CLI (GPL-3.0, external process) over Tor SOCKS | NotConfigured unless Tor enabled and `onionsearch` is installed (`config.onionsearch_path`). Emits `darkweb-chatter` URL hits (confidence 0.5, verify relevance). Tor could not bootstrap on the test network, so this collector is unit-tested but not live-verified. |
 | `darkweb.telegram` | Telethon public channels | NotConfigured without `KOOPA_TELEGRAM_*`. |
 | `darkweb.keyword-feed` | Analyst JSON/CSV import | Same matching pipeline. |
 

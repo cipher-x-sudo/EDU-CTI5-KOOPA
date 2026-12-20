@@ -36,6 +36,11 @@ class DarkwebSettings(BaseSettings):
     tor_socks: str = "socks5h://127.0.0.1:9050"
     tor_max_bytes: int = 512_000
     tor_timeout: float = 45.0
+    # OnionSearch CLI (GPL-3.0, external process; needs Tor)
+    onionsearch_path: str = "onionsearch"
+    onionsearch_limit: int = 1
+    onionsearch_timeout: float = 120.0
+    onionsearch_max_queries: int = 2
 
 
 @lru_cache

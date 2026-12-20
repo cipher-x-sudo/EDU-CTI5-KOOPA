@@ -35,6 +35,7 @@ OPTIONAL_UNTIL_READY: frozenset[str] = frozenset(
         "surface.vuln-scan",
         "exposure.social-impersonation",
         "exposure.fake-apps",
+        "darkweb.onion-search",
     }
 )
 
@@ -107,6 +108,18 @@ def collector_need(
         if _tor_enabled(settings):
             return None
         return CollectorNeed("tor", "Tor disabled (KOOPA_DARKWEB_TOR_ENABLED)")
+    if name == "darkweb.onion-search":
+        if not _tor_enabled(settings):
+            return CollectorNeed("tor", "Tor disabled (KOOPA_DARKWEB_TOR_ENABLED)")
+        from koopa.modules.darkweb.settings import get_darkweb_settings
+
+        binary = str(cfg.get("onionsearch_path") or get_darkweb_settings().onionsearch_path)
+        if shutil.which(binary) or Path(binary).is_file():
+            return None
+        return CollectorNeed(
+            "onionsearch",
+            "needs onionsearch CLI (pip install onionsearch) or config.onionsearch_path",
+        )
     if name in ("surface.http-probe", "surface.vuln-scan"):
         if _has_authorized_asset(assets):
             return None

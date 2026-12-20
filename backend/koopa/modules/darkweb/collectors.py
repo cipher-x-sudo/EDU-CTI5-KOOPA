@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
-from koopa.collectors import CollectorContext, NotConfigured, register
-from koopa.core.models.enums import Module
-from koopa.core.pipeline.events import RawEvent
+from koopa.collectors import CollectorContext, NotConfigured, SourceFailed, register
+from koopa.core.models.enums import EntityType, Module
+from koopa.core.pipeline.events import ObservableIn, RawEvent
 from koopa.core.pipeline.matcher import AssetMatcher, AssetRef
 from koopa.core.pipeline.processor import load_matcher
 from koopa.db import tenant_session
@@ -266,3 +268,117 @@ class KeywordFeedCollector:
             await session.commit()
         for ev in stats.events:
             yield ev
+
+
+@register
+class OnionSearchCollector:
+    """Search .onion search engines for brand terms via the onionsearch CLI (needs Tor).
+
+    Config: ``onionsearch_path``, ``onionsearch_limit``, ``onionsearch_timeout``,
+    ``onionsearch_max_queries``, ``queries`` (extra terms). Category: ``darkweb-chatter``.
+    """
+
+    name = "darkweb.onion-search"
+    module = Module.DARKWEB
+    schedule = "45 4 * * *"
+
+    def __init__(self, runner: Any | None = None) -> None:
+        self.runner = runner
+        self.notes: list[str] = []
+        self.stats: dict[str, int] = {"queries": 0, "hits": 0}
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+
+    @staticmethod
+    def _queries(
+        assets: list[dict[str, Any]], extra: list[str], limit: int
+    ) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
+        seen: set[str] = set()
+
+        def add(term: str, asset_id: str) -> None:
+            t = " ".join(str(term).split()).strip()
+            key = re.sub(r"[^a-z0-9]+", "", t.casefold())
+            if len(key) < 3 or key in seen:
+                return
+            seen.add(key)
+            out.append((t, asset_id))
+
+        for a in assets:
+            if a.get("type") == "brand":
+                attrs = a.get("attributes") or {}
+                for term in [str(a.get("value") or ""), *(attrs.get("aliases") or [])]:
+                    add(term, str(a.get("id") or ""))
+        for raw in extra:
+            add(str(raw), "")
+        return out[: max(1, limit)]
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        settings = effective_config(ctx.config)
+        if not settings.tor_enabled and not (ctx.config or {}).get("fake"):
+            raise NotConfigured(
+                "darkweb.onion-search needs KOOPA_DARKWEB_TOR_ENABLED=true and a Tor SOCKS proxy"
+            )
+        from koopa.modules.darkweb.onionsearch import OnionSearchRunner
+
+        proxy = settings.tor_socks.replace("socks5h://", "").replace("socks5://", "")
+        runner = self.runner or OnionSearchRunner(
+            str(settings.onionsearch_path),
+            proxy=proxy,
+            limit=int(settings.onionsearch_limit),
+            timeout=float(settings.onionsearch_timeout),
+        )
+        extra = [str(x) for x in (ctx.config.get("queries") or [])]
+        queries = self._queries(ctx.assets, extra, int(settings.onionsearch_max_queries))
+        if not queries:
+            self.notes.append("no brand terms to search")
+            self.source_ok = True
+            return
+        self.notes = []
+        results: list[tuple[str, str, list[Any]]] = []
+        failures = 0
+        for term, asset_id in queries:
+            self.stats["queries"] += 1
+            try:
+                hits = await runner.search(term)
+            except Exception as exc:
+                failures += 1
+                self.notes.append(f"{term}: {type(exc).__name__}: {exc}")
+                continue
+            self.notes.append(f"{term}: {len(hits)} hits")
+            results.append((term, asset_id, hits))
+        if failures and not results:
+            self.source_ok = False
+            self.source_error = "; ".join(self.notes)[:500] or "onionsearch failed"
+            raise SourceFailed(self.source_error)
+        self.source_ok = True
+        for term, asset_id, hits in results:
+            aid = None
+            if asset_id:
+                with contextlib.suppress(ValueError):
+                    aid = uuid.UUID(asset_id)
+            seen_links: set[str] = set()
+            for hit in hits:
+                if hit.link in seen_links:
+                    continue
+                seen_links.add(hit.link)
+                self.stats["hits"] += 1
+                yield RawEvent(
+                    source=self.name,
+                    module=Module.DARKWEB,
+                    category="darkweb-chatter",
+                    title=f"Onion search hit for '{term}': {hit.link[:120]}",
+                    description=(
+                        f"OnionSearch engine {hit.engine} returned {hit.link} for query '{term}'; "
+                        "verify relevance."
+                    ),
+                    observables=[ObservableIn(type=EntityType.URL, value=hit.link)],
+                    evidence={
+                        "engine": hit.engine,
+                        "link": hit.link,
+                        "domain": hit.domain,
+                        "query": term,
+                    },
+                    confidence=0.5,
+                    asset_id=aid,
+                )
