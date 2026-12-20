@@ -196,7 +196,7 @@ def lookalike_event(
         source=source,
         module=Module.BRAND,
         category="lookalike-domain",
-        title=f"Lookalike domain {shown} ({perm.kind} of {target['registered']})",
+        title=f"Lookalike domain {shown} ({perm.kind} permutation of {target['registered']})",
         description=(
             f"{shown} is a registered {perm.kind} permutation of the official domain "
             f"{target['registered']}."

@@ -10,6 +10,37 @@ koopa verify-collectors --live --record --brand HBL --domains hbl.com,hblibank.c
 Fixtures (trimmed, redacted) live under `backend/tests/fixtures/live/`. Contract tests:
 `backend/tests/test_verify_collectors.py`.
 
+## Real end-to-end run (2026-12-20)
+
+Fresh stack (`docker compose up -d --build`), tenant `real-proof` created with the CLI, assets
+brand `JazzCash` + domain `jazzcash.com.pk` (passive only, not `scan_authorized`). Collectors were
+queued through `POST /v1/collectors/<name>/run`, so the real scheduler → collector → Redis stream
+→ worker → finding path ran (no fixtures, no `--ingest`).
+
+| Collector | Status | Events | What landed |
+|---|---|---|---|
+| `exposure.typosquat` | ok | 12 | 12 `lookalike-domain` findings (7 high, 5 medium) |
+| `identity.hudsonrock` | ok | 1 | 1 critical `infostealer-infection` finding (Hudson Rock: 12,390 compromised credentials — 12,384 users, 3 employees, 3 third-party) |
+| `surface.subdomains` | ok | 79 | 79 hosts + 79 `new-subdomain` exposures |
+| `surface.email-security` | ok | 3 | `dmarc_missing` (high), `mta_sts_missing` (low), `tls_rpt_missing` (low) |
+| `exposure.page-check` | ok | 0 | no live candidate page flagged |
+| `exposure.phish-feeds` | ok | 0 | no OpenPhish hit this run |
+| `surface.tls-cert` | ok | 0 | no certificate warning |
+| `exposure.ct-stream` | error | 0 | `ct-stream timeout after 60s` — still not verified live |
+| `ai_threats.model-watch` | ok | 0 | no matching Hugging Face model |
+| `darkweb.ransomware-feed` | ok | 0 | no victim mention |
+
+Alert path: webhook channel to `webhook-receiver` + rule `min_severity=high`. Test delivery sent.
+A real high finding (`jazzcash-app.live`) was resolved, then re-observed live by a typosquat re-run:
+finding reopened → one delivery with valid HMAC signature (`alert_deliveries.status = sent`).
+
+Notes from the run:
+- `jazzcash.com` and `jazzcash.pk` came back as tld-swap candidates; they may be official or
+  defensive registrations. Candidates, not proof of abuse.
+- Fixed: scheduler no longer exits when Postgres is still starting up at boot; `abandon_stale_runs`
+  runs only inside the guarded tick loop (regression test added).
+- Fixed: lookalike titles now say `(<kind> permutation of <domain>)` instead of `subdomain of`.
+
 **Test brand (2026-12-16):** HBL — domains `hbl.com`, `hblibank.com.pk` (not owned; passive checks only).
 **User-Agent:** `KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)`.
 

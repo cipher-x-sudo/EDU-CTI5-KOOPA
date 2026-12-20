@@ -278,6 +278,37 @@ async def test_scheduler_run_survives_pubsub_failure(monkeypatch):
     assert len(ticks) >= 2
 
 
+async def test_scheduler_run_survives_db_not_ready(monkeypatch):
+    from koopa.scheduler import run
+
+    stop = asyncio.Event()
+
+    async def fake_tick() -> None:
+        stop.set()
+
+    async def boom(*_a, **_k):
+        raise OSError("the database system is starting up")
+
+    monkeypatch.setattr("koopa.scheduler.tick", fake_tick)
+    monkeypatch.setattr("koopa.scheduler.abandon_stale_runs", boom)
+    monkeypatch.setattr("koopa.scheduler._takedown_loop", lambda s: asyncio.sleep(0))
+    monkeypatch.setattr(
+        "koopa.scheduler.get_settings",
+        lambda: type(
+            "S",
+            (),
+            {
+                "scheduler_enabled": True,
+                "scheduler_interval_seconds": 0.02,
+                "scheduler_run_timeout": 30.0,
+                "scheduler_concurrency": 2,
+            },
+        )(),
+    )
+    await run(stop)
+    assert stop.is_set()
+
+
 async def test_rls_schedule_isolation(client, other_client):
     async with tenant_session(client.tenant_id) as s:
         await ensure_schedules(s, client.tenant_id)

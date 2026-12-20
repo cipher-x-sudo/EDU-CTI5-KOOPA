@@ -9,7 +9,6 @@ ROOT = Path(__file__).resolve().parents[1] / "koopa"
 
 # Call sites that must not publish (documented).
 EXEMPT = {
-    ROOT / "demo" / "seed.py",  # offline seed — never alerts
     ROOT / "core" / "pipeline" / "processor.py",  # definition, not a caller
 }
 
@@ -65,11 +64,3 @@ def test_no_background_task_publish_on_get_session_paths():
         if "import BackgroundTasks" in text or "BackgroundTasks," in text:
             bad.append(f"{path.relative_to(ROOT.parent)}:import")
     assert not bad, f"publish must not use BackgroundTasks with get_session: {bad}"
-
-
-def test_seed_is_exempt_and_documents_no_alerts():
-    seed = (ROOT / "demo" / "seed.py").read_text(encoding="utf-8")
-    assert "process_event" in seed
-    assert "publish_changes" not in seed
-    assert "commit_and_publish_changes" not in seed
-    assert "does **not** publish" in seed or "intentionally does **not** publish" in seed

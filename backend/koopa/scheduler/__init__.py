@@ -153,7 +153,6 @@ async def run(stop: asyncio.Event | None = None) -> None:
         settings.scheduler_run_timeout,
         settings.scheduler_concurrency,
     )
-    await abandon_stale_runs()
     takedown_task = asyncio.create_task(_takedown_loop(stop), name="takedown-jobs")
     try:
         while stop is None or not stop.is_set():
