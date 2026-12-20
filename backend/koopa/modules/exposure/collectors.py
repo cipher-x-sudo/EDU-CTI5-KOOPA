@@ -866,6 +866,112 @@ class FakeAppsCollector:
         self.source_ok = True
 
 
+# ---------------------------------------------------------------- news mentions
+
+
+@register
+class NewsCollector:
+    """Brand news mentions via RSS (Google News RSS per brand term; feedparser).
+
+    Config: ``news_feeds`` (explicit RSS URLs), ``news_max_queries``, ``news_limit``,
+    ``http_timeout``. Category: ``news-mention``.
+    """
+
+    name = "exposure.news"
+    module = Module.BRAND
+    schedule = "25 */4 * * *"
+
+    def __init__(self, fetcher: Any | None = None) -> None:
+        self.fetcher = fetcher
+        self.notes: list[str] = []
+        self.stats: dict[str, int] = {"queries": 0, "items": 0}
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        from koopa.modules.exposure.apps import match_app_text
+        from koopa.modules.exposure.news import NewsFetcher, google_news_url
+
+        cfg = effective_config(ctx.config)
+        fetcher = self.fetcher or NewsFetcher(
+            timeout=float(cfg.get("http_timeout", 20.0)),
+            limit=int(cfg.get("news_limit", 20)),
+        )
+        max_queries = int(cfg.get("news_max_queries", 3))
+        queries: list[tuple[str, str]] = []
+        seen_terms: set[str] = set()
+        for a in ctx.assets:
+            if a.get("type") != "brand":
+                continue
+            attrs = a.get("attributes") or {}
+            for term in [str(a.get("value") or ""), *(attrs.get("aliases") or [])]:
+                t = " ".join(term.split()).strip()
+                key = re.sub(r"[^a-z0-9]+", "", t.casefold())
+                if len(key) >= 3 and key not in seen_terms:
+                    seen_terms.add(key)
+                    queries.append((t, str(a.get("id") or "")))
+        targets: list[tuple[str, str | None, str]] = []
+        for term, aid in queries[:max_queries]:
+            targets.append((google_news_url(term), term, aid))
+        for url in [str(u) for u in (cfg.get("news_feeds") or []) if u]:
+            targets.append((url, None, ""))
+        if not targets:
+            self.notes.append("no brand assets or feeds; nothing to check")
+            self.source_ok = True
+            return
+        self.notes = []
+        ok = 0
+        failures = 0
+        seen: set[str] = set()
+        for url, term, asset_id in targets:
+            self.stats["queries"] += 1
+            items = await fetcher.fetch(url)
+            err = getattr(fetcher, "error", None)
+            if err:
+                failures += 1
+                self.notes.append(f"{term or url}: {err}")
+                continue
+            ok += 1
+            self.notes.append(f"{term or url}: {len(items)} items")
+            aid = None
+            if asset_id:
+                with contextlib.suppress(ValueError):
+                    aid = uuid.UUID(asset_id)
+            for item in items:
+                if item.link in seen:
+                    continue
+                if term and not match_app_text(f"{item.title} {item.summary}", term):
+                    continue
+                seen.add(item.link)
+                self.stats["items"] += 1
+                signals: dict[str, Any] = {}
+                if item.published:
+                    signals["created_at"] = item.published.isoformat()
+                yield RawEvent(
+                    source=self.name,
+                    module=Module.BRAND,
+                    category="news-mention",
+                    title=f"News mention: {item.title}"[:500],
+                    description=(item.summary or item.title)[:500],
+                    observables=[ObservableIn(type=EntityType.URL, value=item.link)],
+                    evidence={
+                        "url": item.link,
+                        "source": item.source,
+                        "published": item.published.isoformat() if item.published else None,
+                        "query": term,
+                        "risk_keywords": item.risk_keywords,
+                    },
+                    signals=signals,
+                    confidence=0.6,
+                    asset_id=aid,
+                )
+        if failures and not ok:
+            self.source_ok = False
+            self.source_error = "; ".join(self.notes)[:500] or "news feeds failed"
+            raise SourceFailed(self.source_error)
+        self.source_ok = True
+
+
 # ---------------------------------------------------------------- page check
 
 

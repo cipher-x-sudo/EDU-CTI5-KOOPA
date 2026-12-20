@@ -131,6 +131,9 @@ const ICON = {
   cases: "M4 7h16v12H4zM9 7V5h6v2",
   takedowns: "M5 12l4 4 10-10",
   graph: "M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 6.3l8 1.4M7 8l4 8M17 10l-4 6",
+  patterns: "M4 6h16M4 12h10M4 18h7M17 12l3 3-3 3",
+  news: "M4 5h16v14H4zM8 9h8M8 13h8M8 17h5",
+  setup: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   exposure: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
   identity: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4.5-6 8-6s7 2 8 6",
   darkweb: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18",
@@ -158,19 +161,23 @@ const PAGES = [
   { group: "Monitor" },
   { id: "overview", title: "Overview", render: pageOverview },
   { id: "findings", title: "Findings", render: pageFindings },
+  { id: "patterns", title: "Patterns", render: pagePatterns },
   { id: "cases", title: "Cases", render: pageCases },
   { id: "takedowns", title: "Takedowns", render: pageTakedowns },
   { id: "graph", title: "Campaign Graph", render: pageGraph },
-  { group: "Modules" },
-  { id: "exposure", title: "Exposure", render: pageExposure },
-  { id: "identity", title: "Identity", render: pageIdentity },
+  { group: "Threat Modules" },
+  { id: "exposure", title: "Brand Protection", render: pageExposure },
+  { id: "news", title: "News & Mentions", render: pageNews },
   { id: "darkweb", title: "Dark Web", render: pageDarkWeb },
   { id: "surface", title: "Attack Surface", render: pageSurface },
+  { id: "identity", title: "Identity", render: pageIdentity },
   { id: "fraud", title: "Fraud", render: pageFraud },
-  { id: "analyst", title: "AI Analyst", render: pageAnalyst },
-  { id: "detection", title: "Detection", render: pageDetection },
   { id: "aithreats", title: "AI Threats", render: pageAIThreats },
-  { group: "Settings" },
+  { id: "detection", title: "Detection", render: pageDetection },
+  { group: "AI" },
+  { id: "analyst", title: "AI Analyst", render: pageAnalyst },
+  { group: "Setup" },
+  { id: "setup", title: "Brand Setup", render: pageSetup },
   { id: "assets", title: "Assets", render: pageAssets },
   { id: "collectors", title: "Collectors", render: pageCollectors },
   { id: "alerts", title: "Alerts", render: pageAlerts },
@@ -1212,20 +1219,55 @@ function drawForce(svg, graph, onClick) {
   render();
 }
 
-// ------------------------------------------------------------------ Exposure
+// ------------------------------------------------------------------ Brand Protection
 
 async function pageExposure(el) {
-  el.innerHTML = header("Exposure Intelligence", "Suspicious-URL analysis and registered lookalike scans") + `
-    <div class="grid g2">
-      <div class="card"><h2>Analyse a suspicious URL</h2>
-        <p class="muted small">Fetches the page and checks for login forms, brand use, redirects and similarity to your official site.</p>
-        <form class="row" id="uf"><input class="grow" name="url" placeholder="https://suspicious-site.top/login" required>
-          <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> create finding</label><button>Analyse</button></form>
-        <div id="uout" style="margin-top:12px"></div></div>
-      <div class="card"><h2>Scan registered lookalikes</h2>
-        <p class="muted small">Generates lookalike candidates for all your domain assets, resolves them over DNS and creates findings only for the ones that are actually registered.</p>
-        <button class="ghost" id="scan">Start scan</button></div>
-    </div>`;
+  const [findings, collectors] = await Promise.all([
+    attempt(() => api("/v1/findings?module=brand&limit=500")),
+    attempt(() => api("/v1/collectors")),
+  ]);
+  const items = failed(findings) ? [] : (findings.items || []);
+  const cats = [
+    ["lookalike-domain", "Lookalike domains", "exposure.typosquat"],
+    ["phishing-url", "Phishing URLs", "exposure.phish-feeds"],
+    ["phishing-site", "Phishing pages", "exposure.page-check"],
+    ["social-impersonation", "Social impersonation", "exposure.social-impersonation"],
+    ["fake-app", "Fake apps", "exposure.fake-apps"],
+    ["news-mention", "News mentions", "exposure.news"],
+  ];
+  const byCat = {};
+  items.forEach((f) => { byCat[f.category] = (byCat[f.category] || 0) + 1; });
+  const cols = failed(collectors) ? [] : collectors;
+  const colState = (name) => {
+    const c = cols.find((x) => x.name === name);
+    if (!c) return { text: "—", ok: false, title: "" };
+    if (c.ready) return { text: c.last_status || "ready", ok: true, title: "" };
+    return { text: "not ready", ok: false, title: c.need || "" };
+  };
+  el.innerHTML = header("Brand Protection", "Lookalike domains, phishing feeds, phishing pages, social impersonation, fake apps and news mentions") + `
+    <div class="grid g3" style="margin-bottom:16px">
+      ${cats.map(([cat, title, col]) => {
+        const st = colState(col);
+        return `<div class="card"><div class="row" style="justify-content:space-between;align-items:flex-start">
+          <div><div class="muted small">${esc(title)}</div><div style="font-size:28px;font-weight:700">${byCat[cat] || 0}</div></div>
+          <button class="ghost small" data-run="${esc(col)}" ${st.ok ? "" : "disabled"} title="${esc(st.title)}">Run</button></div>
+          <div class="muted small">${esc(st.text + (st.title ? ": " + st.title : ""))}</div></div>`;
+      }).join("")}
+    </div>
+    <div class="card" style="margin-bottom:16px"><div class="row" style="justify-content:space-between;align-items:center">
+      <h2>Brand findings</h2><a class="btn ghost small" href="#/findings">All findings</a></div>
+      <div id="bpf">${failed(findings) ? failHtml(findings) : items.length ? findingsTable(items.slice(0, 50)) : emptyHtml("No brand findings yet. Add your brand and domains in Brand Setup, then run the collectors.", ["Brand Setup", "#/setup"])}</div></div>
+    <div class="card"><h2>Analyse a suspicious URL</h2>
+      <p class="muted small">Fetches the page and checks for login forms, brand use, redirects and similarity to your official site.</p>
+      <form class="row" id="uf"><input class="grow" name="url" placeholder="https://suspicious-site.top/login" required>
+        <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> create finding</label><button>Analyse</button></form>
+      <div id="uout" style="margin-top:12px"></div></div>`;
+  $$("[data-run]", el).forEach((b) => b.onclick = async () => {
+    busy(b, true);
+    try { await api(`/v1/collectors/${encodeURIComponent(b.dataset.run)}/run`, { method: "POST" }); toast(`Queued ${b.dataset.run}`); }
+    catch (err) { toast(err.message, true); } finally { busy(b, false); }
+  });
+  bindFindingLinks(el);
   $("#uf").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -1240,10 +1282,127 @@ async function pageExposure(el) {
       bindFindingLinks($("#uout"));
     } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
   };
-  $("#scan").onclick = async (e) => {
+}
+
+// ------------------------------------------------------------------ News & Mentions
+
+async function pageNews(el) {
+  el.innerHTML = header("News & Mentions", "Brand mentions in public news (Google News RSS and custom feeds)") + `
+    <div class="card"><div class="row" style="justify-content:space-between;align-items:center">
+      <h2>News mentions</h2>
+      <button class="ghost small" id="newsRun">Run news check</button></div>
+      <div id="newsList">${skel()}</div></div>`;
+  const load = async () => {
+    const r = await attempt(() => api("/v1/findings?category=news-mention&limit=100"));
+    if (failed(r)) { $("#newsList").innerHTML = failHtml(r); return; }
+    const items = r.items || [];
+    $("#newsList").innerHTML = items.length ? findingsTable(items, true) : emptyHtml("No news mentions yet. Add your brand in Brand Setup and run the news check.", ["Brand Setup", "#/setup"]);
+    bindFindingLinks($("#newsList"));
+  };
+  $("#newsRun").onclick = async (e) => {
     busy(e.target, true);
-    try { const r = await api("/v1/exposure/scan", { method: "POST", body: { mode: "async" } }); toast(`Scan queued: ${JSON.stringify(r).slice(0, 120)}`); }
+    try { await api("/v1/collectors/exposure.news/run", { method: "POST" }); toast("News check queued"); setTimeout(load, 4000); }
     catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
+  };
+  await load();
+}
+
+// ------------------------------------------------------------------ Patterns
+
+async function pagePatterns(el) {
+  el.innerHTML = header("Patterns", "Recurring impersonation and scam patterns across your findings") + `
+    <div class="grid g2" id="ptGrid">${skel()}${skel()}${skel()}${skel()}</div>`;
+  const [findings, fraud, clusters] = await Promise.all([
+    attempt(() => api("/v1/findings?limit=500")),
+    attempt(() => api("/v1/fraud/numbers?limit=100")),
+    attempt(() => api("/v1/graph/clusters?min_size=2&min_weight=0&limit=50")),
+  ]);
+  const items = failed(findings) ? [] : (findings.items || []);
+  const tally = (fn) => {
+    const m = {};
+    items.forEach((f) => { const k = fn(f); if (k) m[k] = (m[k] || 0) + 1; });
+    return Object.entries(m).sort((a, b) => b[1] - a[1]);
+  };
+  const renderRows = (rows, empty) => rows.length ? `<table><tbody>${rows.map(([k, v]) => `<tr><td>${label(k)}</td><td><div style="background:var(--chart-1);height:8px;border-radius:4px;min-width:4px;width:${Math.round((v / rows[0][1]) * 100)}%"></div></td><td>${v}</td></tr>`).join("")}</tbody></table>` : emptyHtml(empty);
+  const cats = tally((f) => f.category);
+  const perms = tally((f) => f.category === "lookalike-domain" ? (f.evidence?.permutation?.type || "unknown") : null);
+  const sites = tally((f) => f.category === "social-impersonation" ? (f.evidence?.site || "unknown") : null);
+  const labels = {};
+  if (!failed(fraud)) (fraud.items || []).forEach((n) => (n.labels || []).forEach((l) => { labels[l] = (labels[l] || 0) + 1; }));
+  const labelRows = Object.entries(labels).sort((a, b) => b[1] - a[1]);
+  const clusterCount = failed(clusters) ? 0 : (clusters.clusters || []).length;
+  $("#ptGrid").innerHTML = `
+    <div class="card"><h2>Findings by category</h2>${renderRows(cats, "No findings yet.")}</div>
+    <div class="card"><h2>Lookalike patterns</h2><p class="muted small">How the impersonating domains were generated (dictionary, tld-swap, homoglyph, …).</p>${renderRows(perms, "No lookalike findings yet.")}</div>
+    <div class="card"><h2>Social impersonation sites</h2>${renderRows(sites, "No social impersonation findings yet.")}</div>
+    <div class="card"><h2>Scam patterns &amp; campaigns</h2>
+      <p class="muted small">Fraud report labels and graph clusters of shared infrastructure.</p>
+      ${renderRows(labelRows, "No fraud reports yet.")}
+      <p class="muted small" style="margin-top:10px">Campaign clusters (2+ linked entities): <b>${clusterCount}</b> — <a href="#/graph">open Campaign Graph</a></p></div>`;
+}
+
+// ------------------------------------------------------------------ Brand Setup
+
+async function pageSetup(el) {
+  el.innerHTML = header("Brand Setup", "Feed your brand once; assets are saved and every ready module can run") + `
+    <div class="grid g2">
+      <div class="card"><h2>1. Brand</h2>
+        <label for="suBrand">Brand name</label><input id="suBrand" placeholder="e.g. Acme Bank">
+        <label for="suAliases">Aliases (comma separated)</label><input id="suAliases" placeholder="Acme, Acme Bank Ltd">
+        <label for="suDomains">Official domains (one per line)</label><textarea id="suDomains" rows="3" placeholder="acme.com&#10;acme.com.pk"></textarea>
+        <label for="suKeywords">Keywords / news terms (comma separated)</label><input id="suKeywords" placeholder="acme scam, acme fake app">
+      </div>
+      <div class="card"><h2>2. More assets (optional)</h2>
+        <label for="suEmailDomains">Email domains (one per line)</label><textarea id="suEmailDomains" rows="2"></textarea>
+        <label for="suSocial">Social accounts (platform:handle, one per line)</label><textarea id="suSocial" rows="2" placeholder="twitter:acmebank&#10;facebook:acmebank"></textarea>
+        <label for="suApps">Mobile apps (package id, one per line)</label><textarea id="suApps" rows="2" placeholder="com.acme.bank"></textarea>
+        <label for="suPhones">Helplines / phone numbers (one per line)</label><textarea id="suPhones" rows="2"></textarea>
+        <label for="suPeople">People / VIPs (one per line)</label><textarea id="suPeople" rows="2"></textarea>
+        <label for="suVendors">Vendors (name | domain, one per line)</label><textarea id="suVendors" rows="2" placeholder="Payments Co | payments.example"></textarea>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>3. Run</h2>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="suRunAll" checked> Run all ready collectors after saving</label>
+      <label for="suWebhook">Alert webhook URL (optional)</label><input id="suWebhook" placeholder="https://hooks.example/koopa">
+      <button id="suSave" style="margin-top:10px">Save setup</button>
+      <div id="suOut" style="margin-top:12px"></div>
+    </div>`;
+  const lines = (id) => ($(id).value || "").split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
+  $("#suSave").onclick = async (e) => {
+    const btn = e.target; busy(btn, true);
+    const out = [];
+    try {
+      const brand = $("#suBrand").value.trim();
+      if (!brand) throw new Error("Brand name is required");
+      const tasks = [["brand", brand, { aliases: lines("#suAliases"), keywords: lines("#suKeywords") }]];
+      lines("#suDomains").forEach((d) => tasks.push(["domain", d, {}]));
+      lines("#suEmailDomains").forEach((d) => tasks.push(["email_domain", d, {}]));
+      lines("#suSocial").forEach((row) => { const [p, h] = row.split(":").map((x) => (x || "").trim()); if (p && h) tasks.push(["social_account", h, { platform: p }]); });
+      lines("#suApps").forEach((p) => tasks.push(["mobile_app", p, {}]));
+      lines("#suPhones").forEach((p) => tasks.push(["phone_number", p, {}]));
+      lines("#suPeople").forEach((p) => tasks.push(["person", p, {}]));
+      lines("#suVendors").forEach((row) => { const [n, d] = row.split("|").map((x) => (x || "").trim()); if (n) tasks.push(["vendor", n, d ? { domains: [d] } : {}]); });
+      let created = 0;
+      for (const [type, value, attrs] of tasks) {
+        const r = await attempt(() => api("/v1/assets", { method: "POST", body: { type, value, attributes: attrs, criticality: 5 } }));
+        if (failed(r)) out.push(`✗ ${type} ${value}: ${r.message}`); else created += 1;
+      }
+      out.unshift(`Saved ${created} asset(s).`);
+      if ($("#suRunAll").checked) {
+        const q = await attempt(() => api("/v1/collectors/run-all", { method: "POST" }));
+        out.push(failed(q) ? `Collectors: ${q.message}` : `Queued ${(q || []).length} collector(s).`);
+      }
+      const webhook = $("#suWebhook").value.trim();
+      if (webhook) {
+        const ch = await attempt(() => api("/v1/alerts/channels", { method: "POST", body: { type: "webhook", name: "Brand alerts", secrets: { url: webhook } } }));
+        if (failed(ch)) out.push(`Alert channel: ${ch.message}`);
+        else {
+          const rule = await attempt(() => api("/v1/alerts/rules", { method: "POST", body: { name: "High findings", min_severity: "high", channel_ids: [ch.id] } }));
+          out.push(failed(rule) ? `Alert rule: ${rule.message}` : "Alert channel + high-severity rule created.");
+        }
+      }
+      $("#suOut").innerHTML = `<div class="banner ok">${out.map(esc).join("<br>")}</div>`;
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
   };
 }
 
@@ -1255,7 +1414,7 @@ async function pageDarkWeb(el) {
     <div class="grid g2" style="margin-bottom:16px">
       <div class="card"><h2>Sources</h2><div id="dwstatus">${skel()}</div>
         <h3 style="margin-top:12px">Preview ransomware feed</h3>
-        <form class="row" id="dwsearch"><input class="grow" name="q" placeholder="HBL / Habib Bank / domain" required>
+        <form class="row" id="dwsearch"><input class="grow" name="q" placeholder="brand name or domain" required>
           <button type="submit">Search</button></form>
         <div id="dwsearchout" style="margin-top:8px"></div></div>
       <div class="card"><h2>Groups</h2><div id="dwgroups">${skel()}</div></div>

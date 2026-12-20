@@ -22,7 +22,10 @@ lookalike findings / URLs ──► page fetch + analysis ───────�
 | `ct.py` | `CTSource` interface, `CertstreamSource` (websocket, reconnect with backoff), `FakeCTSource`, `BrandFilter`. |
 | `page.py` | `PageFetcher` interface, `HttpxFetcher` (SSRF guard, size cap, redirects), `FakeFetcher`, `PageAnalyzer`. |
 | `hashing.py` | Favicon MurmurHash3 (same value as Shodan `http.favicon.hash`), 64-bit HTML simhash. |
-| `collectors.py` | The three collectors below. |
+| `social.py` | maigret CLI wrapper (external process) for brand-named social accounts. |
+| `apps.py` | Google Play search wrapper (`google-play-scraper`) for brand-named apps. |
+| `news.py` | RSS brand-news fetcher/parser (Google News RSS, `feedparser`). |
+| `collectors.py` | The collectors below. |
 | `api.py` | REST endpoints under `/v1/exposure`. |
 | `settings.py` | Module settings (`KOOPA_EXPOSURE_*` env vars, overridden per run by collector config). |
 
@@ -48,8 +51,14 @@ Unicode form and permutation type.
 | `exposure.typosquat` | daily (`17 3 * * *`) | `lookalike-domain` for every registered permutation of each `domain` asset |
 | `exposure.ct-stream` | every 2 h (`23 */2 * * *`) | `lookalike-domain` for brand lookalike names in new certificates |
 | `exposure.page-check` | every 6 h (`47 */6 * * *`) | `phishing-site` for candidate sites whose page analysis shows phishing |
+| `exposure.phish-feeds` | every 3 h (`17 */3 * * *`) | `phishing-url` from OpenPhish, destroylist, Phishing.Database (+ URLhaus) |
+| `exposure.social-impersonation` | daily (`20 5 * * *`) | `social-impersonation` from maigret claimed profiles (brand handles >= 4 chars) |
+| `exposure.fake-apps` | daily (`50 5 * * *`) | `fake-app` brand-named Google Play apps (official `mobile_app` assets excluded) |
+| `exposure.news` | every 4 h (`25 */4 * * *`) | `news-mention` brand news from Google News RSS / `news_feeds` |
 
-All events use `module = brand`.
+All events use `module = brand`. The dashboard page is **Brand Protection**; the lookalike
+generator preview is not part of the UI (the permutation engine is used only by
+`exposure.typosquat` together with real DNS resolution).
 
 **`exposure.typosquat`.** A candidate is *registered* when it has any A, AAAA, MX or NS
 record. Observables: the domain (attributes `permutation`, `original_domain`) and its IPv4/IPv6

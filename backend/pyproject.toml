@@ -37,6 +37,7 @@ exposure = [
     "google-play-scraper>=1.2",
     "maigret>=0.6",
     "pillow>=10",
+    "feedparser>=6.0",
 ]
 fraud = [
     "telethon>=1.36",

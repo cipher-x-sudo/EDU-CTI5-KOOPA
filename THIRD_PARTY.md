@@ -15,6 +15,7 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [Telethon](https://github.com/LonamiWebs/Telethon) | MIT | Fraud: reading public Telegram channels and groups for scam campaigns (extra `fraud`, optional, imported lazily) |
 | [maigret](https://github.com/soxoj/maigret) | MIT | Exposure: `exposure.social-impersonation` external CLI lookup of brand-named accounts (extra `exposure`) |
 | [google-play-scraper](https://github.com/JoMingyu/google-play-scraper) | MIT | Exposure: `exposure.fake-apps` Google Play app search (extra `exposure`) |
+| [feedparser](https://github.com/kurtmckee/feedparser) | BSD-2-Clause | Exposure: `exposure.news` RSS/Atom parsing for brand news mentions (extra `exposure`) |
 | [anthropic](https://github.com/anthropics/anthropic-sdk-python) (Anthropic Python SDK) | Apache-2.0 | AI Analyst: Claude Messages API client (extra `analyst`) |
 | [trafilatura](https://github.com/adbar/trafilatura) | Apache-2.0 | AI Analyst: clean article text/title extraction for report URLs, with built-in parser fallback (extra `analyst`) |
 | [litellm](https://github.com/BerriAI/litellm) | MIT (enterprise dir separate) | AI Analyst: optional multi-provider LLM client (`provider=litellm`; extra `litellm`) |
