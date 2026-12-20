@@ -36,9 +36,10 @@ router = APIRouter(prefix="/v1/analyst", tags=["analyst"])
 
 STIX_MEDIA_TYPE = "application/stix+json;version=2.1"
 NO_LLM = (
-    "AI Analyst LLM is not configured: set KOOPA_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY) "
-    "for provider 'anthropic', or KOOPA_ANALYST_LITELLM_API_KEY / KOOPA_ANALYST_LITELLM_BASE_URL "
-    "(with KOOPA_ANALYST_PROVIDER=litellm and KOOPA_ANALYST_MODEL), and make sure "
+    "AI Analyst LLM is not configured: set KOOPA_ANTHROPIC_API_KEY for provider 'anthropic'; "
+    "or for an OpenAI-compatible endpoint set KOOPA_ANALYST_PROVIDER=openai, "
+    "KOOPA_ANALYST_MODEL, KOOPA_OPENAI_BASE_URL and KOOPA_OPENAI_API_KEY; or use "
+    "KOOPA_ANALYST_PROVIDER=litellm with KOOPA_ANALYST_LITELLM_API_KEY; and make sure "
     "KOOPA_ANALYST_PROVIDER is not 'none'"
 )
 

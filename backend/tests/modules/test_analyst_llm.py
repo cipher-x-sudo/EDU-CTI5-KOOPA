@@ -273,6 +273,92 @@ async def test_litellm_provider_translates_messages_tools_and_response(monkeypat
     assert resp.raw_content[1]["type"] == "tool_use"
 
 
+async def test_openai_compat_provider_payload_and_response():
+    from koopa.modules.analyst.llm import OpenAICompatProvider
+
+    captured: dict = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        captured["url"] = str(request.url)
+        captured["auth"] = request.headers.get("authorization")
+        captured["body"] = json.loads(request.content)
+        return httpx2.Response(
+            200,
+            json={
+                "model": "gemini-4-neon-low",
+                "choices": [
+                    {
+                        "finish_reason": "tool_calls",
+                        "message": {
+                            "role": "assistant",
+                            "content": "Looking.",
+                            "tool_calls": [
+                                {
+                                    "id": "call_1",
+                                    "type": "function",
+                                    "function": {
+                                        "name": "search_findings",
+                                        "arguments": json.dumps({"status": "open", "limit": 5}),
+                                    },
+                                }
+                            ],
+                        },
+                    }
+                ],
+                "usage": {"prompt_tokens": 120, "completion_tokens": 30},
+            },
+        )
+
+    s = AnalystSettings(
+        provider="openai",
+        model="gemini-4-neon-low",
+        openai_base_url="https://api.appliedaicreative.shop/v1",
+        openai_api_key="k-test",
+    )
+    assert s.llm_enabled
+    p = build_provider(s)
+    assert isinstance(p, OpenAICompatProvider)
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    p._client = client
+    messages = [
+        {"role": "user", "content": "what is open?"},
+        {
+            "role": "assistant",
+            "content": [
+                {"type": "text", "text": "Looking."},
+                {
+                    "type": "tool_use",
+                    "id": "call_1",
+                    "name": "search_findings",
+                    "input": {"status": "open", "limit": 5},
+                },
+            ],
+        },
+        {
+            "role": "user",
+            "content": [{"type": "tool_result", "tool_use_id": "call_1", "content": "{}"}],
+        },
+    ]
+    resp = await p.complete(LLMRequest(system="sys", messages=messages, tools=TOOLS))
+    assert resp.text == "Looking."
+    assert [(c.id, c.name, c.input) for c in resp.tool_calls] == [
+        ("call_1", "search_findings", {"status": "open", "limit": 5})
+    ]
+    assert resp.stop_reason == "tool_use"
+    assert resp.usage.input_tokens == 120 and resp.usage.output_tokens == 30
+    assert captured["url"] == "https://api.appliedaicreative.shop/v1/chat/completions"
+    assert captured["auth"] == "Bearer k-test"
+    body = captured["body"]
+    assert body["model"] == "gemini-4-neon-low"
+    assert body["messages"][0] == {"role": "system", "content": "sys"}
+    assert body["messages"][1] == {"role": "user", "content": "what is open?"}
+    assert body["messages"][2]["tool_calls"][0]["function"]["name"] == "search_findings"
+    assert body["messages"][3] == {"role": "tool", "tool_call_id": "call_1", "content": "{}"}
+    assert body["tools"][0]["function"]["name"] == "search_findings"
+    assert resp.raw_content[1]["type"] == "tool_use"
+    await client.aclose()
+
+
 def test_litellm_settings_and_params(monkeypatch):
     from koopa.modules.analyst.llm import LiteLLMProvider
 

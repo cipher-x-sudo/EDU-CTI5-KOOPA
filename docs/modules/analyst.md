@@ -148,8 +148,10 @@ written from the digest JSON alone and its finding citations are checked against
 | Variable | Default | Meaning |
 |---|---|---|
 | `KOOPA_ANTHROPIC_API_KEY` (or `ANTHROPIC_API_KEY`) | — | Enables the LLM features for provider `anthropic`. |
-| `KOOPA_ANALYST_PROVIDER` | `anthropic` | `anthropic`, `litellm`, or `none` (disables every LLM call). |
-| `KOOPA_ANALYST_MODEL` | `claude-opus-5-5` | Model ID; for litellm e.g. `openai/gpt-4o-mini`, `gemini/gemini-2.5-flash`, `ollama/llama3.1`. |
+| `KOOPA_ANALYST_PROVIDER` | `anthropic` | `anthropic`, `openai` (OpenAI-compatible endpoint), `litellm`, or `none` (disables every LLM call). |
+| `KOOPA_ANALYST_MODEL` | `claude-opus-5-5` | Model ID; for `openai` the endpoint's model id (e.g. `gemini-4-neon-low`); for litellm e.g. `openai/gpt-4o-mini`, `gemini/gemini-2.5-flash`, `ollama/llama3.1`. |
+| `KOOPA_OPENAI_BASE_URL` | `https://api.openai.com/v1` | Base URL for provider `openai` (e.g. a Gemini proxy `https://host/v1`). |
+| `KOOPA_OPENAI_API_KEY` (or `OPENAI_API_KEY`) | — | Enables provider `openai`; sent as `Authorization: Bearer`. |
 | `KOOPA_ANALYST_LITELLM_API_KEY` (or `KOOPA_LITELLM_API_KEY`) | — | Enables provider `litellm`; not needed for `ollama/` or when `litellm_base_url` is set. |
 | `KOOPA_ANALYST_LITELLM_BASE_URL` | — | Optional OpenAI-compatible base URL (e.g. `http://ollama:11434`). |
 | `KOOPA_ANALYST_EFFORT` | `medium` | `low` … `max` (`output_config.effort`). |
@@ -174,6 +176,10 @@ strict tool definitions, prompt caching (cache breakpoints on the tool definitio
 system prompt, which stay byte-identical across the turns of a question), and the
 server-side refusal fallback. A refusal (`stop_reason: refusal`) returns 422; provider
 errors return 502, or 503 when retryable (rate limit, overload, network).
+
+With `KOOPA_ANALYST_PROVIDER=openai`, requests go directly (httpx, no extra package) to
+`{KOOPA_OPENAI_BASE_URL}/chat/completions` with a Bearer key, translated to OpenAI chat
+messages/tools/JSON-schema output. Works with Gemini proxies, vLLM, Groq, Ollama `/v1`, etc.
 
 With `KOOPA_ANALYST_PROVIDER=litellm`, requests are translated to OpenAI-style chat
 completions (system/user/assistant/tool messages, function tools, JSON-schema structured

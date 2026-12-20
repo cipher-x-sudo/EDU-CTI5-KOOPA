@@ -15,7 +15,7 @@ class AnalystSettings(BaseSettings):
     # any LiteLLM-supported model (e.g. "openai/gpt-4o-mini", "gemini/gemini-2.5-flash",
     # "ollama/llama3.1" with litellm_base_url); "none" disables every LLM feature
     # (extraction, STIX export and the deterministic briefing still work).
-    provider: Literal["anthropic", "litellm", "none"] = "anthropic"
+    provider: Literal["anthropic", "litellm", "openai", "none"] = "anthropic"
     anthropic_api_key: SecretStr | None = Field(
         default=None,
         validation_alias=AliasChoices(
@@ -30,6 +30,14 @@ class AnalystSettings(BaseSettings):
         ),
     )
     litellm_base_url: str | None = None  # e.g. http://ollama:11434 for local models
+    openai_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("openai_api_key", "KOOPA_OPENAI_API_KEY", "OPENAI_API_KEY"),
+    )
+    openai_base_url: str = Field(
+        default="https://api.openai.com/v1",
+        validation_alias=AliasChoices("openai_base_url", "KOOPA_OPENAI_BASE_URL"),
+    )
     model: str = "claude-opus-5-5"
     effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     # server-side refusal fallback ("default" lets the API choose; "" disables it)
@@ -69,6 +77,12 @@ class AnalystSettings(BaseSettings):
         key = self.litellm_api_key.get_secret_value().strip()
         return key or None
 
+    def openai_key(self) -> str | None:
+        if self.openai_api_key is None:
+            return None
+        key = self.openai_api_key.get_secret_value().strip()
+        return key or None
+
     @property
     def llm_enabled(self) -> bool:
         if self.provider == "none":
@@ -77,6 +91,8 @@ class AnalystSettings(BaseSettings):
             return bool(
                 self.litellm_key() or self.litellm_base_url or self.model.startswith("ollama/")
             )
+        if self.provider == "openai":
+            return self.openai_key() is not None
         return self.api_key() is not None
 
 

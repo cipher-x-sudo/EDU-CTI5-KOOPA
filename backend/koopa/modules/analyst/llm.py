@@ -9,11 +9,14 @@ thinking blocks and tool-use IDs intact.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
+
+import httpx
 
 from koopa.modules.analyst.settings import AnalystSettings
 
@@ -235,6 +238,203 @@ def _from_anthropic(resp: Any) -> LLMResponse:
     )
 
 
+# ---------------------------------------------------------------- OpenAI-compatible helpers
+
+
+def openai_messages(request: LLMRequest) -> list[dict[str, Any]]:
+    """Translate Anthropic-style messages to OpenAI chat-completions messages."""
+    out: list[dict[str, Any]] = [{"role": "system", "content": request.system}]
+    for msg in request.messages:
+        role = msg.get("role", "user")
+        content = msg.get("content")
+        if isinstance(content, str):
+            out.append({"role": role, "content": content})
+            continue
+        blocks = content if isinstance(content, list) else []
+        if role == "assistant":
+            texts = [
+                b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text"
+            ]
+            calls = []
+            for b in blocks:
+                if isinstance(b, dict) and b.get("type") == "tool_use":
+                    calls.append(
+                        {
+                            "id": b.get("id", ""),
+                            "type": "function",
+                            "function": {
+                                "name": b.get("name", ""),
+                                "arguments": json.dumps(b.get("input") or {}),
+                            },
+                        }
+                    )
+            entry: dict[str, Any] = {"role": "assistant", "content": "".join(texts) or None}
+            if calls:
+                entry["tool_calls"] = calls
+            out.append(entry)
+            continue
+        texts = []
+        for b in blocks:
+            if not isinstance(b, dict):
+                continue
+            if b.get("type") == "tool_result":
+                raw = b.get("content")
+                text = raw if isinstance(raw, str) else json.dumps(raw)
+                out.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": b.get("tool_use_id", ""),
+                        "content": text,
+                    }
+                )
+            elif b.get("type") == "text":
+                texts.append(str(b.get("text") or ""))
+        if texts:
+            out.append({"role": "user", "content": "\n".join(texts)})
+    return out
+
+
+def openai_tools(request: LLMRequest) -> dict[str, Any]:
+    if not request.tools:
+        return {}
+    payload: dict[str, Any] = {
+        "tools": [
+            {
+                "type": "function",
+                "function": {
+                    "name": t.name,
+                    "description": t.description,
+                    "parameters": t.input_schema,
+                },
+            }
+            for t in request.tools
+        ]
+    }
+    if not request.allow_tools:
+        payload["tool_choice"] = "none"
+    return payload
+
+
+def _from_openai_json(body: Any) -> LLMResponse:
+    if not isinstance(body, dict):
+        raise LLMError("LLM provider returned invalid JSON")
+    choices = body.get("choices") or []
+    choice = choices[0] if choices else {}
+    message = choice.get("message") or {}
+    text = message.get("content") or ""
+    if isinstance(text, list):
+        text = "".join(str(b.get("text") or "") for b in text if isinstance(b, dict))
+    calls: list[ToolCall] = []
+    blocks: list[dict[str, Any]] = []
+    if text:
+        blocks.append({"type": "text", "text": text})
+    for i, tc in enumerate(message.get("tool_calls") or []):
+        fn = tc.get("function") or {}
+        name = str(fn.get("name") or "")
+        raw_args = fn.get("arguments")
+        try:
+            args = (
+                json.loads(raw_args) if isinstance(raw_args, str) and raw_args else (raw_args or {})
+            )
+        except json.JSONDecodeError:
+            args = {}
+        if not isinstance(args, dict):
+            args = {}
+        cid = str(tc.get("id") or f"call_{i}")
+        calls.append(ToolCall(cid, name, args))
+        blocks.append({"type": "tool_use", "id": cid, "name": name, "input": args})
+    usage_raw = body.get("usage") or {}
+    usage = Usage(
+        input_tokens=int(usage_raw.get("prompt_tokens") or 0),
+        output_tokens=int(usage_raw.get("completion_tokens") or 0),
+    )
+    finish = str(choice.get("finish_reason") or "stop")
+    stop_reason = "tool_use" if calls else ("max_tokens" if finish == "length" else "end_turn")
+    return LLMResponse(
+        text=text or "",
+        tool_calls=calls,
+        stop_reason=stop_reason,
+        usage=usage,
+        model=str(body.get("model") or ""),
+        raw_content=blocks,
+    )
+
+
+class OpenAICompatProvider:
+    """Any OpenAI-compatible ``/chat/completions`` endpoint (Gemini proxies, vLLM, Groq, ...)."""
+
+    name = "openai"
+
+    def __init__(self, settings: AnalystSettings, client: Any | None = None) -> None:
+        self.settings = settings
+        self.model = settings.model
+        self.base_url = (settings.openai_base_url or "https://api.openai.com/v1").rstrip("/")
+        self._client = client
+
+    def build_payload(self, request: LLMRequest) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": openai_messages(request),
+            "max_tokens": request.max_tokens or self.settings.max_tokens,
+        }
+        payload.update(openai_tools(request))
+        if request.output_schema is not None:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "output",
+                    "schema": request.output_schema,
+                    "strict": True,
+                },
+            }
+        return payload
+
+    async def complete(self, request: LLMRequest) -> LLMResponse:
+        key = self.settings.openai_key()
+        if not key:
+            raise LLMUnavailable(
+                "OpenAI-compatible provider has no API key (set KOOPA_OPENAI_API_KEY)"
+            )
+        headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+        url = f"{self.base_url}/chat/completions"
+        payload = self.build_payload(request)
+        attempts = self.settings.max_retries + 1
+        for attempt in range(attempts):
+            try:
+                if self._client is not None:
+                    resp = await self._client.post(url, headers=headers, json=payload)
+                else:
+                    async with httpx.AsyncClient(timeout=self.settings.timeout) as client:
+                        resp = await client.post(url, headers=headers, json=payload)
+                if resp.status_code in (401, 403):
+                    raise LLMError("LLM provider rejected the API key")
+                if resp.status_code == 404:
+                    raise LLMError(f"LLM model or endpoint not found ({self.model})")
+                if resp.status_code == 429:
+                    raise LLMError("LLM provider rate limit reached", retryable=True)
+                if resp.status_code >= 500:
+                    raise LLMError(f"LLM provider error ({resp.status_code})", retryable=True)
+                if resp.status_code >= 400:
+                    raise LLMError(f"LLM request rejected ({resp.status_code}): {resp.text[:300]}")
+                try:
+                    body = resp.json()
+                except ValueError as exc:
+                    raise LLMError("LLM provider returned non-JSON response") from exc
+                return _from_openai_json(body)
+            except LLMError as exc:
+                if not exc.retryable or attempt == attempts - 1:
+                    raise
+                await asyncio.sleep(min(2**attempt, 10))
+            except httpx.HTTPError as exc:
+                if attempt == attempts - 1:
+                    raise LLMError(
+                        f"could not reach the LLM provider: {type(exc).__name__}: {exc}",
+                        retryable=True,
+                    ) from exc
+                await asyncio.sleep(min(2**attempt, 10))
+        raise LLMError("LLM provider failed")
+
+
 # ---------------------------------------------------------------- LiteLLM (multi-provider)
 
 
@@ -248,57 +448,7 @@ class LiteLLMProvider:
         self.model = settings.model
 
     def _messages(self, request: LLMRequest) -> list[dict[str, Any]]:
-        out: list[dict[str, Any]] = [{"role": "system", "content": request.system}]
-        for msg in request.messages:
-            role = msg.get("role", "user")
-            content = msg.get("content")
-            if isinstance(content, str):
-                out.append({"role": role, "content": content})
-                continue
-            blocks = content if isinstance(content, list) else []
-            if role == "assistant":
-                texts = [
-                    b.get("text", "")
-                    for b in blocks
-                    if isinstance(b, dict) and b.get("type") == "text"
-                ]
-                calls = []
-                for b in blocks:
-                    if isinstance(b, dict) and b.get("type") == "tool_use":
-                        calls.append(
-                            {
-                                "id": b.get("id", ""),
-                                "type": "function",
-                                "function": {
-                                    "name": b.get("name", ""),
-                                    "arguments": json.dumps(b.get("input") or {}),
-                                },
-                            }
-                        )
-                entry: dict[str, Any] = {"role": "assistant", "content": "".join(texts) or None}
-                if calls:
-                    entry["tool_calls"] = calls
-                out.append(entry)
-                continue
-            texts = []
-            for b in blocks:
-                if not isinstance(b, dict):
-                    continue
-                if b.get("type") == "tool_result":
-                    raw = b.get("content")
-                    text = raw if isinstance(raw, str) else json.dumps(raw)
-                    out.append(
-                        {
-                            "role": "tool",
-                            "tool_call_id": b.get("tool_use_id", ""),
-                            "content": text,
-                        }
-                    )
-                elif b.get("type") == "text":
-                    texts.append(str(b.get("text") or ""))
-            if texts:
-                out.append({"role": "user", "content": "\n".join(texts)})
-        return out
+        return openai_messages(request)
 
     def build_params(self, request: LLMRequest) -> dict[str, Any]:
         params: dict[str, Any] = {
@@ -499,4 +649,6 @@ def build_provider(settings: AnalystSettings) -> LLMProvider | None:
         return AnthropicProvider(settings)
     if settings.provider == "litellm":
         return LiteLLMProvider(settings)
+    if settings.provider == "openai":
+        return OpenAICompatProvider(settings)
     return None  # pragma: no cover
