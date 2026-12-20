@@ -72,6 +72,7 @@ class ExposureSettings(BaseSettings):
     page_concurrency: int = 10
     page_max_findings: int = 200
     official_favicon_hashes: list[int] = []
+    favicon_max_distance: int = 8  # dHash hamming distance for "similar-favicon"
     fetch_official: bool = True
 
 

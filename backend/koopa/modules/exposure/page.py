@@ -19,7 +19,7 @@ from urllib.parse import urljoin, urlsplit
 
 from koopa.core.pipeline.normalize import domain_parts
 from koopa.core.pipeline.textmatch import skeleton
-from koopa.modules.exposure.hashing import favicon_hash, hamming, html_simhash
+from koopa.modules.exposure.hashing import favicon_dhash, favicon_hash, hamming, html_simhash
 
 # ---------------------------------------------------------------- fetching
 
@@ -333,8 +333,10 @@ class PageAnalysis:
     brand_in_html: list[str] = field(default_factory=list)
     favicon_url: str | None = None
     favicon_mmh3: int | None = None
+    favicon_dhash: str | None = None
     html_simhash: str | None = None
     official_similarity: dict[str, int] = field(default_factory=dict)  # official url -> hamming
+    official_favicon_distance: int | None = None
     brand_visual_match: bool = False
     parked: bool = False
     credential_harvesting: bool = False
@@ -396,6 +398,8 @@ class OfficialProfile:
     """Fingerprints of the tenant's real site(s), to recognise clones."""
 
     favicon_hashes: set[int] = field(default_factory=set)
+    favicon_dhashes: set[str] = field(default_factory=set)
+    favicon_max_distance: int = 8  # dHash hamming distance for a perceptual favicon match
     simhashes: dict[str, str] = field(default_factory=dict)  # url -> simhash
     simhash_max_distance: int = 6
 
@@ -413,7 +417,9 @@ class PageAnalyzer:
         self.official = official or OfficialProfile()
         self.official_domains = {d.lower() for d in official_domains}
 
-    async def favicon_of(self, page_url: str, icons: list[str]) -> tuple[str, int] | None:
+    async def favicon_of(
+        self, page_url: str, icons: list[str]
+    ) -> tuple[str, int, str | None] | None:
         for href in [*icons[:3], "/favicon.ico"]:
             if href.startswith("data:"):
                 continue
@@ -423,7 +429,7 @@ class PageAnalyzer:
             except FetchError:
                 continue
             if icon.status < 400 and icon.content and "text/html" not in icon.content_type:
-                return url, favicon_hash(icon.content)
+                return url, favicon_hash(icon.content), favicon_dhash(icon.content)
         return None
 
     async def profile_official(self, urls: Iterable[str]) -> OfficialProfile:
@@ -442,6 +448,8 @@ class PageAnalyzer:
             fav = await self.favicon_of(page.final_url, parser.icons)
             if fav:
                 prof.favicon_hashes.add(fav[1])
+                if fav[2]:
+                    prof.favicon_dhashes.add(fav[2])
         return prof
 
     async def analyze(self, url: str) -> PageAnalysis:
@@ -524,10 +532,17 @@ class PageAnalyzer:
         res.html_simhash = html_simhash(html)
         fav = await self.favicon_of(page.final_url, parser.icons)
         if fav:
-            res.favicon_url, res.favicon_mmh3 = fav
+            res.favicon_url, res.favicon_mmh3, res.favicon_dhash = fav
         if res.favicon_mmh3 is not None and res.favicon_mmh3 in self.official.favicon_hashes:
             res.brand_visual_match = True
             res.indicators.append("official-favicon")
+        if res.favicon_dhash and self.official.favicon_dhashes:
+            dist = min(hamming(res.favicon_dhash, h) for h in self.official.favicon_dhashes)
+            res.official_favicon_distance = dist
+            if dist <= self.official.favicon_max_distance:
+                res.brand_visual_match = True
+                if "official-favicon" not in res.indicators:
+                    res.indicators.append("similar-favicon")
         for off_url, off_hash in self.official.simhashes.items():
             dist = hamming(res.html_simhash, off_hash)
             res.official_similarity[off_url] = dist

@@ -975,7 +975,8 @@ async def build_analyzer(
     """Page analyser primed with the tenant's brand terms and official-site fingerprints."""
     official = official_domains(assets)
     profile = OfficialProfile(
-        favicon_hashes={int(h) for h in cfg.get("official_favicon_hashes") or []}
+        favicon_hashes={int(h) for h in cfg.get("official_favicon_hashes") or []},
+        favicon_max_distance=int(cfg.get("favicon_max_distance", 8)),
     )
     analyzer = PageAnalyzer(
         fetcher,

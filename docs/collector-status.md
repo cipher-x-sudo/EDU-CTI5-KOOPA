@@ -26,7 +26,7 @@ queued through `POST /v1/collectors/<name>/run`, so the real scheduler → colle
 | `exposure.page-check` | ok | 0 | no live candidate page flagged |
 | `exposure.phish-feeds` | ok | 0 | no OpenPhish hit this run |
 | `surface.tls-cert` | ok | 0 | no certificate warning |
-| `exposure.ct-stream` | error | 0 | `ct-stream timeout after 60s` — still not verified live |
+| `exposure.ct-stream` | error | 0 | `ct-stream timeout after 60s` (public CT); fixed in Slice 3 with self-hosted certstream-server-go |
 | `ai_threats.model-watch` | ok | 0 | no matching Hugging Face model |
 | `darkweb.ransomware-feed` | ok | 0 | no victim mention |
 
@@ -74,15 +74,28 @@ Notes from the run:
 - Both are candidates: official social pages / apps must be confirmed by the tenant and can be
   suppressed by adding `social_account` / `mobile_app` assets.
 
+### Slice 3 (2026-12-20)
+
+- Compose now runs `0rickyy0/certstream-server-go:v1.10.2` (MIT) as service `certstream`; backend
+  env defaults `KOOPA_CT_CERTSTREAM_URL=ws://certstream:8080/` (lite endpoint, parsed by
+  `parse_certstream`). Live `exposure.ct-stream` run for `real-proof`: **ok, 0 events** in 64s
+  (connection + live cert parse worked; no brand match in the window). Previous public-CT timeout
+  is gone.
+- Visual brand match: `exposure.page-check` now also compares a 64-bit dHash (Pillow) of the
+  candidate favicon with the official favicon(s); distance ≤ 8 sets `brand_visual_match` and adds
+  `similar-favicon` (distinct from the exact `official-favicon` MurmurHash match). Live run:
+  **ok, 0 events** (no candidate triggered). Full-page Playwright screenshots remain deferred:
+  they need a sandboxed browser image.
+
 **Test brand (2026-12-16):** HBL — domains `hbl.com`, `hblibank.com.pk` (not owned; passive checks only).
 **User-Agent:** `KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)`.
 
 | Collector / helper | Source URL(s) | Auth | Rate limits / etiquette | Last live verify | Result | Notes |
 |---|---|---|---|---|---|---|
 | `exposure.typosquat` | DNS (A/AAAA/MX/NS); public resolvers `1.1.1.1`/`8.8.8.8` + system fallback | none | concurrency 30; per-query timeout 3s; combosquat dictionary + TLDs | 2026-12-16 | **ok** (50 events) | Combosquats (`login`, `pk`, …) across `.com` / `.pk` / …; `max_candidates` cap. |
-| `exposure.ct-stream` | certstream · `https://crt.sh/` (Cert Spotter deferred — needs SSLMate key) | none | crt.sh backoff; certstream down cached 1h; incremental `last_id` | 2026-12-16 | fixture **ok** (3 events); live crt.sh often 502 → **not-verified (source error)** | Default `ct_backend=auto`. Certstream timeout → crt.sh. |
+| `exposure.ct-stream` | self-hosted certstream-server-go (compose) · `https://crt.sh/` fallback | none | crt.sh backoff; certstream down cached 1h; incremental `last_id` | 2026-12-20 | **ok** (0 events, 64s) | Compose runs `0rickyy0/certstream-server-go:v1.10.2`, `KOOPA_CT_CERTSTREAM_URL=ws://certstream:8080/`. Connected and parsed live certs; no HBL/JazzCash match in the 60s window. Earlier public-CT run timed out after 60s. |
 | `exposure.phish-feeds` | OpenPhish; phishdestroy/destroylist; Phishing.Database; optional URLhaus | URLhaus: `KOOPA_URLHAUS_AUTH_KEY` | backoff on 429; host/path brand match (query ignored; short brands boundary-only) | 2026-12-20 | **ok** (6 events HBL) | New MIT feeds added. `phish.co.za` domains endpoint returned HTTP 403 on some runs; other feeds still answer. Category `phishing-url`. |
-| `exposure.page-check` | Candidate lookalike URLs only (GET, follow redirects + SSRF guard) | none | concurrency 2; no form submit; parked fingerprints → `parked-domain` | 2026-12-16 | **ok-empty** (5 candidates, 2 live, 0 phishing) | Brand keywords + login forms + favicon; parked ≠ clean. |
+| `exposure.page-check` | Candidate lookalike URLs only (GET, follow redirects + SSRF guard) | none | concurrency 2; no form submit; parked fingerprints → `parked-domain` | 2026-12-20 | **ok** (0 events) | Brand keywords + login forms + favicon exact hash + favicon dHash perceptual match (`similar-favicon`, distance ≤ 8). Parked ≠ clean. |
 | `exposure.social-impersonation` | maigret CLI (`--top-sites 100`, `--json simple`) | none | `--no-recursion --no-extracting --no-autoupdate`; per-request timeout 8s; run cap 180s | 2026-12-20 | **ok** (18 events) | Brand handle `jazzcash` claimed on 18 sites (Facebook, TikTok, YouTube, GitHub, …). `hbl` skipped (3 chars < min 4). Search/root URLs rejected; dedupe by host+handle. Candidates only — verify ownership. |
 | `exposure.fake-apps` | Google Play search (`google-play-scraper`) | none | 20 results per brand/alias term, country `pk` | 2026-12-20 | **ok** (7 events) | 7 brand-named apps for HBL/JazzCash; developer name contains brand → confidence 0.45 (medium). Official `mobile_app` assets are excluded when configured. Candidates only. |
 | `fraud.reports-file` | Local path (CSV/JSONL) | none | n/a | 2026-12-16 | **ok** | Verified with `store=false` sample under fixtures. |

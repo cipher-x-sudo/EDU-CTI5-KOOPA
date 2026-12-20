@@ -13,6 +13,7 @@ x-backend-env: &backend-env
   KOOPA_PUBLIC_URL: ${KOOPA_PUBLIC_URL:-http://localhost:8000}
   KOOPA_ALERTS_ALLOW_HTTP: ${KOOPA_ALERTS_ALLOW_HTTP:-true}
   KOOPA_ALERTS_DEV_ALLOW_HOSTS: ${KOOPA_ALERTS_DEV_ALLOW_HOSTS:-webhook-receiver}
+  KOOPA_CT_CERTSTREAM_URL: ${KOOPA_CT_CERTSTREAM_URL:-ws://certstream:8080/}
 
 services:
   postgres:
@@ -56,6 +57,12 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
+      certstream: {condition: service_started}
+
+  # Self-hosted Certificate Transparency websocket stream (MIT, certstream-server-go).
+  certstream:
+    image: 0rickyy0/certstream-server-go:v1.10.2
+    restart: unless-stopped
 
   worker:
     build: ./backend
@@ -76,6 +83,7 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
       redis: {condition: service_healthy}
+      certstream: {condition: service_started}
 
   notifier:
     build: ./backend

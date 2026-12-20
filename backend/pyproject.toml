@@ -36,6 +36,7 @@ exposure = [
     "websockets>=13.0",
     "google-play-scraper>=1.2",
     "maigret>=0.6",
+    "pillow>=10",
 ]
 fraud = [
     "telethon>=1.36",

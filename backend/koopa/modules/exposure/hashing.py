@@ -58,6 +58,27 @@ def favicon_hash(content: bytes) -> int:
     return murmur3_32(base64.encodebytes(content))
 
 
+def favicon_dhash(content: bytes) -> str | None:
+    """64-bit difference hash (dHash) of an image as 16 hex chars; ``None`` if not an image."""
+    try:
+        import io
+
+        from PIL import Image
+
+        with Image.open(io.BytesIO(content)) as img:
+            gray = img.convert("L").resize((9, 8), Image.Resampling.LANCZOS)
+            pixels = gray.tobytes()
+    except Exception:
+        return None
+    bits = 0
+    for row in range(8):
+        for col in range(8):
+            left = pixels[row * 9 + col]
+            right = pixels[row * 9 + col + 1]
+            bits = (bits << 1) | (1 if left > right else 0)
+    return f"{bits:016x}"
+
+
 _TAG = re.compile(r"<\s*([a-zA-Z][a-zA-Z0-9]*)")
 _TEXT = re.compile(r"[^\W_]{2,}", re.UNICODE)
 _STRIP = re.compile(r"<(script|style)[^>]*>.*?</\1\s*>", re.S | re.I)

@@ -3,6 +3,7 @@
 import pytest
 
 from koopa.modules.exposure.hashing import (
+    favicon_dhash,
     favicon_hash,
     hamming,
     html_simhash,
@@ -212,5 +213,57 @@ async def test_ssrf_guard_refuses_private_addresses():
         await HttpxFetcher(timeout=2).fetch("http://127.0.0.1:9/")
 
 
+def _icon_png(kind: str, size: int = 32) -> bytes:
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (size, size), "white")
+    draw = ImageDraw.Draw(img)
+    m = max(1, size // 8)
+    if kind == "brand":
+        draw.rectangle([m, m, size - 1 - m, size - 1 - m], fill=(0, 102, 204))
+        draw.line([(m, m), (size - 1 - m, size - 1 - m)], fill="white", width=m)
+    else:
+        draw.ellipse([m, m, size - 1 - m, size - 1 - m], fill=(200, 30, 30))
+        draw.rectangle([size // 3, size // 3, 2 * size // 3, 2 * size // 3], fill="black")
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_favicon_dhash_similar_vs_different():
+    brand = _icon_png("brand", 32)
+    brand_small = _icon_png("brand", 16)
+    other = _icon_png("other", 32)
+    assert favicon_dhash(b"not an image") is None
+    a, b, c = favicon_dhash(brand), favicon_dhash(brand_small), favicon_dhash(other)
+    assert a and b and c
+    assert hamming(a, b) <= 8
+    assert hamming(a, c) > 8
+
+
+async def test_similar_favicon_matches_visually():
+    brand = _icon_png("brand", 32)
+    brand_small = _icon_png("brand", 16)
+    f = fetcher(
+        **{
+            "https://meezan-verify.top/": PHISH_HTML,
+            "https://cdn.example/fav.ico": brand_small,
+            "https://meezanbank.com/static/fav.ico": brand,
+        }
+    )
+    res = await (await analyzer(f)).analyze("https://meezan-verify.top/")
+    assert res.favicon_mmh3 == favicon_hash(brand_small)
+    assert res.favicon_mmh3 not in (await analyzer(fetcher())).official.favicon_hashes
+    assert res.favicon_dhash is not None
+    assert res.official_favicon_distance is not None
+    assert res.official_favicon_distance <= 8
+    assert res.brand_visual_match and "similar-favicon" in res.indicators
+    assert "official-favicon" not in res.indicators
+
+
 def test_official_profile_defaults():
-    assert OfficialProfile().simhash_max_distance == 6
+    profile = OfficialProfile()
+    assert profile.simhash_max_distance == 6
+    assert profile.favicon_max_distance == 8
