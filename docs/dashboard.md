@@ -20,6 +20,7 @@ screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`
 | Campaign Graph | Campaign clusters and an interactive entity graph (drag nodes, click to expand), entity search |
 | Brand Protection | Brand-module summary cards (lookalike domains, phishing URLs, phishing pages, social impersonation, fake apps, news mentions) with Run buttons, latest brand findings, suspicious-URL analysis |
 | News & Mentions | Brand mentions in public news (Google News RSS + custom feeds), run news check |
+| Triage | URL/domain triage, IOC lookup and `.eml` email triage with explainable factors and per-source status |
 | Brand Setup | One-form brand onboarding: brand, aliases, domains, email domains, social accounts, mobile apps, helplines, people, vendors, keywords; saves assets, queues ready collectors and optionally creates a webhook alert channel + high-severity rule |
 | Identity | Masked stealer/cookie/secret exposures, people rollups, Hudson Rock domain check, stealer import, audited reveal |
 | Dark Web | Ransomware / vendor leak-site mentions (metadata only), groups, preview search; Tor OFF by default |

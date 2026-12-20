@@ -16,6 +16,7 @@ x-backend-env: &backend-env
   KOOPA_CT_CERTSTREAM_URL: ${KOOPA_CT_CERTSTREAM_URL:-ws://certstream:8080/}
   KOOPA_MOBSF_URL: ${KOOPA_MOBSF_URL:-http://mobsf:8000}
   KOOPA_MOBSF_API_KEY: ${KOOPA_MOBSF_API_KEY:-koopa-mobsf-key}
+  KOOPA_SCREENSHOT_URL: ${KOOPA_SCREENSHOT_URL:-}
 
 services:
   postgres:
@@ -65,6 +66,12 @@ services:
   certstream:
     image: 0rickyy0/certstream-server-go:v1.10.2
     restart: unless-stopped
+
+  # Optional screenshot capture (Playwright Chromium; start with --profile browser and set
+  # KOOPA_SCREENSHOT_URL=http://screenshotter:8000).
+  screenshotter:
+    build: ./deploy/screenshotter
+    profiles: ["browser"]
 
   # Optional APK static analysis (GPL-3.0, separate service; start with --profile mobsf).
   mobsf:

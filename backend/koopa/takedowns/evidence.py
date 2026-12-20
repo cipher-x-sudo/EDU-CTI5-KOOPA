@@ -60,10 +60,12 @@ def evidence_text(pack: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def evidence_zip_bytes(pack: dict[str, Any]) -> bytes:
+def evidence_zip_bytes(pack: dict[str, Any], *, screenshot: bytes | None = None) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("evidence.json", json.dumps(pack, indent=2, default=str))
         zf.writestr("evidence.txt", evidence_text(pack))
         zf.writestr("report.txt", str(pack.get("report_body") or ""))
+        if screenshot:
+            zf.writestr("screenshot.png", screenshot)
     return buf.getvalue()

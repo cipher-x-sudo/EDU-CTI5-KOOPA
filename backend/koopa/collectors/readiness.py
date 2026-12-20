@@ -36,6 +36,7 @@ OPTIONAL_UNTIL_READY: frozenset[str] = frozenset(
         "exposure.social-impersonation",
         "exposure.fake-apps",
         "darkweb.onion-search",
+        "exposure.dorks",
     }
 )
 
@@ -139,6 +140,15 @@ def collector_need(
                 "google_play_scraper", "needs google-play-scraper (exposure extra)"
             )
         return None
+    if name == "exposure.dorks":
+        if (_env("KOOPA_GOOGLE_CSE_KEY") and _env("KOOPA_GOOGLE_CSE_CX")) or _env(
+            "KOOPA_SERPAPI_KEY"
+        ):
+            return None
+        return CollectorNeed(
+            "search_api",
+            "needs KOOPA_GOOGLE_CSE_KEY + KOOPA_GOOGLE_CSE_CX or KOOPA_SERPAPI_KEY",
+        )
     return None
 
 

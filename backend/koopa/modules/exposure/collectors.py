@@ -1132,3 +1132,211 @@ def parked_event(source: str, res: PageAnalysis, candidate: str | None = None) -
         signals={**res.signals(), "parked": True},
         confidence=0.7,
     )
+
+
+# ---------------------------------------------------------------- dorks
+
+
+@register
+class DorksCollector:
+    """Search-engine dorks (Google CSE / SerpAPI) for brand mentions on t.me/Scribd/Pastebin.
+
+    Config: ``dork_queries`` (extra explicit queries), ``dork_limit``, ``dork_max_queries``,
+    ``http_timeout``. Category: ``dork-hit``.
+    """
+
+    name = "exposure.dorks"
+    module = Module.BRAND
+    schedule = "35 5 * * *"
+
+    def __init__(self, client: Any | None = None) -> None:
+        self.client = client
+        self.notes: list[str] = []
+        self.stats: dict[str, int] = {"queries": 0, "hits": 0}
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        from koopa.modules.exposure.apps import match_app_text
+        from koopa.modules.exposure.dorks import DorkClient, default_queries
+        from koopa.modules.triage.settings import get_triage_settings
+
+        cfg = effective_config(ctx.config)
+        client = self.client or DorkClient(
+            get_triage_settings(),
+            limit=int(cfg.get("dork_limit", 10)),
+            timeout=float(cfg.get("http_timeout", 15.0)),
+        )
+        if self.client is None and not client.available():
+            raise NotConfigured(
+                "exposure.dorks needs KOOPA_GOOGLE_CSE_KEY + KOOPA_GOOGLE_CSE_CX or "
+                "KOOPA_SERPAPI_KEY"
+            )
+        brands: list[tuple[str, str]] = []
+        for a in ctx.assets:
+            if a.get("type") == "brand":
+                attrs = a.get("attributes") or {}
+                for term in [str(a.get("value") or ""), *(attrs.get("aliases") or [])]:
+                    t = " ".join(term.split()).strip()
+                    if len(t) >= 3 and all(t.casefold() != b[0].casefold() for b in brands):
+                        brands.append((t, str(a.get("id") or "")))
+        targets: list[tuple[str, str, str]] = []
+        for term, aid in brands:
+            for q in default_queries(term):
+                targets.append((q, term, aid))
+        for q in [str(x) for x in (cfg.get("dork_queries") or []) if x]:
+            targets.append((q, "", ""))
+        targets = targets[: int(cfg.get("dork_max_queries", 4))]
+        if not targets:
+            self.notes.append("no brand assets or queries; nothing to check")
+            self.source_ok = True
+            return
+        owned = owned_domains(ctx.assets)
+        self.notes = []
+        ok = 0
+        failures = 0
+        seen: set[str] = set()
+        for query, term, asset_id in targets:
+            self.stats["queries"] += 1
+            results = await client.search(query)
+            if client.error:
+                failures += 1
+                self.notes.append(f"{query}: {client.error}")
+                continue
+            ok += 1
+            self.notes.append(f"{query}: {len(results)} results")
+            aid = None
+            if asset_id:
+                with contextlib.suppress(ValueError):
+                    aid = uuid.UUID(asset_id)
+            for r in results:
+                link = r.link
+                if not link or link in seen:
+                    continue
+                host = link.split("://", 1)[-1].split("/", 1)[0].split(":")[0].lower()
+                reg = registered_domain(host) if host else None
+                if reg and reg in owned:
+                    continue
+                if term and not match_app_text(f"{r.title} {r.snippet} {link}", term):
+                    continue
+                seen.add(link)
+                self.stats["hits"] += 1
+                yield RawEvent(
+                    source=self.name,
+                    module=Module.BRAND,
+                    category="dork-hit",
+                    title=f"Dork hit: {r.title}"[:500],
+                    description=(r.snippet or r.title)[:500],
+                    observables=[ObservableIn(type=EntityType.URL, value=link)],
+                    evidence={
+                        "engine": getattr(client, "engine", None),
+                        "query": query,
+                        "title": r.title,
+                        "snippet": r.snippet,
+                    },
+                    confidence=0.6,
+                    asset_id=aid,
+                )
+        if failures and not ok:
+            self.source_ok = False
+            self.source_error = "; ".join(self.notes)[:500] or "dork search failed"
+            raise SourceFailed(self.source_error)
+        self.source_ok = True
+
+
+# ---------------------------------------------------------------- newly registered domains
+
+
+@register
+class NrdCollector:
+    """Newly Registered Domains feed (whoisds.com daily zip) matched against brand terms.
+
+    Config: ``nrd_max_domains``, ``nrd_max_events``, ``nrd_similarity``.
+    Category: ``lookalike-domain``.
+    """
+
+    name = "exposure.nrd"
+    module = Module.BRAND
+    schedule = "10 6 * * *"
+
+    def __init__(self, loader: Any | None = None) -> None:
+        self.loader = loader
+        self.notes: list[str] = []
+        self.stats: dict[str, int] = {"domains": 0, "matches": 0}
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        from koopa.core.pipeline.textmatch import similarity, skeleton
+        from koopa.modules.exposure.nrd import fetch_nrd_domains
+
+        cfg = effective_config(ctx.config)
+        max_domains = int(cfg.get("nrd_max_domains", 300_000))
+        max_events = int(cfg.get("nrd_max_events", 100))
+        threshold = float(cfg.get("nrd_similarity", 0.8))
+        if self.loader is not None:
+            domains, err = await self.loader()
+        else:
+            domains, err = await fetch_nrd_domains(max_domains=max_domains)
+        if err:
+            self.source_ok = False
+            self.source_error = err
+            raise SourceFailed(err)
+        self.source_ok = True
+        self.stats["domains"] = len(domains)
+        self.notes = [f"whoisds: {len(domains)} domains"]
+        owned = owned_domains(ctx.assets)
+        targets: list[tuple[str, str, str]] = []
+        for a in ctx.assets:
+            if a.get("type") != "brand":
+                continue
+            attrs = a.get("attributes") or {}
+            for term in [str(a.get("value") or ""), *(attrs.get("aliases") or [])]:
+                key = re.sub(r"[^a-z0-9]+", "", term.casefold())
+                if len(key) >= 4 and all(key != t[1] for t in targets):
+                    targets.append((str(term).strip(), key, str(a.get("id") or "")))
+        if not targets:
+            self.notes.append("no brand terms (>=4 chars); nothing to match")
+            return
+        emitted = 0
+        for d in domains:
+            if emitted >= max_events:
+                break
+            reg = registered_domain(d)
+            if not reg or reg in owned:
+                continue
+            label = reg.split(".")[0]
+            l_sk = skeleton(label).replace("-", "")
+            for term, key, asset_id in targets:
+                compact_hit = key in l_sk
+                sim = 0.0
+                if not compact_hit and abs(len(l_sk) - len(key)) <= 2:
+                    sim = similarity(l_sk, key)
+                if not (compact_hit or sim >= threshold):
+                    continue
+                aid = None
+                if asset_id:
+                    with contextlib.suppress(ValueError):
+                        aid = uuid.UUID(asset_id)
+                emitted += 1
+                self.stats["matches"] += 1
+                yield RawEvent(
+                    source=self.name,
+                    module=Module.BRAND,
+                    category="lookalike-domain",
+                    title=f"Newly registered lookalike domain: {reg} (matches {term})"[:500],
+                    description=(
+                        f"{reg} appeared in the whoisds newly-registered-domains feed and "
+                        f"matches brand term '{term}'."
+                    )[:500],
+                    observables=[ObservableIn(type=EntityType.DOMAIN, value=reg)],
+                    evidence={
+                        "source": "whoisds-nrd",
+                        "matched_term": term,
+                        "similarity": round(sim, 3),
+                        "compact_hit": compact_hit,
+                    },
+                    confidence=0.6,
+                    asset_id=aid,
+                )
+                break

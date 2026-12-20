@@ -32,9 +32,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from koopa.collectors import CollectorContext, NotConfigured, register
-from koopa.core.models.enums import Module
-from koopa.core.pipeline.events import RawEvent
+from koopa.collectors import CollectorContext, NotConfigured, SourceFailed, register
+from koopa.core.models.enums import EntityType, Module
+from koopa.core.pipeline.events import ObservableIn, RawEvent
 from koopa.core.pipeline.matcher import AssetMatcher, AssetRef
 from koopa.core.pipeline.processor import load_matcher
 from koopa.db import tenant_session
@@ -302,3 +302,124 @@ class TelegramCollector:
                 if not victim_reports and primary.type == "x-koopa-phone-number":
                     ev.evidence["sightings_in_run"] = seen[("phone", primary.value)]
                 yield ev
+
+
+@register
+class PhaasCollector:
+    """Marketplace PhaaS tracker feed (Classiscam/Telekopye) brand indicators + kit domains.
+
+    Config: ``phaas_max_events`` (default 100). Category: ``fake-scheme``.
+    """
+
+    name = "fraud.phaas"
+    module = Module.FRAUD
+    schedule = "40 */6 * * *"
+
+    def __init__(self, loader: Any | None = None) -> None:
+        self.loader = loader
+        self.notes: list[str] = []
+        self.stats: dict[str, int] = {"domains": 0, "indicators": 0, "matches": 0}
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        from koopa.modules.fraud.phaas import fetch_phaas_feed
+
+        feed = await (self.loader() if self.loader else fetch_phaas_feed())
+        if feed.error and not feed.domains and not feed.indicators:
+            self.source_ok = False
+            self.source_error = feed.error
+            raise SourceFailed(feed.error)
+        self.source_ok = True
+        self.stats["domains"] = len(feed.domains)
+        self.stats["indicators"] = len(feed.indicators)
+        note = f"phaas: {len(feed.domains)} domains, {len(feed.indicators)} indicators"
+        self.notes = [note + (f" ({feed.error})" if feed.error else "")]
+        terms: list[tuple[str, str]] = []
+        for a in ctx.assets:
+            if a.get("type") == "brand":
+                attrs = a.get("attributes") or {}
+                for term in [str(a.get("value") or ""), *(attrs.get("aliases") or [])]:
+                    t = " ".join(term.split()).strip()
+                    if len(t) >= 3:
+                        terms.append((t, str(a.get("id") or "")))
+            elif a.get("type") == "domain":
+                terms.append((str(a.get("value") or ""), str(a.get("id") or "")))
+        max_events = int((ctx.config or {}).get("phaas_max_events", 100))
+        emitted = 0
+        seen: set[str] = set()
+
+        def aid_for(asset_id: str) -> uuid.UUID | None:
+            if not asset_id:
+                return None
+            try:
+                return uuid.UUID(asset_id)
+            except ValueError:
+                return None
+
+        for term, asset_id in terms:
+            if emitted >= max_events:
+                break
+            tl = term.casefold()
+            compact = tl.replace(" ", "")
+            for row in feed.indicators:
+                if emitted >= max_events:
+                    break
+                brand = str(row.get("brand") or "").casefold()
+                ind = str(row.get("indicator") or "").strip()
+                if not ind or ind in seen:
+                    continue
+                if tl in brand or compact in ind.casefold():
+                    seen.add(ind)
+                    emitted += 1
+                    self.stats["matches"] += 1
+                    obs_type = EntityType.URL if ind.startswith("http") else EntityType.DOMAIN
+                    yield RawEvent(
+                        source=self.name,
+                        module=Module.FRAUD,
+                        category="fake-scheme",
+                        title=f"PhaaS indicator for {term}: {ind}"[:500],
+                        description=(
+                            f"Marketplace PhaaS tracker lists {ind} (brand "
+                            f"{row.get('brand') or '?'}, operator {row.get('operator') or '?'}, "
+                            f"first seen {row.get('first_seen') or '?'})."
+                        )[:500],
+                        observables=[ObservableIn(type=obs_type, value=ind)],
+                        evidence={
+                            "source": "marketplace-phaas-tracker",
+                            "brand": row.get("brand"),
+                            "operator": row.get("operator"),
+                            "type": row.get("type"),
+                            "first_seen": row.get("first_seen"),
+                            "notes": row.get("notes"),
+                        },
+                        confidence=0.7,
+                        asset_id=aid_for(asset_id),
+                    )
+            for d in feed.domains:
+                if emitted >= max_events:
+                    break
+                if d in seen:
+                    continue
+                if compact and compact in d.replace("-", "").replace(".", ""):
+                    seen.add(d)
+                    emitted += 1
+                    self.stats["matches"] += 1
+                    yield RawEvent(
+                        source=self.name,
+                        module=Module.FRAUD,
+                        category="fake-scheme",
+                        title=f"PhaaS kit domain for {term}: {d}"[:500],
+                        description=(
+                            f"Marketplace PhaaS tracker lists kit/redirector domain {d} "
+                            f"(matches brand term '{term}')."
+                        )[:500],
+                        observables=[ObservableIn(type=EntityType.DOMAIN, value=d)],
+                        evidence={
+                            "source": "marketplace-phaas-tracker",
+                            "feed": "domains.txt",
+                            "matched_term": term,
+                        },
+                        confidence=0.7,
+                        asset_id=aid_for(asset_id),
+                    )

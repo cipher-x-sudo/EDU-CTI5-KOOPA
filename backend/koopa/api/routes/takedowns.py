@@ -274,7 +274,16 @@ async def get_evidence(
         return pack
     if format == "txt":
         return Response(content=evidence_text(pack), media_type="text/plain")
-    data = evidence_zip_bytes(pack)
+    png: bytes | None = None
+    target = str(req.target or "")
+    if target.startswith(("http://", "https://")):
+        try:
+            from koopa.modules.triage import screenshot as shot
+
+            png = await shot.capture_screenshot(target)
+        except Exception:
+            png = None
+    data = evidence_zip_bytes(pack, screenshot=png)
     return Response(
         content=data,
         media_type="application/zip",

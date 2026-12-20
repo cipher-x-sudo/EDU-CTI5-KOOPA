@@ -24,7 +24,10 @@ from koopa.core.models.enums import Severity
 CATEGORY_BASE: dict[str, float] = {
     "lookalike-domain": 0.35,
     "phishing-site": 0.75,
+    "phishing-email": 0.70,
     "news-mention": 0.35,
+    "dork-hit": 0.45,
+    "fake-scheme": 0.60,
     "fake-app": 0.65,
     "social-impersonation": 0.45,
     "leaked-credential": 0.60,

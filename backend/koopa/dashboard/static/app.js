@@ -117,6 +117,16 @@ async function safe(fn, fallback = null) {
 // A failed request becomes an Error value, so a card can say it failed instead of passing as empty.
 const attempt = (fn) => fn().catch((e) => { if (e.status === 401) throw e; return e instanceof Error ? e : new Error(String(e)); });
 const failed = (x) => x instanceof Error;
+async function apiUpload(path, file) {
+  const res = await fetch(path, { method: "POST", headers: { "X-API-Key": localStorage.getItem(KEY_STORE) || "" }, body: file });
+  if (res.status === 401) { logout(); throw new ApiError(401, "Invalid or missing API key"); }
+  if (!res.ok) {
+    let detail = res.statusText;
+    try { const j = await res.json(); detail = typeof j.detail === "string" ? j.detail : JSON.stringify(j.detail ?? j); } catch { /* not JSON */ }
+    throw new ApiError(res.status, `${res.status}: ${detail}`);
+  }
+  return res.json();
+}
 const failHtml = (err, retry = true) => `<div class="fail" role="alert"><p><b>This didn't load.</b> Check that the API is running, then try again.</p>${err?.message ? `<p class="muted small mono">${esc(err.message)}</p>` : ""}${retry ? `<button type="button" class="ghost small" data-retry>Retry</button>` : ""}</div>`;
 const emptyHtml = (text, action) => `<div class="empty"><p>${text}</p>${action ? `<a class="btn ghost" href="${action[1]}">${esc(action[0])}</a>` : ""}</div>`;
 const skel = (rows = 4) => `<div class="skel" aria-busy="true" aria-label="Loading">${"<i></i>".repeat(rows)}</div>`;
@@ -132,6 +142,7 @@ const ICON = {
   takedowns: "M5 12l4 4 10-10",
   graph: "M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM12 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8 6.3l8 1.4M7 8l4 8M17 10l-4 6",
   patterns: "M4 6h16M4 12h10M4 18h7M17 12l3 3-3 3",
+  triage: "M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM9 12l2 2 4-4",
   news: "M4 5h16v14H4zM8 9h8M8 13h8M8 17h5",
   setup: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   exposure: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
@@ -168,6 +179,7 @@ const PAGES = [
   { group: "Threat Modules" },
   { id: "exposure", title: "Brand Protection", render: pageExposure },
   { id: "news", title: "News & Mentions", render: pageNews },
+  { id: "triage", title: "Triage", render: pageTriage },
   { id: "darkweb", title: "Dark Web", render: pageDarkWeb },
   { id: "surface", title: "Attack Surface", render: pageSurface },
   { id: "identity", title: "Identity", render: pageIdentity },
@@ -1402,6 +1414,80 @@ async function pageSetup(el) {
         }
       }
       $("#suOut").innerHTML = `<div class="banner ok">${out.map(esc).join("<br>")}</div>`;
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+}
+
+// ------------------------------------------------------------------ Triage
+
+function triageHtml(r) {
+  if (!r) return "";
+  if (r.error) return `<div class="banner">${esc(r.error)}</div>`;
+  const cls = r.verdict === "clean" ? "ok" : "";
+  const factors = (r.factors || []).map((f) => `<tr><td>${label(f.signal)}</td><td>${esc(f.weight)}</td><td class="muted small">${esc(typeof f.detail === "object" ? JSON.stringify(f.detail) : (f.detail ?? ""))}</td></tr>`).join("");
+  const sources = Object.entries(r.sources || {}).map(([k, v]) => `<tr><td>${label(k)}</td><td><span class="pill ${v.status === "ok" ? "sev-high" : v.status === "error" ? "sev-critical" : "sev-info"}">${esc(v.status)}</span></td><td class="muted small">${esc(v.error || JSON.stringify(v.data || {}).slice(0, 160))}</td></tr>`).join("");
+  const urls = (r.urls || []).map((u) => `<tr><td class="mono small">${esc(u.url)}</td><td>${esc(u.verdict)}</td><td>${esc(u.score)}</td></tr>`).join("");
+  const atts = (r.attachments || []).map((a) => `<tr><td>${esc(a.filename)}</td><td class="mono small">${esc(a.sha256.slice(0, 16))}…</td><td>${a.risky_extension ? "risky ext" : ""}</td></tr>`).join("");
+  return `<div class="banner ${cls}"><b>${esc((r.verdict || "unknown").toUpperCase())}</b> · score ${esc(r.score ?? 0)}/100</div>
+    ${factors ? `<h3>Factors</h3><table><thead><tr><th>Signal</th><th>Weight</th><th>Detail</th></tr></thead><tbody>${factors}</tbody></table>` : ""}
+    ${r.auth ? `<p class="muted small">SPF: ${esc(r.auth.spf || "—")} · DKIM: ${esc(r.auth.dkim || "—")} · DMARC: ${esc(r.auth.dmarc || "—")}${r.from_domain ? ` · From domain: ${esc(r.from_domain)}` : ""}${r.sender_age_days != null ? ` · Domain age: ${esc(r.sender_age_days)}d` : ""}</p>` : ""}
+    ${urls ? `<h3>Embedded URLs</h3><table><thead><tr><th>URL</th><th>Verdict</th><th>Score</th></tr></thead><tbody>${urls}</tbody></table>` : ""}
+    ${atts ? `<h3>Attachments</h3><table><thead><tr><th>File</th><th>SHA-256</th><th></th></tr></thead><tbody>${atts}</tbody></table>` : ""}
+    ${sources ? `<h3>Sources</h3><table><thead><tr><th>Source</th><th>Status</th><th>Data</th></tr></thead><tbody>${sources}</tbody></table>` : ""}`;
+}
+
+async function pageTriage(el) {
+  el.innerHTML = header("Triage", "Explainable URL, email (.eml) and IOC lookup") + `
+    <div class="card" style="margin-bottom:16px"><div id="triSources" class="muted small">${skel(2)}</div></div>
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h2>URL / domain triage</h2>
+        <p class="muted small">Domain age (RDAP), DNS fast-flux, typosquat/IDN and threat-intel lookups.</p>
+        <form class="row" id="triUrl"><input class="grow" name="url" placeholder="https://suspicious-site.top/login" required><button>Triage</button></form>
+        <div id="triUrlOut" style="margin-top:12px"></div></div>
+      <div class="card"><h2>IOC lookup</h2>
+        <p class="muted small">IP, domain, URL, MD5/SHA-1/SHA-256, email or CVE (defanged values OK).</p>
+        <form class="row" id="triIoc"><input class="grow" name="value" placeholder="hxxp://bad[.]top or 8.8.8.8 or CVE-2024-…" required><button>Lookup</button></form>
+        <div id="triIocOut" style="margin-top:12px"></div></div>
+    </div>
+    <div class="card"><h2>Email (.eml) triage</h2>
+      <p class="muted small">SPF/DKIM/DMARC, sender domain age, brand spoof, embedded URLs and attachments.</p>
+      <form class="row" id="triMail"><input type="file" name="file" accept=".eml,message/rfc822" required>
+        <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> create finding</label><button>Triage email</button></form>
+      <div id="triMailOut" style="margin-top:12px"></div></div>`;
+  attempt(() => api("/v1/triage/sources")).then((s) => {
+    if (failed(s)) { $("#triSources").innerHTML = failHtml(s); return; }
+    $("#triSources").innerHTML = `<b>Configured sources:</b> ${Object.entries(s.configured || {}).map(([k, v]) => `<span class="tag">${esc(k)}: ${v ? "on" : "off"}</span>`).join(" ")}`;
+  });
+  $("#triUrl").onsubmit = async (e) => {
+    e.preventDefault(); const btn = $("button", e.target); busy(btn, true);
+    const url = new FormData(e.target).get("url").trim();
+    try {
+      const r = await api("/v1/triage/url", { method: "POST", body: { url } });
+      $("#triUrlOut").innerHTML = triageHtml(r) + `<button class="ghost small" id="triShot" style="margin-top:8px">Capture screenshot</button><div id="triShotOut"></div>`;
+      $("#triShot").onclick = async () => {
+        try {
+          const res = await fetch("/v1/triage/screenshot", { method: "POST", headers: { "X-API-Key": localStorage.getItem(KEY_STORE) || "", "content-type": "application/json" }, body: JSON.stringify({ url }) });
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+          const blob = await res.blob(); window.open(URL.createObjectURL(blob), "_blank");
+        } catch (err) { toast(err.message, true); }
+      };
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+  $("#triIoc").onsubmit = async (e) => {
+    e.preventDefault(); const btn = $("button", e.target); busy(btn, true);
+    try {
+      const r = await api("/v1/triage/ioc", { method: "POST", body: { value: new FormData(e.target).get("value").trim() } });
+      $("#triIocOut").innerHTML = triageHtml(r);
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+  $("#triMail").onsubmit = async (e) => {
+    e.preventDefault(); const btn = $("button", e.target); busy(btn, true);
+    const fd = new FormData(e.target); const file = fd.get("file");
+    const submit = fd.get("submit") === "on";
+    try {
+      const r = await apiUpload(`/v1/triage/email?filename=${encodeURIComponent(file.name)}&submit=${submit}`, file);
+      $("#triMailOut").innerHTML = triageHtml(r) + (r.submitted?.finding_id ? `<p><a href="#" data-finding="${esc(r.submitted.finding_id)}">Open the finding</a></p>` : "");
+      bindFindingLinks($("#triMailOut"));
     } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
   };
 }
