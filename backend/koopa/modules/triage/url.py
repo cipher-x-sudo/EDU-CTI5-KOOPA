@@ -119,6 +119,7 @@ async def triage_url(
             tasks["leakix"] = enrich.leakix_lookup(
                 reg, key=settings.key("leakix_api_key"), timeout=timeout
             )
+            tasks["hudsonrock"] = enrich.hudsonrock_domain_lookup(reg, timeout=timeout)
             if first_ip:
                 tasks["abuseipdb"] = enrich.abuseipdb_lookup(
                     first_ip, key=settings.key("abuseipdb_api_key"), timeout=timeout
@@ -208,6 +209,9 @@ async def triage_url(
     lx = s("leakix")
     if lx.status == "ok":
         add("leakix_events", 12, lx.data)
+    hr = s("hudsonrock")
+    if hr.status == "ok":
+        add("hudsonrock_infostealer", 20, hr.data)
 
     score = min(100, sum(int(f["weight"]) for f in factors))
     verdict = "malicious" if score >= 60 else "suspicious" if score >= 25 else "clean"

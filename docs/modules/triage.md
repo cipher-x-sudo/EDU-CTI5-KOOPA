@@ -4,7 +4,13 @@ Package: `backend/koopa/modules/triage/` · API prefix `/v1/triage` · Dashboard
 
 Explainable, multi-signal triage for URLs/domains, `.eml` emails and IOCs. Every source
 degrades to `not_configured` when its API key is missing; keyless sources (RDAP, DNS,
-Shodan InternetDB, URLScan search, PhaaS tracker feed) always run.
+Shodan InternetDB, URLScan search, PhaaS tracker feed, **Hudson Rock Cavalier** domain/email
+infostealer lookup) always run.
+
+**HIBP free alternative:** HIBP's account/domain API is paid; KOOPA uses Hudson Rock's free
+keyless Cavalier API for domain infostealer counts (`hudsonrock_infostealer`, +20) and email
+stealer exposure (`hudsonrock_email_compromised`, +40). HIBP remains optional
+(`KOOPA_HIBP_API_KEY`).
 
 ## Endpoints
 

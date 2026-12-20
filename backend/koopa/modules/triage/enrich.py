@@ -638,6 +638,97 @@ async def hibp_lookup(
             await client.aclose()
 
 
+HUDSONROCK_BASE = "https://cavalier.hudsonrock.com/api/json/v2/osint-tools"
+
+
+async def hudsonrock_domain_lookup(
+    domain: str, *, timeout: float = 15.0, client: httpx.AsyncClient | None = None
+) -> SourceResult:
+    """Hudson Rock free Cavalier API: infostealer exposure counts for a domain."""
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=timeout)
+    try:
+        resp = await client.get(
+            f"{HUDSONROCK_BASE}/search-by-domain",
+            params={"domain": domain},
+            headers={"User-Agent": UA, "Accept": "application/json"},
+        )
+        if resp.status_code in (400, 404):
+            return SourceResult("hudsonrock", "no_result")
+        if resp.status_code >= 400:
+            return SourceResult("hudsonrock", "error", error=f"HTTP {resp.status_code}")
+        body = resp.json()
+        stats = body.get("stats") if isinstance(body.get("stats"), dict) else {}
+        employees = int(stats.get("totalEmployees") or body.get("totalEmployees") or 0)
+        users = int(stats.get("totalUsers") or body.get("totalUsers") or 0)
+        third = int(stats.get("totalThirdParties") or body.get("totalThirdParties") or 0)
+        families = body.get("stealerFamilies") or {}
+        total = employees + users + third
+        if total <= 0:
+            return SourceResult("hudsonrock", "no_result")
+        return SourceResult(
+            "hudsonrock",
+            "ok",
+            {
+                "employees": employees,
+                "users": users,
+                "third_party": third,
+                "total": total,
+                "stealer_families": sorted(families)[:10] if isinstance(families, dict) else [],
+            },
+        )
+    except Exception as exc:
+        return _err("hudsonrock", exc)
+    finally:
+        if own:
+            await client.aclose()
+
+
+async def hudsonrock_email_lookup(
+    email: str, *, timeout: float = 15.0, client: httpx.AsyncClient | None = None
+) -> SourceResult:
+    """Hudson Rock free Cavalier API: stealer exposure for an email address."""
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=timeout)
+    try:
+        resp = await client.get(
+            f"{HUDSONROCK_BASE}/search-by-email",
+            params={"email": email},
+            headers={"User-Agent": UA, "Accept": "application/json"},
+        )
+        if resp.status_code in (400, 404):
+            return SourceResult("hudsonrock", "no_result")
+        if resp.status_code >= 400:
+            return SourceResult("hudsonrock", "error", error=f"HTTP {resp.status_code}")
+        body = resp.json()
+        data = body.get("data") if isinstance(body.get("data"), dict) else body
+        stealers = data.get("stealers") or body.get("stealers") or []
+        compromised = bool(
+            data.get("compromised")
+            or body.get("compromised")
+            or stealers
+            or data.get("users")
+            or data.get("employees")
+            or data.get("total")
+        )
+        if not compromised:
+            return SourceResult("hudsonrock", "no_result")
+        return SourceResult(
+            "hudsonrock",
+            "ok",
+            {
+                "compromised": True,
+                "stealers": stealers[:10] if isinstance(stealers, list) else [],
+                "keys": sorted(k for k in data if isinstance(k, str))[:15],
+            },
+        )
+    except Exception as exc:
+        return _err("hudsonrock", exc)
+    finally:
+        if own:
+            await client.aclose()
+
+
 def is_ip(value: str) -> bool:
     try:
         ipaddress.ip_address(value)

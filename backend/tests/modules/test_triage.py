@@ -70,6 +70,7 @@ async def test_triage_url_explainable_with_fake_sources(monkeypatch):
         "threatfox_lookup",
         "urlscan_lookup",
         "leakix_lookup",
+        "hudsonrock_domain_lookup",
         "abuseipdb_lookup",
         "feodo_lookup",
     ):
@@ -132,6 +133,22 @@ async def test_triage_ioc_cve(monkeypatch):
     res = await triage_ioc("CVE-2024-1234")
     assert res["type"] == "cve" and res["verdict"] == "malicious"
     assert {f["signal"] for f in res["factors"]} == {"in_cisa_kev", "epss_high"}
+
+
+async def test_triage_ioc_email_hudsonrock(monkeypatch):
+    async def hibp(account, **k):
+        return enrich.SourceResult("hibp", "not_configured")
+
+    async def hr(email, **k):
+        return enrich.SourceResult(
+            "hudsonrock", "ok", {"compromised": True, "stealers": ["RedLine"]}
+        )
+
+    monkeypatch.setattr(enrich, "hibp_lookup", hibp)
+    monkeypatch.setattr(enrich, "hudsonrock_email_lookup", hr)
+    res = await triage_ioc("victim@example.com")
+    assert res["type"] == "email" and res["verdict"] == "suspicious"
+    assert "hudsonrock_email_compromised" in {f["signal"] for f in res["factors"]}
 
 
 async def test_triage_ioc_ip_with_fake_sources(monkeypatch):

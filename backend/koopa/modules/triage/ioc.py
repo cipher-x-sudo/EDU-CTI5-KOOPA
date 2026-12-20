@@ -222,10 +222,15 @@ async def triage_ioc(
         if tf.status == "ok":
             add("threatfox_match", 30, tf.data.get("matches", [])[:2])
     else:  # email
-        hibp = await enrich.hibp_lookup(refanged, key=settings.key("hibp_api_key"), timeout=timeout)
-        sources = {hibp.source: hibp.as_dict()}
+        hibp, hr = await asyncio.gather(
+            enrich.hibp_lookup(refanged, key=settings.key("hibp_api_key"), timeout=timeout),
+            enrich.hudsonrock_email_lookup(refanged, timeout=timeout),
+        )
+        sources = {hibp.source: hibp.as_dict(), "hudsonrock": hr.as_dict()}
         if hibp.status == "ok":
             add("hibp_breaches", 30, hibp.data)
+        if hr.status == "ok":
+            add("hudsonrock_email_compromised", 40, hr.data)
 
     score = min(100, sum(int(f["weight"]) for f in factors))
     verdict = "malicious" if score >= 60 else "suspicious" if score >= 25 else "clean"
