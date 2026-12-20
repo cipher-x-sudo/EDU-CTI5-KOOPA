@@ -56,19 +56,22 @@ class DorkClient:
                             "num": self.limit,
                         },
                     )
-                    if r.status_code >= 400:
-                        self.error = f"google_cse HTTP {r.status_code}"
+                    if r.status_code < 400:
+                        items = r.json().get("items") or []
+                        return [
+                            DorkResult(
+                                str(i.get("title") or ""),
+                                str(i.get("link") or ""),
+                                str(i.get("snippet") or ""),
+                            )
+                            for i in items
+                            if i.get("link")
+                        ]
+                    # Google closed Custom Search JSON API to new projects (HTTP 403);
+                    # fall through to SerpAPI when it is configured.
+                    self.error = f"google_cse HTTP {r.status_code}"
+                    if not self.settings.key("serpapi_key"):
                         return []
-                    items = r.json().get("items") or []
-                    return [
-                        DorkResult(
-                            str(i.get("title") or ""),
-                            str(i.get("link") or ""),
-                            str(i.get("snippet") or ""),
-                        )
-                        for i in items
-                        if i.get("link")
-                    ]
                 key = self.settings.key("serpapi_key")
                 if key:
                     self.engine = "serpapi"
@@ -79,6 +82,7 @@ class DorkClient:
                     if r.status_code >= 400:
                         self.error = f"serpapi HTTP {r.status_code}"
                         return []
+                    self.error = None
                     items = r.json().get("organic_results") or []
                     return [
                         DorkResult(

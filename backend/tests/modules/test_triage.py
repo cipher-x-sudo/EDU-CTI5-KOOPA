@@ -301,6 +301,40 @@ async def test_dorks_collector_not_configured(monkeypatch):
     get_triage_settings.cache_clear()
 
 
+async def test_dork_client_falls_back_to_serpapi_when_cse_403(monkeypatch):
+    import httpx
+
+    from koopa.modules.exposure import dorks
+    from koopa.modules.exposure.dorks import DorkClient
+
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url.host))
+        if "googleapis.com" in request.url.host:
+            return httpx.Response(403, json={"error": {"code": 403}})
+        return httpx.Response(
+            200,
+            json={"organic_results": [{"title": "T", "link": "https://t.me/x", "snippet": "s"}]},
+        )
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        dorks.httpx,
+        "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setenv("KOOPA_GOOGLE_CSE_KEY", "k")
+    monkeypatch.setenv("KOOPA_GOOGLE_CSE_CX", "cx")
+    monkeypatch.setenv("KOOPA_SERPAPI_KEY", "s")
+    settings = TriageSettings()
+    client = DorkClient(settings)
+    results = await client.search("site:t.me JazzCash")
+    assert seen == ["www.googleapis.com", "serpapi.com"]
+    assert client.engine == "serpapi" and client.error is None
+    assert [r.link for r in results] == ["https://t.me/x"]
+
+
 async def test_nrd_collector_matches_newly_registered():
     async def loader():
         return ["jazzcash-login.top", "jazzcash-verify.xyz", "example.com", "jazzcash.com.pk"], None

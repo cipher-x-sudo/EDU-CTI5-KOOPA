@@ -40,7 +40,9 @@ mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 ## Related collectors
 
 - `exposure.dorks` — Google CSE / SerpAPI dorks for brand mentions on t.me, Scribd, Pastebin
-  (category `dork-hit`; needs a search API key).
+  (category `dork-hit`; needs a search API key). Google closed Custom Search JSON API to new
+  projects (HTTP 403 `PERMISSION_DENIED`), so use `KOOPA_SERPAPI_KEY` (free 250 searches/mo);
+  the client falls back to SerpAPI when CSE fails.
 - `exposure.nrd` — whoisds.com daily newly-registered-domains zip, matched against brand
   terms (category `lookalike-domain`; keyless).
 - `fraud.phaas` — marketplace PhaaS tracker (`malek-alhu/marketplace-phaas-tracker`
