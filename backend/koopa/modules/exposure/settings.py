@@ -46,6 +46,9 @@ class ExposureSettings(BaseSettings):
     # Wall-clock cap for one ct-stream run (probe + crt.sh / certstream consume).
     ct_max_run_seconds: float = 60.0
 
+    # phishing feeds: openphish | destroylist | phishing-database (+ urlhaus with Auth-Key)
+    phish_feeds: list[str] = ["openphish", "destroylist", "phishing-database"]
+
     # page analysis
     http_timeout: float = 10.0
     http_max_bytes: int = 2_000_000

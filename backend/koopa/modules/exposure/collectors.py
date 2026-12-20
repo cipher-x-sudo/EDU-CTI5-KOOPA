@@ -543,15 +543,17 @@ def ct_event(source: str, host: str, entry: CTEntry, match: dict[str, Any]) -> R
 
 @register
 class PhishFeedsCollector:
-    """Match OpenPhish (and optional URLhaus) community feeds against tenant brands.
+    """Match community phishing feeds against tenant brands.
 
-    Config: ``http_timeout``, ``http_user_agent``, ``urlhaus_auth_key`` (or env
-    ``KOOPA_URLHAUS_AUTH_KEY``). Category: ``phishing-url``.
+    Feeds: OpenPhish, phishdestroy/destroylist, Phishing.Database, and optional URLhaus
+    (needs ``urlhaus_auth_key`` or env ``KOOPA_URLHAUS_AUTH_KEY``). Config: ``phish_feeds``
+    list, ``http_timeout``, ``http_user_agent``. Category: ``phishing-url``.
     """
 
     name = "exposure.phish-feeds"
     module = Module.BRAND
     schedule = "17 */3 * * *"
+    FEED_LABELS = ("openphish: ", "destroylist: ", "phishing-database: ", "urlhaus: ")
 
     def __init__(self) -> None:
         self.notes: list[str] = []
@@ -572,34 +574,41 @@ class PhishFeedsCollector:
                     "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)",
                 )
             ),
-            config=ctx.config,
+            config=cfg,
         )
         self.notes = notes
-        open_note = next((n for n in notes if n.startswith("openphish")), "")
-        if open_note.startswith("openphish: ") and "urls" in open_note:
-            self.source_ok = True
-        elif open_note:
+        answered = [n for n in notes if n.startswith(self.FEED_LABELS) and "skipped" not in n]
+        if not answered:
             self.source_ok = False
-            self.source_error = open_note
-        else:
-            self.source_ok = bool(hits)
+            self.source_error = (
+                "; ".join(n for n in notes if not n.startswith("urlhaus: skipped"))
+                or "no phishing feed answered"
+            )
+            raise SourceFailed(self.source_error)
+        self.source_ok = True
         for hit in hits:
             self.stats["hits"] += 1
-            observables = [ObservableIn(type=EntityType.URL, value=hit.url)]
-            if hit.host:
-                observables.append(ObservableIn(type=EntityType.DOMAIN, value=hit.host))
+            if hit.kind == "domain":
+                observables = [ObservableIn(type=EntityType.DOMAIN, value=hit.host)]
+                title = f"Phishing domain feed hit: {hit.entry}"
+            else:
+                observables = [ObservableIn(type=EntityType.URL, value=hit.entry)]
+                if hit.host:
+                    observables.append(ObservableIn(type=EntityType.DOMAIN, value=hit.host))
+                title = f"Phishing URL feed hit: {hit.entry}"
             yield RawEvent(
                 source=self.name,
                 module=Module.BRAND,
                 category="phishing-url",
-                title=f"Phishing URL feed hit: {hit.url}",
+                title=title,
                 description=(
-                    f"{hit.source} listed {hit.url} matching brand term(s) "
+                    f"{hit.source} listed {hit.entry} matching brand term(s) "
                     f"{', '.join(hit.matched_terms)}."
                 ),
                 observables=observables,
                 evidence={
                     "feed": hit.source,
+                    "kind": hit.kind,
                     "matched_terms": hit.matched_terms,
                     "host": hit.host,
                 },

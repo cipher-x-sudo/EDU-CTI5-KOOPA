@@ -41,6 +41,23 @@ Notes from the run:
   runs only inside the guarded tick loop (regression test added).
 - Fixed: lookalike titles now say `(<kind> permutation of <domain>)` instead of `subdomain of`.
 
+### Slice 1 feeds (2026-12-20)
+
+- `exposure.phish-feeds` now reads OpenPhish + phishdestroy/destroylist (`list.txt`, 243,990
+  domains) + Phishing.Database (`phishing-links-ACTIVE.txt` 60,664 URLs and
+  `phishing-domains-ACTIVE.txt` 393,366 domains) + optional URLhaus. Live verify for HBL:
+  **ok, 6 events**; ingested for tenant `real-proof` → 6 `phishing-url` findings (medium, risk 42).
+  `phishing-domains-ACTIVE.txt` returned HTTP 403 on two runs; the run stays ok if any feed answers.
+- Matching tightened: only host + path are matched (query strings ignored), and short brand terms
+  (<4 chars, e.g. HBL/UBL) need a host-label/path-token boundary match with digit lookalikes only
+  (`hb1`→`hbl`, but `hbi` no longer matches). Before this, `hbl` matched inside `ahblackstone.com`
+  and URL query strings.
+- `darkweb.ransomware-feed` adds `cyberiskvision/dls-monitor` `posts.json` as a third source.
+  Live run: **ok, 0 events** (no HBL/JazzCash victim match). Its latest post is 2026-11-07, so the
+  client returned 0 fresh rows within `recent_days=30` — the source is currently stale, not active.
+- Fixed: `koopa verify-collectors` crashed inside the Docker image writing a sample fixture into
+  site-packages; `FIXTURES_ROOT` now falls back to a writable temp dir when tests/ is not present.
+
 **Test brand (2026-12-16):** HBL — domains `hbl.com`, `hblibank.com.pk` (not owned; passive checks only).
 **User-Agent:** `KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)`.
 
@@ -48,7 +65,7 @@ Notes from the run:
 |---|---|---|---|---|---|---|
 | `exposure.typosquat` | DNS (A/AAAA/MX/NS); public resolvers `1.1.1.1`/`8.8.8.8` + system fallback | none | concurrency 30; per-query timeout 3s; combosquat dictionary + TLDs | 2026-12-16 | **ok** (50 events) | Combosquats (`login`, `pk`, …) across `.com` / `.pk` / …; `max_candidates` cap. |
 | `exposure.ct-stream` | certstream · `https://crt.sh/` (Cert Spotter deferred — needs SSLMate key) | none | crt.sh backoff; certstream down cached 1h; incremental `last_id` | 2026-12-16 | fixture **ok** (3 events); live crt.sh often 502 → **not-verified (source error)** | Default `ct_backend=auto`. Certstream timeout → crt.sh. |
-| `exposure.phish-feeds` | OpenPhish community feed; optional URLhaus | URLhaus: `KOOPA_URLHAUS_AUTH_KEY` | backoff on 429; brand/alias match | — | **added** | OpenPhish free; URLhaus skipped until Auth-Key. Category `phishing-url`. |
+| `exposure.phish-feeds` | OpenPhish; phishdestroy/destroylist; Phishing.Database; optional URLhaus | URLhaus: `KOOPA_URLHAUS_AUTH_KEY` | backoff on 429; host/path brand match (query ignored; short brands boundary-only) | 2026-12-20 | **ok** (6 events HBL) | New MIT feeds added. `phish.co.za` domains endpoint returned HTTP 403 on some runs; other feeds still answer. Category `phishing-url`. |
 | `exposure.page-check` | Candidate lookalike URLs only (GET, follow redirects + SSRF guard) | none | concurrency 2; no form submit; parked fingerprints → `parked-domain` | 2026-12-16 | **ok-empty** (5 candidates, 2 live, 0 phishing) | Brand keywords + login forms + favicon; parked ≠ clean. |
 | `fraud.reports-file` | Local path (CSV/JSONL) | none | n/a | 2026-12-16 | **ok** | Verified with `store=false` sample under fixtures. |
 | `fraud.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not verified** | No credentials in `.env`. |
@@ -58,7 +75,7 @@ Notes from the run:
 | `identity.stealer-import` | Local path (txt/zip) | none | zip-bomb / path-traversal guards | 2026-12-17 | **ok** (fixture) | Sample under `fixtures/live/identity.stealer-import/`. |
 | `identity.hibp` | — | — | — | — | **not-configured** | Intentionally stubbed. |
 | `identity.secret-leaks` | GitHub code search API | `KOOPA_GITHUB_TOKEN` | GitHub search limits | — | **not-configured** until token | Fine-grained PAT, public repos read-only. |
-| `darkweb.ransomware-feed` | ransomware.live + RansomLook API | none | ≈1 req/min; dedupe victim across sources | 2026-12-17 | **ok-empty** | Search hits scored by matcher; same victim collapsed across feeds; **never ingests** on verify. |
+| `darkweb.ransomware-feed` | ransomware.live + RansomLook API + dls-monitor `posts.json` | none | ≈1 req/min; dedupe victim across sources | 2026-12-20 | **ok-empty** (0 victim matches) | dls-monitor source added (fresh rows only); its `posts.json` latest post is 2026-11-07, so 0 rows within `recent_days=30` on this run. Same victim collapsed across feeds. |
 | `darkweb.onion-watch` | Curated `.onion` via SOCKS | Tor SOCKS | size-capped HTML | 2026-12-17 | **not-configured** | Tor OFF (`KOOPA_DARKWEB_TOR_ENABLED=false`); fixtures offline. |
 | `darkweb.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not-configured** | Same creds as fraud.telegram. |
 | `darkweb.keyword-feed` | Local JSON/CSV path | none | n/a | 2026-12-17 | **ok-empty** (fixture) | Sample under `fixtures/live/darkweb.keyword-feed/`. |

@@ -19,6 +19,11 @@ class DarkwebSettings(BaseSettings):
         "https://raw.githubusercontent.com/joshhighet/ransomwatch/main/posts.json"
     )
     ransomwatch_enabled: bool = False  # archived / legacy; off unless explicitly enabled
+    dls_monitor_posts_url: str = (
+        "https://raw.githubusercontent.com/cyberiskvision/dls-monitor/main/posts.json"
+    )
+    dls_monitor_enabled: bool = True
+    dls_monitor_max_bytes: int = 20_000_000
     user_agent: str = "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)"
     http_timeout: float = 30.0
     rate_limit: int = 30

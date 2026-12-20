@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol, runtime_checkable
 from urllib.parse import quote
 
@@ -217,6 +218,74 @@ class LegacyRansomwatchClient:
         return out
 
 
+def parse_dls_posts(
+    data: Any,
+    *,
+    snippet_max: int,
+    recent_days: int,
+    limit: int,
+    now: datetime | None = None,
+) -> tuple[list[VictimRecord], datetime | None]:
+    """Parse dls-monitor posts.json; keep rows within ``recent_days``, newest first."""
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=recent_days)
+    out: list[VictimRecord] = []
+    latest: datetime | None = None
+    for item in data if isinstance(data, list) else []:
+        if not isinstance(item, dict):
+            continue
+        mapped = {
+            "victim": item.get("post_title") or item.get("victim"),
+            "group": item.get("group_name") or item.get("group"),
+            "discovered": item.get("discovered"),
+            "attackdate": item.get("discovered"),
+            "url": item.get("post_url"),
+        }
+        rec = parse_victim_record(mapped, source="dls-monitor", snippet_max=snippet_max)
+        seen_at = rec.discovered or rec.attackdate
+        if seen_at and (latest is None or seen_at > latest):
+            latest = seen_at
+        if not rec.victim or seen_at is None or seen_at < cutoff:
+            continue
+        out.append(rec)
+    out.sort(
+        key=lambda r: r.discovered or r.attackdate or datetime.min.replace(tzinfo=UTC),
+        reverse=True,
+    )
+    return out[:limit], latest
+
+
+class DlsMonitorClient:
+    """cyberiskvision/dls-monitor posts.json (MIT; GitHub Actions leak-site feed)."""
+
+    def __init__(self, settings: DarkwebSettings):
+        self._settings = settings
+        self.error: str | None = None
+        self.latest: datetime | None = None
+
+    async def fetch_posts(self, limit: int = 100) -> list[VictimRecord]:
+        headers = {"User-Agent": self._settings.user_agent, "Accept": "application/json"}
+        try:
+            async with httpx.AsyncClient(timeout=self._settings.http_timeout) as client:
+                resp = await client.get(self._settings.dls_monitor_posts_url, headers=headers)
+            if resp.status_code >= 400:
+                self.error = f"HTTP {resp.status_code}"
+                log.warning("dls-monitor posts.json unavailable: %s", resp.status_code)
+                return []
+            data = json.loads(resp.content[: self._settings.dls_monitor_max_bytes])
+        except Exception as exc:
+            self.error = f"{type(exc).__name__}: {exc}"
+            log.warning("dls-monitor fetch failed: %s", exc)
+            return []
+        records, self.latest = parse_dls_posts(
+            data,
+            snippet_max=self._settings.snippet_max_chars,
+            recent_days=self._settings.recent_days,
+            limit=limit,
+        )
+        return records
+
+
 class HTTPRansomLook:
     """RansomLook recent posts API (https://www.ransomlook.io/api)."""
 
@@ -281,7 +350,7 @@ class HTTPRansomLook:
 
 def dedupe_victims(records: list[VictimRecord]) -> list[VictimRecord]:
     """Collapse the same victim across sources (prefer ransomware.live over RansomLook)."""
-    priority = {"ransomware.live": 0, "ransomlook": 1, "ransomwatch-legacy": 2}
+    priority = {"ransomware.live": 0, "ransomlook": 1, "dls-monitor": 2, "ransomwatch-legacy": 3}
     best: dict[tuple[str, str, str, str], VictimRecord] = {}
     for r in records:
         key = (

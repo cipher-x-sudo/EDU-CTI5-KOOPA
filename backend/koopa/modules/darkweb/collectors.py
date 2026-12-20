@@ -16,6 +16,7 @@ from koopa.core.pipeline.processor import load_matcher
 from koopa.db import tenant_session
 from koopa.modules.darkweb import service
 from koopa.modules.darkweb.feed import (
+    DlsMonitorClient,
     HTTPRansomLook,
     LegacyRansomwatchClient,
     dedupe_victims,
@@ -72,6 +73,22 @@ class RansomwareFeedCollector:
             except Exception as exc:
                 self.notes.append(f"ransomlook: {type(exc).__name__}: {exc}")
                 log.warning("ransomlook fetch failed", exc_info=True)
+
+        # dls-monitor GitHub Actions feed (third source; fresh rows only)
+        if settings.dls_monitor_enabled and not (ctx.config or {}).get("fake"):
+            dm = DlsMonitorClient(settings)
+            try:
+                extra = await dm.fetch_posts(limit=limit)
+                records.extend(extra)
+                if dm.error:
+                    self.notes.append(f"dls-monitor: {dm.error}")
+                elif dm.latest is not None and not extra:
+                    self.notes.append(f"dls-monitor: 0 recent rows (latest {dm.latest.date()})")
+                else:
+                    self.notes.append(f"dls-monitor: {len(extra)} rows")
+            except Exception as exc:
+                self.notes.append(f"dls-monitor: {type(exc).__name__}: {exc}")
+                log.warning("dls-monitor fetch failed", exc_info=True)
 
         # Optional legacy ransomwatch fallback (explicitly enabled)
         if settings.ransomwatch_enabled or ctx.config.get("ransomwatch"):

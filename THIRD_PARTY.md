@@ -30,6 +30,9 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [ransomware.live](https://www.ransomware.live/) public API | Terms of service (attribution) | Dark Web: victim listing metadata (names, domains, groups, dates — never dumps) |
 | [RansomLook](https://www.ransomlook.io/) public API | Terms of service (attribution) | Dark Web: second victim feed; deduped against ransomware.live |
 | [OpenPhish](https://openphish.com/) community feed | Terms of service | Exposure: `exposure.phish-feeds` phishing URL matching |
+| [phishdestroy/destroylist](https://github.com/phishdestroy/destroylist) `list.txt` | MIT | Exposure: `exposure.phish-feeds` phishing/scam domain feed |
+| [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database) active lists | MIT | Exposure: `exposure.phish-feeds` active phishing links and domains |
+| [cyberiskvision/dls-monitor](https://github.com/cyberiskvision/dls-monitor) `posts.json` | MIT (repo metadata; README states Unlicense) | Dark Web: `darkweb.ransomware-feed` third leak-site claims feed (fresh rows only) |
 | [URLhaus](https://urlhaus.abuse.ch/) (abuse.ch) | Terms of service; free Auth-Key | Exposure: optional phish-feeds source when `KOOPA_URLHAUS_AUTH_KEY` set |
 | [HackerTarget](https://hackertarget.com/) hostsearch API | Fair-use / ToS | Attack Surface: passive subdomain discovery |
 | [Anubis](https://jldc.me/anubis/) subdomain API | Fair-use | Attack Surface: passive subdomain discovery |

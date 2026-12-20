@@ -1,4 +1,4 @@
-"""Phishing URL community feeds (OpenPhish; URLhaus when Auth-Key is set)."""
+"""Phishing community feeds: OpenPhish, destroylist, Phishing.Database, optional URLhaus."""
 
 from __future__ import annotations
 
@@ -20,15 +20,22 @@ log = logging.getLogger("koopa.exposure.phish_feeds")
 DEFAULT_UA = "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)"
 OPENPHISH_URL = "https://openphish.com/feed.txt"
 URLHAUS_RECENT = "https://urlhaus-api.abuse.ch/v1/urls/recent/"
+DESTROYLIST_URL = "https://raw.githubusercontent.com/phishdestroy/destroylist/main/list.txt"
+PHISHING_DB_LINKS_URL = "https://phish.co.za/latest/phishing-links-ACTIVE.txt"
+PHISHING_DB_DOMAINS_URL = "https://phish.co.za/latest/phishing-domains-ACTIVE.txt"
+DEFAULT_FEEDS = ("openphish", "destroylist", "phishing-database")
+MAX_FEED_BYTES = 15_000_000
+MAX_FEED_LINES = 400_000
 
 
 @dataclass
 class PhishHit:
-    url: str
+    entry: str  # URL or bare domain, depending on kind
     host: str
     source: str
     matched_terms: list[str] = field(default_factory=list)
     raw: dict[str, Any] = field(default_factory=dict)
+    kind: str = "url"  # "url" | "domain"
 
 
 def _host_of(url: str) -> str:
@@ -38,28 +45,48 @@ def _host_of(url: str) -> str:
         return ""
 
 
-def match_url_to_brands(url: str, terms: list[str]) -> list[str]:
-    """Return brand terms that appear in the URL/host (exact, hyphen, or compact)."""
-    host = _host_of(url)
-    blob = f"{host} {url}".casefold()
-    sk = skeleton(blob).replace("-", "")
-    compact = re.sub(r"[\s\-_.]+", "", sk)
-    found: list[str] = []
-    for t in terms:
-        t_cf = t.casefold().strip()
-        if len(t_cf) < 3:
-            continue
-        t_sk = skeleton(t_cf).replace("-", "")
-        t_compact = re.sub(r"[\s\-_.]+", "", t_sk)
-        if (
-            t_cf in blob
-            or t_sk in sk
-            or (len(t_compact) >= 4 and t_compact in compact)
-            or f"-{t_cf}" in host
-            or f"{t_cf}-" in host
+_DIGIT_LOOKALIKE = str.maketrans("0134578@$|", "oleastbasl")
+
+
+def _short_skeleton(text: str) -> str:
+    """Digit/symbol lookalikes only; keeps letter 'i' distinct from 'l'."""
+    return text.casefold().translate(_DIGIT_LOOKALIKE)
+
+
+def _match_host_path(host: str, path: str, term: str) -> bool:
+    """Match a brand term against host + path only (query strings are noise)."""
+    t_cf = term.casefold().strip()
+    if len(t_cf) < 3:
+        return False
+    t_sk = skeleton(t_cf).replace("-", "")
+    t_compact = re.sub(r"[\s\-_.]+", "", t_sk)
+    if len(t_compact) < 4:
+        # Short terms (HBL, UBL): boundary match on host labels / path tokens only.
+        t_short = re.sub(r"[^0-9a-z]+", "", _short_skeleton(t_cf))
+        host_tokens = re.split(r"[^0-9a-z]+", _short_skeleton(host))
+        if any(
+            tok and (tok == t_short or tok.startswith(t_short) or tok.endswith(t_short))
+            for tok in host_tokens
         ):
-            found.append(t)
-    return found
+            return True
+        path_tokens = re.split(r"[^0-9a-z]+", _short_skeleton(path))
+        return any(tok == t_short for tok in path_tokens if tok)
+    host_sk = skeleton(host)
+    path_sk = skeleton(path)
+    blob = f"{host_sk} {path_sk}".replace("-", "")
+    return t_cf in f"{host} {path}" or t_sk in blob or t_compact in re.sub(r"[\s\-_.]+", "", blob)
+
+
+def match_url_to_brands(url: str, terms: list[str]) -> list[str]:
+    """Return brand terms that appear in the host or path (exact, hyphen, or compact)."""
+    raw = url if "://" in url else f"http://{url}"
+    try:
+        parts = urlsplit(raw)
+        host = (parts.hostname or "").lower()
+        path = (parts.path or "").lower()
+    except Exception:
+        host, path = "", ""
+    return [t for t in terms if _match_host_path(host, path, t)]
 
 
 async def fetch_openphish(
@@ -127,6 +154,76 @@ async def fetch_urlhaus(
         return [], f"urlhaus {type(exc).__name__}: {exc}"
 
 
+async def _fetch_lines(
+    url: str,
+    *,
+    label: str,
+    timeout: float,
+    user_agent: str,
+    max_bytes: int = MAX_FEED_BYTES,
+    max_lines: int = MAX_FEED_LINES,
+) -> tuple[list[str], str | None]:
+    """Fetch a plain-text feed with 429 backoff; returns (lines, error_or_None)."""
+    headers = {"User-Agent": user_agent, "Accept": "text/plain"}
+    backoff = 1.0
+    try:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+            resp = await client.get(url, headers=headers)
+            for _ in range(3):
+                if resp.status_code != 429:
+                    break
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 30.0)
+                resp = await client.get(url, headers=headers)
+            if resp.status_code >= 400:
+                return [], f"{label} HTTP {resp.status_code}"
+            text = resp.content[:max_bytes].decode("utf-8", errors="ignore")
+            lines = [
+                ln.strip()
+                for ln in text.splitlines()
+                if ln.strip() and not ln.lstrip().startswith("#")
+            ]
+            return lines[:max_lines], None
+    except Exception as exc:
+        return [], f"{label} {type(exc).__name__}: {exc}"
+
+
+async def fetch_destroylist(
+    *, timeout: float = 20.0, user_agent: str = DEFAULT_UA
+) -> tuple[list[str], str | None]:
+    """phishdestroy/destroylist primary domain list (MIT)."""
+    lines, err = await _fetch_lines(
+        DESTROYLIST_URL, label="destroylist", timeout=timeout, user_agent=user_agent
+    )
+    return [ln for ln in lines if " " not in ln], err
+
+
+async def fetch_phishing_database_links(
+    *, timeout: float = 20.0, user_agent: str = DEFAULT_UA
+) -> tuple[list[str], str | None]:
+    """Phishing.Database active phishing links (MIT)."""
+    lines, err = await _fetch_lines(
+        PHISHING_DB_LINKS_URL,
+        label="phishing-database-links",
+        timeout=timeout,
+        user_agent=user_agent,
+    )
+    return [ln for ln in lines if ln.lower().startswith(("http://", "https://"))], err
+
+
+async def fetch_phishing_database_domains(
+    *, timeout: float = 20.0, user_agent: str = DEFAULT_UA
+) -> tuple[list[str], str | None]:
+    """Phishing.Database active phishing domains (MIT)."""
+    lines, err = await _fetch_lines(
+        PHISHING_DB_DOMAINS_URL,
+        label="phishing-database-domains",
+        timeout=timeout,
+        user_agent=user_agent,
+    )
+    return [ln.lower() for ln in lines if " " not in ln], err
+
+
 async def collect_phish_hits(
     assets: list[dict[str, Any]],
     *,
@@ -134,29 +231,57 @@ async def collect_phish_hits(
     user_agent: str = DEFAULT_UA,
     config: dict[str, Any] | None = None,
 ) -> tuple[list[PhishHit], list[str]]:
-    """Fetch feeds and keep URLs that match tenant brand/alias/lookalike terms."""
+    """Fetch configured feeds and keep entries that match tenant brand/alias terms."""
     cfg = config or {}
     terms = brand_terms(assets)
     notes: list[str] = []
     hits: list[PhishHit] = []
     seen: set[str] = set()
+    sources = [str(s).lower() for s in (cfg.get("phish_feeds") or DEFAULT_FEEDS)]
 
-    urls, err = await fetch_openphish(timeout=timeout, user_agent=user_agent)
-    if err:
-        notes.append(err)
-    else:
-        notes.append(f"openphish: {len(urls)} urls")
-        for u in urls:
-            matched = match_url_to_brands(u, terms)
+    def add(entries: list[str], *, source: str, kind: str) -> None:
+        for entry in entries:
+            probe = entry if kind == "url" else f"http://{entry}/"
+            matched = match_url_to_brands(probe, terms)
             if not matched:
                 continue
-            key = u.casefold()
-            if key in seen:
+            host = _host_of(entry) if kind == "url" else entry.lower()
+            if not host or host in seen:
                 continue
-            seen.add(key)
+            seen.add(host)  # one hit per host across feeds
             hits.append(
-                PhishHit(url=u, host=_host_of(u), source="openphish", matched_terms=matched)
+                PhishHit(entry=entry, host=host, source=source, matched_terms=matched, kind=kind)
             )
+
+    if "openphish" in sources:
+        urls, err = await fetch_openphish(timeout=timeout, user_agent=user_agent)
+        if err:
+            notes.append(err)
+        else:
+            notes.append(f"openphish: {len(urls)} urls")
+            add(urls, source="openphish", kind="url")
+
+    if "destroylist" in sources:
+        domains, err = await fetch_destroylist(timeout=timeout, user_agent=user_agent)
+        if err:
+            notes.append(err)
+        else:
+            notes.append(f"destroylist: {len(domains)} domains")
+            add(domains, source="destroylist", kind="domain")
+
+    if "phishing-database" in sources:
+        links, lerr = await fetch_phishing_database_links(timeout=timeout, user_agent=user_agent)
+        domains, derr = await fetch_phishing_database_domains(
+            timeout=timeout, user_agent=user_agent
+        )
+        if lerr:
+            notes.append(lerr)
+        if derr:
+            notes.append(derr)
+        if not lerr or not derr:
+            notes.append(f"phishing-database: {len(links)} urls, {len(domains)} domains")
+        add(links, source="phishing-database", kind="url")
+        add(domains, source="phishing-database", kind="domain")
 
     auth = str(
         cfg.get("urlhaus_auth_key") or os.environ.get("KOOPA_URLHAUS_AUTH_KEY") or ""
@@ -167,21 +292,11 @@ async def collect_phish_hits(
             notes.append(u_err)
         else:
             notes.append(f"urlhaus: {len(u_urls)} urls")
-            for u in u_urls:
-                matched = match_url_to_brands(u, terms)
-                if not matched:
-                    continue
-                key = u.casefold()
-                if key in seen:
-                    continue
-                seen.add(key)
-                hits.append(
-                    PhishHit(url=u, host=_host_of(u), source="urlhaus", matched_terms=matched)
-                )
+            add(u_urls, source="urlhaus", kind="url")
     else:
         notes.append("urlhaus: skipped (needs KOOPA_URLHAUS_AUTH_KEY)")
 
-    # Drop URLs on owned domains
+    # Drop entries on owned domains
     from koopa.modules.exposure.assets import owned_domains
 
     owned = owned_domains(assets)

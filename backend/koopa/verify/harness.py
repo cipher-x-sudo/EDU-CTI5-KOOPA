@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import tempfile
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
@@ -31,7 +32,13 @@ from koopa.db import admin_session, tenant_session
 from koopa.modules import discover
 
 USER_AGENT = "KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)"
-FIXTURES_ROOT = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "live"
+# Installed wheels (Docker image) do not ship tests/; use a writable temp dir there.
+_CHECKOUT_FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "live"
+FIXTURES_ROOT = (
+    _CHECKOUT_FIXTURES
+    if _CHECKOUT_FIXTURES.is_dir()
+    else Path(tempfile.gettempdir()) / "koopa" / "fixtures" / "live"
+)
 DEFAULT_OUTPUT = Path("scratch") / "verify-collectors"
 
 
