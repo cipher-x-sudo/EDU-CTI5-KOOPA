@@ -49,6 +49,18 @@ class ExposureSettings(BaseSettings):
     # phishing feeds: openphish | destroylist | phishing-database (+ urlhaus with Auth-Key)
     phish_feeds: list[str] = ["openphish", "destroylist", "phishing-database"]
 
+    # social impersonation (maigret CLI)
+    maigret_path: str = "maigret"
+    maigret_top_sites: int = 100
+    maigret_timeout: float = 8.0
+    maigret_run_timeout: float = 180.0
+    social_min_username_length: int = 4  # short handles (e.g. "hbl") hit unrelated people
+
+    # fake apps (Google Play search)
+    app_store_lang: str = "en"
+    app_store_country: str = "pk"
+    app_search_limit: int = 20
+
     # page analysis
     http_timeout: float = 10.0
     http_max_bytes: int = 2_000_000

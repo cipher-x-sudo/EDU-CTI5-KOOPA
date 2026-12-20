@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
+import shutil
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from koopa.config import get_settings
@@ -30,6 +33,8 @@ OPTIONAL_UNTIL_READY: frozenset[str] = frozenset(
         "darkweb.onion-watch",
         "surface.http-probe",
         "surface.vuln-scan",
+        "exposure.social-impersonation",
+        "exposure.fake-apps",
     }
 )
 
@@ -106,6 +111,21 @@ def collector_need(
         if _has_authorized_asset(assets):
             return None
         return CollectorNeed("surface_auth", "needs an authorised domain")
+    if name == "exposure.social-impersonation":
+        from koopa.modules.exposure.settings import get_exposure_settings
+
+        binary = str(cfg.get("maigret_path") or get_exposure_settings().maigret_path)
+        if shutil.which(binary) or Path(binary).is_file():
+            return None
+        return CollectorNeed(
+            "maigret", "needs maigret CLI (pip install maigret) or config.maigret_path"
+        )
+    if name == "exposure.fake-apps":
+        if importlib.util.find_spec("google_play_scraper") is None:
+            return CollectorNeed(
+                "google_play_scraper", "needs google-play-scraper (exposure extra)"
+            )
+        return None
     return None
 
 

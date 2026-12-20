@@ -58,6 +58,22 @@ Notes from the run:
 - Fixed: `koopa verify-collectors` crashed inside the Docker image writing a sample fixture into
   site-packages; `FIXTURES_ROOT` now falls back to a writable temp dir when tests/ is not present.
 
+### Slice 2 collectors (2026-12-20)
+
+- New `exposure.social-impersonation` (maigret 0.6.7 CLI, MIT) and `exposure.fake-apps`
+  (google-play-scraper 1.4.0, MIT), both in the `exposure` extra and Docker image.
+  Live run for tenant `real-proof` (HBL + JazzCash assets):
+  - social-impersonation: **ok, 18 events** → 18 medium `social-impersonation` findings for
+    `@jazzcash` (Facebook, TikTok, YouTube, Twitter, GitHub, SoundCloud, …).
+    Filters: only `Claimed` profiles whose URL (without query) contains the handle; dedupe by
+    host+handle; brand handles shorter than 4 chars (e.g. `hbl`) are skipped unless listed in
+    `config.usernames` or `social_min_username_length` is lowered.
+  - fake-apps: **ok, 7 events** → 7 medium `fake-app` findings (HBL Mobile, JazzCash, …).
+    `developer_matches_brand` lowers confidence to 0.45 (medium); a non-matching developer gives
+    0.7 (high). Tenant `mobile_app` assets are excluded as official.
+- Both are candidates: official social pages / apps must be confirmed by the tenant and can be
+  suppressed by adding `social_account` / `mobile_app` assets.
+
 **Test brand (2026-12-16):** HBL — domains `hbl.com`, `hblibank.com.pk` (not owned; passive checks only).
 **User-Agent:** `KOOPA/0.1 (+https://github.com/cipher-x-sudo/EDU-CTI5-KOOPA)`.
 
@@ -67,6 +83,8 @@ Notes from the run:
 | `exposure.ct-stream` | certstream · `https://crt.sh/` (Cert Spotter deferred — needs SSLMate key) | none | crt.sh backoff; certstream down cached 1h; incremental `last_id` | 2026-12-16 | fixture **ok** (3 events); live crt.sh often 502 → **not-verified (source error)** | Default `ct_backend=auto`. Certstream timeout → crt.sh. |
 | `exposure.phish-feeds` | OpenPhish; phishdestroy/destroylist; Phishing.Database; optional URLhaus | URLhaus: `KOOPA_URLHAUS_AUTH_KEY` | backoff on 429; host/path brand match (query ignored; short brands boundary-only) | 2026-12-20 | **ok** (6 events HBL) | New MIT feeds added. `phish.co.za` domains endpoint returned HTTP 403 on some runs; other feeds still answer. Category `phishing-url`. |
 | `exposure.page-check` | Candidate lookalike URLs only (GET, follow redirects + SSRF guard) | none | concurrency 2; no form submit; parked fingerprints → `parked-domain` | 2026-12-16 | **ok-empty** (5 candidates, 2 live, 0 phishing) | Brand keywords + login forms + favicon; parked ≠ clean. |
+| `exposure.social-impersonation` | maigret CLI (`--top-sites 100`, `--json simple`) | none | `--no-recursion --no-extracting --no-autoupdate`; per-request timeout 8s; run cap 180s | 2026-12-20 | **ok** (18 events) | Brand handle `jazzcash` claimed on 18 sites (Facebook, TikTok, YouTube, GitHub, …). `hbl` skipped (3 chars < min 4). Search/root URLs rejected; dedupe by host+handle. Candidates only — verify ownership. |
+| `exposure.fake-apps` | Google Play search (`google-play-scraper`) | none | 20 results per brand/alias term, country `pk` | 2026-12-20 | **ok** (7 events) | 7 brand-named apps for HBL/JazzCash; developer name contains brand → confidence 0.45 (medium). Official `mobile_app` assets are excluded when configured. Candidates only. |
 | `fraud.reports-file` | Local path (CSV/JSONL) | none | n/a | 2026-12-16 | **ok** | Verified with `store=false` sample under fixtures. |
 | `fraud.telegram` | Telegram MTProto (Telethon) | `KOOPA_TELEGRAM_API_ID` + `KOOPA_TELEGRAM_API_HASH` | Telethon limits | — | **not verified** | No credentials in `.env`. |
 | `ai_threats.model-watch` | `https://huggingface.co/api/models` | optional `KOOPA_AI_HF_TOKEN` | Hub fair-use; small `brand_search_limit` | 2026-12-16 | **ok-empty** | Public search works without token; no malicious HBL-named models this run. |

@@ -10,6 +10,8 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [dnstwist](https://github.com/elceef/dnstwist) (ideas only, no code copied) | Apache-2.0 | Exposure: choice of domain permutation types |
 | MurmurHash3 by Austin Appleby (reimplemented in `backend/koopa/modules/exposure/hashing.py`) | Public domain | Exposure: Shodan-compatible favicon hash |
 | [Telethon](https://github.com/LonamiWebs/Telethon) | MIT | Fraud: reading public Telegram channels and groups for scam campaigns (extra `fraud`, optional, imported lazily) |
+| [maigret](https://github.com/soxoj/maigret) | MIT | Exposure: `exposure.social-impersonation` external CLI lookup of brand-named accounts (extra `exposure`) |
+| [google-play-scraper](https://github.com/JoMingyu/google-play-scraper) | MIT | Exposure: `exposure.fake-apps` Google Play app search (extra `exposure`) |
 | [anthropic](https://github.com/anthropics/anthropic-sdk-python) (Anthropic Python SDK) | Apache-2.0 | AI Analyst: Claude Messages API client (extra `analyst`) |
 | [stix2](https://github.com/oasis-open/cti-python-stix2) (OASIS) | BSD-3-Clause | AI Analyst + Sharing tests: STIX 2.1 parse/validate (extra `analyst` / `dev`) |
 | [taxii2-client](https://github.com/oasis-open/cti-taxii-client) (OASIS) | BSD-3-Clause | Sharing tests: TAXII 2.1 client compatibility (extra `dev`) |

@@ -34,6 +34,8 @@ exposure = [
     "dnspython>=2.6",
     "httpx>=0.27",
     "websockets>=13.0",
+    "google-play-scraper>=1.2",
+    "maigret>=0.6",
 ]
 fraud = [
     "telethon>=1.36",

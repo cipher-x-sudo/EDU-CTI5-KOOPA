@@ -1,7 +1,9 @@
 """Exposure collectors: lookalike domains (permutations + DNS, CT logs) and phishing pages."""
 
 import asyncio
+import contextlib
 import logging
+import re
 import uuid
 from collections.abc import AsyncIterator, Iterable
 from datetime import UTC, datetime
@@ -615,6 +617,253 @@ class PhishFeedsCollector:
                 signals={"phishing_feed": True, "feed": hit.source},
                 confidence=0.75,
             )
+
+
+# ---------------------------------------------------------------- social impersonation
+
+
+@register
+class SocialImpersonationCollector:
+    """Find accounts using the brand name on social sites via the maigret CLI.
+
+    Config: ``maigret_path``, ``maigret_top_sites``, ``maigret_timeout``,
+    ``maigret_run_timeout``, ``usernames`` (extra handles). Category:
+    ``social-impersonation``. Candidates only: verify ownership.
+    """
+
+    name = "exposure.social-impersonation"
+    module = Module.BRAND
+    schedule = "20 5 * * *"
+
+    def __init__(self, runner: Any | None = None) -> None:
+        self.runner = runner
+        self.notes: list[str] = []
+        self.stats: dict[str, int] = {"usernames": 0, "profiles": 0}
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+
+    @staticmethod
+    def candidate_usernames(
+        assets: list[dict[str, Any]], extra: list[str], *, min_length: int = 4
+    ) -> list[str]:
+        out: list[str] = []
+        for a in assets:
+            if a.get("type") != "brand":
+                continue
+            attrs = a.get("attributes") or {}
+            for term in [str(a.get("value") or ""), *(attrs.get("aliases") or [])]:
+                handle = re.sub(r"[^a-z0-9]", "", term.casefold())
+                if len(handle) >= min_length and handle not in out:
+                    out.append(handle)
+        for raw in extra:
+            handle = re.sub(r"[^a-z0-9_.-]", "", str(raw).casefold().lstrip("@"))
+            if len(handle) >= 3 and handle not in out:
+                out.append(handle)
+        return out
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        from koopa.modules.exposure.social import MaigretRunner
+
+        cfg = effective_config(ctx.config)
+        runner = self.runner or MaigretRunner(
+            str(cfg.get("maigret_path") or "maigret"),
+            top_sites=int(cfg.get("maigret_top_sites", 100)),
+            timeout=float(cfg.get("maigret_timeout", 8.0)),
+            run_timeout=float(cfg.get("maigret_run_timeout", 180.0)),
+        )
+        usernames = self.candidate_usernames(
+            ctx.assets,
+            list(cfg.get("usernames") or []),
+            min_length=int(cfg.get("social_min_username_length", 4)),
+        )
+        if not usernames:
+            self.notes.append("no brand assets; nothing to check")
+            self.source_ok = True
+            return
+        official = {
+            str(a.get("value") or "").lower().lstrip("@")
+            for a in ctx.assets
+            if a.get("type") == "social_account"
+        }
+        brand_ids: dict[str, Any] = {}
+        for a in ctx.assets:
+            if a.get("type") == "brand":
+                brand_ids[re.sub(r"[^a-z0-9]", "", str(a.get("value") or "").casefold())] = a.get(
+                    "id"
+                )
+        self.notes = []
+        failures = 0
+        results: list[tuple[str, list[Any]]] = []
+        for username in usernames:
+            self.stats["usernames"] += 1
+            try:
+                profiles = await runner.lookup(username)
+            except Exception as exc:
+                failures += 1
+                self.notes.append(f"{username}: {type(exc).__name__}: {exc}")
+                continue
+            self.notes.append(f"{username}: {len(profiles)} claimed profiles")
+            results.append((username, profiles))
+        if failures and not results:
+            self.source_ok = False
+            self.source_error = "; ".join(self.notes)[:500] or "maigret failed"
+            raise SourceFailed(self.source_error)
+        self.source_ok = True
+        for username, profiles in results:
+            asset_id = None
+            if brand_ids.get(username):
+                with contextlib.suppress(ValueError):
+                    asset_id = uuid.UUID(str(brand_ids[username]))
+            for p in profiles:
+                if p.username.lower() in official:
+                    continue
+                self.stats["profiles"] += 1
+                yield RawEvent(
+                    source=self.name,
+                    module=Module.BRAND,
+                    category="social-impersonation",
+                    title=f"Possible brand impersonation account: @{p.username} on {p.site}",
+                    description=(
+                        f"maigret found a live profile for '{p.username}' on {p.site} "
+                        f"(brand term: {username}); verify ownership."
+                    ),
+                    observables=[
+                        ObservableIn(
+                            type=EntityType.SOCIAL_PROFILE,
+                            value=p.url,
+                            attributes={
+                                "site": p.site,
+                                "username": p.username,
+                                "platform": p.site.lower(),
+                                "url": p.url,
+                                "tags": list(p.tags),
+                            },
+                        )
+                    ],
+                    evidence={
+                        "source": "maigret",
+                        "site": p.site,
+                        "username": p.username,
+                        "url": p.url,
+                        "matched_term": username,
+                        "tags": list(p.tags),
+                    },
+                    confidence=0.6,
+                    asset_id=asset_id,
+                )
+
+
+# ---------------------------------------------------------------- fake apps
+
+
+@register
+class FakeAppsCollector:
+    """Search Google Play for apps using the brand name (google-play-scraper).
+
+    Config: ``app_store_lang``, ``app_store_country``, ``app_search_limit``.
+    Category: ``fake-app``. Official ``mobile_app`` assets are excluded.
+    """
+
+    name = "exposure.fake-apps"
+    module = Module.BRAND
+    schedule = "50 5 * * *"
+
+    def __init__(self, store: Any | None = None) -> None:
+        self.store = store
+        self.notes: list[str] = []
+        self.stats: dict[str, int] = {"terms": 0, "apps": 0}
+        self.source_ok: bool = False
+        self.source_error: str | None = None
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        from koopa.modules.exposure.apps import GooglePlayStore, match_app_text
+
+        cfg = effective_config(ctx.config)
+        store = self.store or GooglePlayStore(
+            lang=str(cfg.get("app_store_lang") or "en"),
+            country=str(cfg.get("app_store_country") or "pk"),
+        )
+        limit = int(cfg.get("app_search_limit", 20))
+        official_ids = {
+            str(a.get("value") or "").lower() for a in ctx.assets if a.get("type") == "mobile_app"
+        }
+        brands = [a for a in ctx.assets if a.get("type") == "brand"]
+        self.notes = []
+        ok = 0
+        failures = 0
+        seen: set[str] = set()
+        for a in brands:
+            attrs = a.get("attributes") or {}
+            terms: list[str] = []
+            for term in [str(a.get("value") or ""), *(attrs.get("aliases") or [])]:
+                term = str(term).strip()
+                if len(term) >= 3 and term.casefold() not in [t.casefold() for t in terms]:
+                    terms.append(term)
+            asset_id = None
+            with contextlib.suppress(ValueError):
+                asset_id = uuid.UUID(str(a.get("id")))
+            for term in terms:
+                self.stats["terms"] += 1
+                try:
+                    hits = await asyncio.to_thread(store.search, term, limit=limit)
+                except Exception as exc:
+                    failures += 1
+                    self.notes.append(f"{term}: {type(exc).__name__}: {exc}")
+                    continue
+                ok += 1
+                self.notes.append(f"google-play: {len(hits)} apps for {term}")
+                for hit in hits:
+                    if hit.app_id.lower() in official_ids or hit.app_id.lower() in seen:
+                        continue
+                    title_match = match_app_text(hit.title, term)
+                    dev_match = match_app_text(hit.developer, term)
+                    if not (title_match or dev_match):
+                        continue
+                    seen.add(hit.app_id.lower())
+                    self.stats["apps"] += 1
+                    url = f"https://play.google.com/store/apps/details?id={hit.app_id}"
+                    yield RawEvent(
+                        source=self.name,
+                        module=Module.BRAND,
+                        category="fake-app",
+                        title=f"Brand-named app: {hit.title} ({hit.app_id})",
+                        description=(
+                            f"Google Play listing '{hit.title}' by "
+                            f"{hit.developer or 'unknown developer'} uses brand term '{term}'; "
+                            "verify ownership."
+                        ),
+                        observables=[
+                            ObservableIn(
+                                type=EntityType.MOBILE_APP,
+                                value=hit.app_id,
+                                attributes={
+                                    "name": hit.title,
+                                    "developer": hit.developer,
+                                    "platform": "google_play",
+                                    "url": url,
+                                },
+                            )
+                        ],
+                        evidence={
+                            "store": "google_play",
+                            "app_id": hit.app_id,
+                            "title": hit.title,
+                            "developer": hit.developer,
+                            "developer_matches_brand": dev_match,
+                            "score": hit.score,
+                            "installs": hit.installs,
+                            "url": url,
+                            "matched_term": term,
+                        },
+                        # Developer name carrying the brand is weaker evidence of a fake app.
+                        confidence=0.45 if dev_match else 0.7,
+                        asset_id=asset_id,
+                    )
+        if failures and not ok:
+            self.source_ok = False
+            self.source_error = "; ".join(self.notes)[:500] or "google play search failed"
+            raise SourceFailed(self.source_error)
+        self.source_ok = True
 
 
 # ---------------------------------------------------------------- page check
