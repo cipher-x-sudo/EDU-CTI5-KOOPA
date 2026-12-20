@@ -1215,35 +1215,17 @@ function drawForce(svg, graph, onClick) {
 // ------------------------------------------------------------------ Exposure
 
 async function pageExposure(el) {
-  const assets = await safe(() => api("/v1/assets?type=domain&limit=100"), { items: [] });
-  const first = assets.items[0]?.value || "";
-  el.innerHTML = header("Exposure Intelligence", "Lookalike domains, Certificate Transparency and phishing-page analysis") + `
+  el.innerHTML = header("Exposure Intelligence", "Suspicious-URL analysis and registered lookalike scans") + `
     <div class="grid g2">
-      <div class="card"><h2>Lookalike domain generator</h2>
-        <p class="muted small">Typos, homoglyphs, TLD swaps and brand + keyword combinations an attacker could register.</p>
-        <form class="row" id="pf"><input class="grow" name="domain" value="${esc(first)}" placeholder="company.com" required><input name="max" type="number" value="200" min="1" max="5000" style="width:90px"><button>Generate</button></form>
-        <div id="pout" style="margin-top:12px"></div></div>
       <div class="card"><h2>Analyse a suspicious URL</h2>
         <p class="muted small">Fetches the page and checks for login forms, brand use, redirects and similarity to your official site.</p>
         <form class="row" id="uf"><input class="grow" name="url" placeholder="https://suspicious-site.top/login" required>
           <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> create finding</label><button>Analyse</button></form>
-        <div id="uout" style="margin-top:12px"></div>
-        <h3>Scan registered lookalikes</h3>
-        <p class="muted small">Resolves the candidates for all your domain assets and creates findings for registered ones (runs in the worker).</p>
+        <div id="uout" style="margin-top:12px"></div></div>
+      <div class="card"><h2>Scan registered lookalikes</h2>
+        <p class="muted small">Generates lookalike candidates for all your domain assets, resolves them over DNS and creates findings only for the ones that are actually registered.</p>
         <button class="ghost" id="scan">Start scan</button></div>
     </div>`;
-  $("#pf").onsubmit = async (e) => {
-    e.preventDefault();
-    const v = Object.fromEntries(new FormData(e.target));
-    const btn = $("button", e.target); busy(btn, true);
-    try {
-      const r = await api("/v1/exposure/permutations", { method: "POST", body: { domain: v.domain.trim(), max_candidates: Number(v.max) } });
-      $("#pout").innerHTML = `<div class="row" style="margin-bottom:8px">${Object.entries(r.by_type).map(([k, n]) => `<span class="tag">${label(k)} ${n}</span>`).join("")}<b style="margin-left:auto">${r.count} candidates</b>
-        <button class="ghost small" id="pcsv">CSV</button></div>
-        <div class="tbl-wrap" style="max-height:420px;overflow:auto"><table><thead><tr><th>Domain</th><th>Type</th></tr></thead><tbody>${r.candidates.map((c) => `<tr><td class="mono">${esc(c.unicode || c.domain)}${c.unicode ? `<div class="muted small">${esc(c.domain)}</div>` : ""}</td><td>${label(c.kind)}</td></tr>`).join("")}</tbody></table></div>`;
-      $("#pcsv").onclick = () => download(`lookalikes-${v.domain}.csv`, "domain,unicode,kind\n" + r.candidates.map((c) => `${c.domain},${c.unicode || ""},${c.kind}`).join("\n"), "text/csv");
-    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
-  };
   $("#uf").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
