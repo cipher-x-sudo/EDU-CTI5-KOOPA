@@ -152,3 +152,34 @@ def test_multi_word_query_needs_the_phrase():
     assert relevant_links(noise, "jazz cash") == []
     assert [link for link, _ in relevant_links(real, "jazz cash")] == [ONION_B.rstrip("/")]
     assert relevant_links(real, "jazzcash") == []  # one word needs that word
+
+
+def test_engine_query_echo_does_not_count():
+    from koopa.modules.darkweb.search_engines import relevant_links
+
+    page = (
+        '<title>Jazz Cash - Search</title><input value="Jazz Cash">'
+        "Searching index for <b>Jazz Cash</b> returned 2 results"
+        f'<a href="{ONION_A}">Darknet debate</a>'
+    )
+    assert relevant_links(page, "jazz cash") == []
+
+
+def test_short_terms_need_whole_words_and_abuse_links_are_dropped():
+    from koopa.modules.darkweb.search_engines import relevant_links
+
+    inside_id = "http://" + "a" * 20 + "hbl" + "a" * 33 + ".onion/"
+    assert relevant_links(f'<a href="{inside_id}">forum</a>', "hbl") == []
+    bad = f'<a href="{ONION_A}">HBL</a> pretty lolitas board'
+    assert relevant_links(bad, "hbl") == []
+    good = f'<a href="{ONION_B}">HBL bank logins for sale</a>'
+    assert len(relevant_links(good, "hbl")) == 1
+
+
+def test_per_result_echoes_are_ignored():
+    from koopa.modules.darkweb.search_engines import relevant_links
+
+    torch = f'<a href="{ONION_A}">{ONION_A}</a> matching: hbl Size: 17K'
+    onionland = f'Searches related to jazz cash <a href="{ONION_B}">TorMart</a> Ad'
+    assert relevant_links(torch, "hbl") == []
+    assert relevant_links(onionland, "jazz cash") == []

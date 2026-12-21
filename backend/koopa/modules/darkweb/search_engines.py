@@ -2,8 +2,8 @@
 
 Engine onion addresses were checked live on 2026-12-22; dead ones just fail and are
 reported per engine. A result link counts only when the query appears as a phrase
-("jazz cash" or "jazzcash") within ``CONTEXT`` characters of it (drops ads, sidebars and
-pages that merely contain "jazz" and "cash" somewhere).
+("jazz cash" or "jazzcash") in that result's own title/description (drops ads, sidebars,
+neighbouring results and pages that merely contain "jazz" and "cash" somewhere).
 """
 
 from __future__ import annotations
@@ -30,9 +30,18 @@ ENGINES: dict[str, str] = {
 }
 AHMIA = "https://ahmia.fi"  # clearnet index of onion sites; needs a per-session form token
 UA = "Mozilla/5.0 (Windows NT 10.0; rv:128.0) Gecko/20100101 Firefox/128.0"
-CONTEXT = 400
+CONTEXT = 400  # description chars after a result link
+TITLE_CHARS = 150  # title chars before it
 _LINK = re.compile(r"https?://(?:[a-z0-9-]+\.)*[a-z2-7]{56}\.onion[^\s\"'<>]*")
-_AHMIA_LINK = re.compile(r"redirect_url=(http[^\"&]+)")
+_AHMIA_LINK = re.compile(r"redirect_url=(http[^\"&\s]+)")
+_HREF = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']([^"']+)["'][^>]*>""", re.I)
+# Results that point at child sexual abuse material are dropped outright.
+_CSAM = re.compile(
+    r"\b(?:lolitas?|loli|pedo\w*|preteens?|jailbait|child\s*porn\w*|underage|hurtcore"
+    r"|cp\s*(?:links?|videos?|archive)|(?:kids?|boys?|girls?)\s*(?:porn|sex|nude))\b"
+    r"|\.onion/(?:new-)?boys/",
+    re.I,
+)
 _AHMIA_TOKEN = re.compile(r'name="([a-z0-9]{6,})" value="([a-z0-9]{6,})"')
 
 
@@ -48,25 +57,58 @@ class SearchReport:
 
 
 def _phrase(query: str) -> re.Pattern[str]:
+    """Words in order, joined by nothing/space/-/_/. ; whole words only (not inside an onion id)."""
     words = [re.escape(w) for w in query.casefold().split() if w]
-    return re.compile(r"[\s\-_.]*".join(words), re.I)
+    return re.compile(r"(?<![a-z0-9])" + r"[\s\-_.]*".join(words) + r"(?![a-z0-9])", re.I)
 
 
-def relevant_links(
-    page: str, query: str, *, exclude_host: str = "", link_re: re.Pattern[str] = _LINK
-) -> list[tuple[str, str]]:
+def _href_target(href: str) -> str:
+    """Onion result a link points to (Ahmia wraps it in redirect_url=); else nothing.
+
+    Engine navigation links (``/search?q=<query>``) are dropped, so the query in them
+    can't count as a match.
+    """
+    m = _AHMIA_LINK.search(href)
+    target = m.group(1) if m else href
+    if not _LINK.match(target):
+        return " "
+    return f" {target.split('?')[0]} "
+
+
+def _plain(page: str) -> str:
+    """Page text with result link targets kept inline (``<a href=X>`` becomes `` X ``)."""
+    text = html.unescape(page)
+    text = re.sub(r"(?is)<(script|style|title)\b.*?</\1>", " ", text)
+    text = _HREF.sub(lambda m: _href_target(m.group(1)), text)
+    return " ".join(re.sub(r"<[^>]+>", " ", text).split())
+
+
+def relevant_links(page: str, query: str, *, exclude_host: str = "") -> list[tuple[str, str]]:
     """(link, snippet) for onion links with the query phrase in the text around them."""
     phrase = _phrase(query)
-    text = html.unescape(page)
+    # Engines repeat the query ("results for 'x'"): blank that so it can't vouch for a link.
+    echo = re.compile(
+        r"(?:(?:results?|index|search(?:ing)?|looking)\s+for|related\s+to|matching:)\s*[\"'“]?(?:"
+        + phrase.pattern
+        + r")[\"'”]?",
+        re.I,
+    )
+    text = echo.sub(" ", _plain(page))
     out: dict[str, str] = {}
-    for m in link_re.finditer(text):
-        raw = m.group(1) if link_re.groups else m.group(0)
-        link = raw.split("?")[0].rstrip("/.,);") or raw
-        if exclude_host and exclude_host in link:
+    matches = list(_LINK.finditer(text))
+    for i, m in enumerate(matches):
+        link = m.group(0).split("?")[0].rstrip("/.,);") or m.group(0)
+        if (exclude_host and exclude_host in link) or link in out:
             continue
-        ctx = re.sub(r"<[^>]+>", " ", text[max(0, m.start() - CONTEXT) : m.end() + CONTEXT])
-        ctx = " ".join(ctx.split())
-        if phrase.search(ctx) and link not in out:
+        # This result's own text: a title just before the link, the description after it,
+        # never past the neighbouring links.
+        prev_end = matches[i - 1].end() if i else 0
+        next_start = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        start = max(prev_end, m.start() - TITLE_CHARS)
+        ctx = text[start : min(next_start, m.end() + CONTEXT)]
+        if _CSAM.search(ctx):
+            continue  # never store or show links to child sexual abuse material
+        if phrase.search(_LINK.sub(" ", ctx)):
             out[link] = ctx[:300]
     return list(out.items())
 
@@ -110,7 +152,7 @@ class MultiEngineSearch:
         r.raise_for_status()
         return [
             EngineHit(engine="ahmia", link=link, domain=_host(link), snippet=snip)
-            for link, snip in relevant_links(r.text, query, link_re=_AHMIA_LINK)
+            for link, snip in relevant_links(r.text, query)
         ]
 
     async def search(self, query: str) -> list[EngineHit]:
