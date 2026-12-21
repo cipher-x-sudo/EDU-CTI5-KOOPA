@@ -54,3 +54,10 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [httpx](https://github.com/projectdiscovery/httpx) | MIT | Attack Surface: live HTTP/TLS probing (external binary) |
 | [nuclei](https://github.com/projectdiscovery/nuclei) | MIT | Attack Surface: template-based misconfiguration/CVE checks (external binary) |
 | CyberNexus `email_audit.py` (ideas only, rewritten in KOOPA) | MIT (if applicable) | Attack Surface: SPF/DMARC/DKIM audit shape; no code copied |
+
+Optional receiving stacks under `deploy/` (run as separate Docker projects, not linked into KOOPA):
+
+| Project | License | Used for |
+|---|---|---|
+| [MISP/misp-docker](https://github.com/MISP/misp-docker) | GPL-3.0 | `deploy/misp/docker-compose.yml`: trimmed compose for a local MISP that receives KOOPA pushes |
+| [OpenCTI-Platform/docker](https://github.com/OpenCTI-Platform/docker) | no license file (OpenCTI platform: Apache-2.0) | `deploy/opencti/docker-compose.yml`: trimmed compose for a local OpenCTI pulling KOOPA's TAXII feed |

@@ -1,0 +1,86 @@
+# MISP for receiving KOOPA's sharing pushes (separate stack, joins KOOPA's network).
+# Trimmed from MISP/misp-docker (GPL-3.0, compatible with AGPL-3.0) at the last release with
+# nginx inside misp-core.
+#   cd deploy/misp && cp .env.example .env   (fill the secrets)  && docker compose up -d
+# UI: https://localhost:18443 (self-signed). KOOPA reaches it as https://misp (allowlisted host).
+name: koopa-misp
+
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MYSQL_USER: misp
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: misp
+    command: --innodb-buffer-pool-size=512M --innodb-change-buffering=none --innodb-log-file-size=256M
+    volumes: [mysql_data:/var/lib/mysql]
+    cap_add: [SYS_NICE]
+    healthcheck:
+      test: mysqladmin --user=$$MYSQL_USER --password=$$MYSQL_PASSWORD status
+      interval: 5s
+      retries: 20
+      start_period: 30s
+
+  redis:
+    image: valkey/valkey:7.2
+    restart: unless-stopped
+    command: valkey-server --requirepass "${REDIS_PASSWORD}"
+    healthcheck:
+      test: valkey-cli -a "${REDIS_PASSWORD}" ping | grep -q PONG
+      interval: 5s
+      retries: 20
+
+  misp-modules:
+    image: ghcr.io/misp/misp-docker/misp-modules:v3.0.9
+    restart: unless-stopped
+    healthcheck:
+      test: curl -sf http://localhost:6666/healthcheck || exit 1
+      interval: 10s
+      retries: 20
+
+  misp-core:
+    image: ghcr.io/misp/misp-docker/misp-core:v2.5.54
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      misp-modules: {condition: service_healthy}
+    ports: ["18443:443"]
+    volumes:
+      - misp_configs:/var/www/MISP/app/Config/
+      - misp_logs:/var/www/MISP/app/tmp/logs/
+      - misp_files:/var/www/MISP/app/files/
+      - misp_gnupg:/var/www/MISP/.gnupg/
+    environment:
+      BASE_URL: https://localhost:18443
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_KEY: ${ADMIN_KEY}
+      ADMIN_ORG: KOOPA Lab
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      SALT: ${SALT}
+      DISABLE_PRINTING_PLAINTEXT_CREDENTIALS: "true"
+      MYSQL_HOST: db
+      MYSQL_USER: misp
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DATABASE: misp
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks:
+      default: {}
+      koopa:
+        aliases: [misp]
+
+volumes:
+  mysql_data:
+  misp_configs:
+  misp_logs:
+  misp_files:
+  misp_gnupg:
+
+networks:
+  koopa:
+    name: koopa_default
+    external: true

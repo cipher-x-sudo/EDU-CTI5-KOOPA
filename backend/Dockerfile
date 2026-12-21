@@ -39,8 +39,8 @@ ENV KOOPA_SURFACE_SUBFINDER_PATH=/opt/koopa/bin/subfinder \
 COPY pyproject.toml README.md alembic.ini ./
 COPY koopa ./koopa
 COPY migrations ./migrations
-# Cache wheels across builds; PIP_NO_CACHE_DIR=1 from the base stage must be unset for the cache to work.
-RUN --mount=type=cache,target=/root/.cache/pip env -u PIP_NO_CACHE_DIR pip install ".[exposure,fraud,analyst,detection,ai_threats,darkweb,surface]" \
+# Cache wheels across builds: unset PIP_NO_CACHE_DIR and pin the cache dir (HOME points at /home/koopa).
+RUN --mount=type=cache,target=/root/.cache/pip env -u PIP_NO_CACHE_DIR PIP_CACHE_DIR=/root/.cache/pip pip install ".[exposure,fraud,analyst,detection,ai_threats,darkweb,surface]" \
     && useradd --system --uid 10001 --home-dir /home/koopa --create-home koopa \
     && mkdir -p /home/koopa/.config /home/koopa/.cache \
     && chown -R koopa:koopa /home/koopa /opt/koopa
