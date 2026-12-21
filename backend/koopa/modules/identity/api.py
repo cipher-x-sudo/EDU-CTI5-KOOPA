@@ -167,6 +167,7 @@ async def reveal_exposure(
                 tenant_id=principal.tenant_id,
                 exposure_id=row.id,
                 api_key_id=principal.key_id,
+                user_id=principal.user_id,
                 action="reveal_email",
             )
         )
@@ -177,6 +178,7 @@ async def reveal_exposure(
                 tenant_id=principal.tenant_id,
                 exposure_id=row.id,
                 api_key_id=principal.key_id,
+                user_id=principal.user_id,
                 action="reveal_username",
             )
         )

@@ -114,7 +114,7 @@ async def test_inspect_collector_stores_verdict_and_rescores(client):
     col = SandboxInspectCollector(client=fc, provider=FakeProvider([FakeProvider.json(VERDICT)]))
     assert [e async for e in col.run(ctx)] == []
     assert fc.seen == ["https://meezan-bank-pay.top", "http://meezan-bank-pay.top"]
-    assert col.stats == {"checked": 1, "blocked": 0, "failed": 0, "raised": 1}
+    assert col.stats == {"checked": 1, "blocked": 0, "failed": 0, "raised": 1, "limited": 0}
 
     async with tenant_session(client.tenant_id) as s:
         f = await s.get(Finding, fid)

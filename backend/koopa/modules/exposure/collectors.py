@@ -1193,6 +1193,18 @@ class DorksCollector:
         for q in [str(x) for x in (cfg.get("dork_queries") or []) if x]:
             targets.append((q, "", ""))
         targets = targets[: int(cfg.get("dork_max_queries", 4))]
+        if targets:
+            from koopa import usage
+
+            granted = await usage.take(ctx.tenant_id, "search_queries_per_day", len(targets))
+            if granted < len(targets):
+                self.notes.append(
+                    f"daily search budget: {granted} of {len(targets)} queries allowed"
+                )
+                targets = targets[:granted]
+                if not targets:
+                    self.source_ok = True
+                    return
         if not targets:
             self.notes.append("no brand assets or queries; nothing to check")
             self.source_ok = True

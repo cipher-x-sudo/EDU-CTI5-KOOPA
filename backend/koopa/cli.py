@@ -11,6 +11,9 @@ from koopa.core.models import ApiKey, Tenant
 from koopa.core.models.enums import Role
 from koopa.db import admin_session
 from koopa.security import generate_api_key
+from koopa.workspaces import WorkspaceError, add_member, create_tenant, create_user
+
+__all__ = ["create_api_key", "create_tenant", "migrate"]
 
 
 def _alembic_root() -> Path:
@@ -38,19 +41,6 @@ def migrate(url: str | None = None) -> None:
     command.upgrade(cfg, "heads")
 
 
-async def create_tenant(name: str, slug: str) -> Tenant:
-    async with admin_session() as s:
-        tenant = Tenant(name=name, slug=slug)
-        s.add(tenant)
-        await s.flush()
-        tenant_id = tenant.id
-    # New tenants get every registered collector enabled (streaming still skipped by the loop).
-    from koopa.scheduler.service import seed_tenant_schedules
-
-    await seed_tenant_schedules(tenant_id)
-    return tenant
-
-
 async def create_api_key(slug: str, name: str, role: Role) -> str:
     async with admin_session() as s:
         tenant = (await s.execute(select(Tenant).where(Tenant.slug == slug))).scalar_one_or_none()
@@ -61,6 +51,24 @@ async def create_api_key(slug: str, name: str, role: Role) -> str:
             ApiKey(tenant_id=tenant.id, name=name, prefix=prefix, key_hash=digest, role=role.value)
         )
     return key
+
+
+async def _create_user_cli(
+    email: str, name: str, platform_admin: bool, slug: str | None, role: str
+) -> str | None:
+    tenant_id = None
+    if slug:
+        async with admin_session() as s:
+            tenant = (
+                await s.execute(select(Tenant).where(Tenant.slug == slug))
+            ).scalar_one_or_none()
+        if tenant is None:
+            raise WorkspaceError(f"tenant not found: {slug}")
+        tenant_id = tenant.id
+    user, temp = await create_user(email, name=name, platform_admin=platform_admin)
+    if tenant_id:
+        await add_member(user.id, tenant_id, Role(role))
+    return temp
 
 
 async def telegram_login() -> None:
@@ -92,6 +100,12 @@ def main(argv: list[str] | None = None) -> None:
     k.add_argument("--tenant", required=True, help="tenant slug")
     k.add_argument("--name", default="default")
     k.add_argument("--role", choices=[r.value for r in Role], default=Role.ADMIN.value)
+    u = sub.add_parser("create-user", help="create a dashboard user (email + password)")
+    u.add_argument("--email", required=True)
+    u.add_argument("--name", default="")
+    u.add_argument("--platform-admin", action="store_true", help="may create/delete workspaces")
+    u.add_argument("--tenant", default=None, help="add to this workspace (slug)")
+    u.add_argument("--role", choices=[r.value for r in Role], default=Role.ADMIN.value)
     sub.add_parser("worker", help="run a pipeline worker")
     sub.add_parser("scheduler", help="run the collector scheduler")
     sub.add_parser("notifier", help="run the alert notifier")
@@ -152,6 +166,15 @@ def main(argv: list[str] | None = None) -> None:
         key = asyncio.run(create_api_key(args.tenant, args.name, Role(args.role)))
         print("API key (shown once, store it safely):", file=sys.stderr)
         print(key)
+    elif args.cmd == "create-user":
+        try:
+            temp = asyncio.run(
+                _create_user_cli(args.email, args.name, args.platform_admin, args.tenant, args.role)
+            )
+        except WorkspaceError as exc:
+            raise SystemExit(str(exc)) from exc
+        print("temporary password (shown once; change it at first sign-in):", file=sys.stderr)
+        print(temp)
     elif args.cmd == "telegram-login":
         asyncio.run(telegram_login())
     elif args.cmd == "worker":

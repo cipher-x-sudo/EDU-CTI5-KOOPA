@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, HttpUrl, model_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from koopa.api.deps import get_session, require
+from koopa.api.deps import get_principal, get_session, require
 from koopa.bus import publish_changes, publish_raw
 from koopa.core.models import Case, Finding, FindingEntity
 from koopa.core.models.enums import Role
@@ -31,6 +31,7 @@ from koopa.modules.analyst.llm import (
 )
 from koopa.modules.analyst.settings import AnalystSettings, get_analyst_settings
 from koopa.security import Principal
+from koopa.usage import MeteredProvider
 
 router = APIRouter(prefix="/v1/analyst", tags=["analyst"])
 
@@ -68,6 +69,14 @@ def get_llm_provider() -> LLMProvider | None:
     if not settings.llm_enabled:
         return None
     return _provider_for(settings)
+
+
+async def get_metered_provider(
+    principal: Principal = Depends(get_principal),
+    provider: LLMProvider | None = Depends(get_llm_provider),
+) -> LLMProvider | None:
+    """The provider, counting each call against the workspace's daily LLM budget."""
+    return MeteredProvider(provider, principal.tenant_id) if provider is not None else None
 
 
 def get_report_fetcher() -> ReportFetcher | None:
@@ -142,7 +151,7 @@ class ReportIn(BaseModel):
 async def ingest_report(
     body: ReportIn,
     principal: Principal = Depends(require(Role.ANALYST)),
-    provider: LLMProvider | None = Depends(get_llm_provider),
+    provider: LLMProvider | None = Depends(get_metered_provider),
     fetcher: ReportFetcher | None = Depends(get_report_fetcher),
     settings: AnalystSettings = Depends(get_settings),
 ) -> dict[str, Any]:
@@ -320,7 +329,7 @@ async def ask(
     body: AskIn,
     _: Principal = Depends(require(Role.VIEWER)),
     session: AsyncSession = Depends(get_session),
-    provider: LLMProvider | None = Depends(get_llm_provider),
+    provider: LLMProvider | None = Depends(get_metered_provider),
     settings: AnalystSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     """Answer a question about the organisation's data, citing finding and entity IDs."""
@@ -352,7 +361,7 @@ async def briefing(
     body: BriefingIn,
     _: Principal = Depends(require(Role.VIEWER)),
     session: AsyncSession = Depends(get_session),
-    provider: LLMProvider | None = Depends(get_llm_provider),
+    provider: LLMProvider | None = Depends(get_metered_provider),
 ) -> dict[str, Any]:
     """Digest of the last ``days`` days; with an LLM, plus an executive summary of it."""
     digest = await briefing_mod.digest(session, body.days)

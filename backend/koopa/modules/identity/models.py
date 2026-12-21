@@ -96,6 +96,9 @@ class IdentityAuditEvent(TenantMixin, Base):
     exposure_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("identity_exposures.id", ondelete="CASCADE")
     )
-    api_key_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("api_keys.id", ondelete="CASCADE"))
+    api_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("api_keys.id", ondelete="CASCADE")
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     action: Mapped[str] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

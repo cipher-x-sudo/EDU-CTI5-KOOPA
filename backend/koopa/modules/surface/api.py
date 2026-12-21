@@ -167,6 +167,7 @@ async def authorize_scan(
             asset_id,
             principal.key_id,
             body.attestation,
+            principal.user_id,
         )
     except ValueError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
@@ -192,6 +193,7 @@ async def revoke_scan(
             principal.tenant_id,
             asset_id,
             principal.key_id,
+            principal.user_id,
         )
     except LookupError as exc:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc

@@ -582,8 +582,9 @@ async def authorize_asset(
     session: AsyncSession,
     tenant_id: uuid.UUID,
     asset_id: uuid.UUID,
-    api_key_id: uuid.UUID,
+    api_key_id: uuid.UUID | None,
     attestation: str,
+    user_id: uuid.UUID | None = None,
 ) -> SurfaceAuditEvent:
     if attestation.strip() != ATTESTATION:
         raise ValueError("attestation text does not match required wording")
@@ -595,12 +596,13 @@ async def authorize_asset(
     attrs = dict(asset.attributes or {})
     attrs["scan_authorized"] = True
     attrs["scan_authorized_at"] = datetime.now(UTC).isoformat()
-    attrs["scan_authorized_by"] = str(api_key_id)
+    attrs["scan_authorized_by"] = str(api_key_id) if api_key_id else f"user:{user_id}"
     asset.attributes = attrs
     ev = SurfaceAuditEvent(
         tenant_id=tenant_id,
         asset_id=asset_id,
         api_key_id=api_key_id,
+        user_id=user_id,
         action="authorize",
         attestation=attestation,
     )
@@ -612,7 +614,8 @@ async def revoke_asset(
     session: AsyncSession,
     tenant_id: uuid.UUID,
     asset_id: uuid.UUID,
-    api_key_id: uuid.UUID,
+    api_key_id: uuid.UUID | None,
+    user_id: uuid.UUID | None = None,
 ) -> SurfaceAuditEvent:
     asset = await session.get(Asset, asset_id)
     if asset is None or asset.tenant_id != tenant_id:
@@ -625,6 +628,7 @@ async def revoke_asset(
         tenant_id=tenant_id,
         asset_id=asset_id,
         api_key_id=api_key_id,
+        user_id=user_id,
         action="revoke",
         attestation="",
     )

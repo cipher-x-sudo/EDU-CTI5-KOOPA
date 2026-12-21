@@ -53,7 +53,7 @@ class MarkIn(BaseModel):
 
 
 def _actor(principal: Principal) -> str:
-    return f"{principal.role.value}:{principal.key_id}"
+    return f"{principal.role.value}:{principal.actor}"
 
 
 def _err(exc: TakedownError) -> HTTPException:

@@ -10,6 +10,7 @@ from koopa import __version__
 from koopa.api.routes import (
     alerts,
     assets,
+    auth,
     cases,
     collectors,
     events,
@@ -17,6 +18,7 @@ from koopa.api.routes import (
     graph,
     health,
     takedowns,
+    workspaces,
 )
 from koopa.modules import routers as module_routers
 from koopa.sharing import api as sharing_api
@@ -33,6 +35,8 @@ def create_app() -> FastAPI:
     )
     for r in (
         health.router,
+        auth.router,
+        workspaces.router,
         assets.router,
         events.router,
         findings.router,

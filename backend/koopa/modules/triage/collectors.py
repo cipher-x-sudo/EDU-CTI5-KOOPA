@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
+from koopa import usage
 from koopa.bus import publish_finding_change
 from koopa.collectors import CollectorContext, register
 from koopa.core.graph.graph import PUBLIC_PLATFORMS
@@ -32,6 +33,7 @@ from koopa.modules.analyst.settings import get_analyst_settings
 from koopa.modules.triage import sandbox
 from koopa.modules.triage.settings import get_triage_settings
 from koopa.modules.triage.url import triage_url
+from koopa.usage import MeteredProvider
 
 log = logging.getLogger("koopa.triage.auto")
 
@@ -263,7 +265,13 @@ class SandboxInspectCollector:
     def __init__(self, client=None, provider=None) -> None:
         self.client = client
         self.provider = provider
-        self.stats: dict[str, int] = {"checked": 0, "blocked": 0, "failed": 0, "raised": 0}
+        self.stats: dict[str, int] = {
+            "checked": 0,
+            "blocked": 0,
+            "failed": 0,
+            "raised": 0,
+            "limited": 0,
+        }
 
     async def _capture(self, value: str) -> sandbox.PageCapture:
         urls = [value] if "://" in value else [f"https://{value}", f"http://{value}"]
@@ -281,12 +289,17 @@ class SandboxInspectCollector:
         if self.client is None:
             raise RuntimeError("Obscura sandbox not configured (KOOPA_OBSCURA_URL/TOKEN)")
         provider = self.provider if self.provider is not None else _default_provider()
+        if provider is not None:
+            provider = MeteredProvider(provider, ctx.tenant_id)
         limit = int(cfg.get("max_findings", 8))
         recheck = datetime.now(UTC) - timedelta(days=float(cfg.get("recheck_days", 7)))
         todo = await _candidates(ctx.tenant_id, "inspection", limit, recheck)
         brand, official = _brand_terms(ctx.assets), _official_domains(ctx.assets)
         escalated = []
-        for fid, value, evidence in todo:
+        for i, (fid, value, evidence) in enumerate(todo):
+            if not await usage.take(ctx.tenant_id, "sandbox_pages_per_day"):
+                self.stats["limited"] = len(todo) - i  # daily budget used up; next run
+                break
             record: dict[str, Any] = {"checked_at": datetime.now(UTC).isoformat()}
             try:
                 cap = await self._capture(value)
