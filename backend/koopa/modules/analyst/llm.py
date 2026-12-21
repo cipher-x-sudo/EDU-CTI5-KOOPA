@@ -274,10 +274,15 @@ def openai_messages(request: LLMRequest) -> list[dict[str, Any]]:
             out.append(entry)
             continue
         texts = []
+        images = []
         for b in blocks:
             if not isinstance(b, dict):
                 continue
-            if b.get("type") == "tool_result":
+            if b.get("type") == "image":
+                src = b.get("source") or {}
+                url = f"data:{src.get('media_type', 'image/png')};base64,{src.get('data', '')}"
+                images.append({"type": "image_url", "image_url": {"url": url}})
+            elif b.get("type") == "tool_result":
                 raw = b.get("content")
                 text = raw if isinstance(raw, str) else json.dumps(raw)
                 out.append(
@@ -289,7 +294,10 @@ def openai_messages(request: LLMRequest) -> list[dict[str, Any]]:
                 )
             elif b.get("type") == "text":
                 texts.append(str(b.get("text") or ""))
-        if texts:
+        if images:
+            parts = [{"type": "text", "text": "\n".join(texts)}] if texts else []
+            out.append({"role": "user", "content": parts + images})
+        elif texts:
             out.append({"role": "user", "content": "\n".join(texts)})
     return out
 

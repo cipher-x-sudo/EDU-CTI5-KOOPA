@@ -33,6 +33,9 @@ x-backend-env: &backend-env
   # Dark web onion collectors go through the tor service (Snowflake bridges).
   KOOPA_DARKWEB_TOR_ENABLED: ${KOOPA_DARKWEB_TOR_ENABLED:-false}
   KOOPA_DARKWEB_TOR_SOCKS: ${KOOPA_DARKWEB_TOR_SOCKS:-socks5h://tor:9050}
+  # Obscura sandbox browser for triage.inspect (token must be >= 32 chars)
+  KOOPA_OBSCURA_URL: ${KOOPA_OBSCURA_URL:-http://obscura:9222}
+  KOOPA_OBSCURA_TOKEN: ${KOOPA_OBSCURA_TOKEN:-}
   # Telegram (fraud.telegram, darkweb.telegram): my.telegram.org + `koopa telegram-login`
   KOOPA_TELEGRAM_API_ID: ${KOOPA_TELEGRAM_API_ID:-}
   KOOPA_TELEGRAM_API_HASH: ${KOOPA_TELEGRAM_API_HASH:-}
@@ -149,6 +152,16 @@ services:
       test: ["CMD", "nc", "-z", "127.0.0.1", "9050"]
       interval: 30s
       retries: 5
+
+  obscura:
+    # Headless browser (CDP) that triage.inspect opens suspect sites in; Apache-2.0,
+    # github.com/h4ckf0r0day/obscura. No host ports; blocks private IPs by itself.
+    image: h4ckf0r0day/obscura:0.2.9
+    profiles: ["sandbox"]  # needs KOOPA_OBSCURA_TOKEN; exits without one
+    command: ["serve", "--port", "9222", "--host", "0.0.0.0", "--stealth"]
+    environment:
+      OBSCURA_CDP_TOKEN: ${KOOPA_OBSCURA_TOKEN:-}
+    restart: unless-stopped
 
   webhook-receiver:
     build: ./deploy/webhook-receiver

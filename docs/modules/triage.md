@@ -50,6 +50,40 @@ mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 - `fraud.phaas` — marketplace PhaaS tracker (`malek-alhu/marketplace-phaas-tracker`
   `feeds/domains.txt` + `docs/indicators.csv`) brand/domain matches (category `fake-scheme`).
 
+## Sandbox inspection (`triage.inspect`)
+
+Every 2 hours (`15 */2 * * *`, up to `max_findings: 8`, recheck after `recheck_days: 7`) it
+takes the same open domain/URL findings as `triage.auto` (lookalike, phishing, parked,
+fake-scheme, dork-hit; public platforms skipped) and opens each one in the
+[Obscura](https://github.com/h4ckf0r0day/obscura) headless browser (`obscura` service,
+`--profile sandbox`, no host ports, private IPs blocked by Obscura and by KOOPA's public-host
+check). Bare domains try `https://` first, then `http://`.
+
+For each page it records the landing URL, title, visible text, form fields, outbound hosts and
+a JPEG screenshot, then sends them (screenshot included; text only if the model rejects images)
+to the AI Analyst LLM with a strict JSON schema: `kind` (phishing_login,
+card_or_payment_harvest, fake_giveaway_or_scheme, scam_shop, malware_download, parked_or_for_sale,
+brand_official, news_or_forum, unrelated_legit, under_construction, error_or_empty, other),
+`impersonates_brand`, `data_requested`, `risk` (none/low/medium/high/critical), `confidence`,
+`summary`, `reasons`. Page content is treated as untrusted data in the prompt.
+
+Stored in `finding.evidence["inspection"]` (`status`: `ok`, `blocked` for Cloudflare/captcha
+challenge pages, which are not classified, or `unreachable`). Heuristics stored next to the
+verdict: `data_requested` (password, OTP, card, CNIC, phone, email inputs) and `exfil_hosts`
+(api.telegram.org, Discord, Formspree, ngrok). Risk high/critical adds `page_phishing` (+0.35),
+medium adds `page_suspicious` (+0.10); scores are never lowered. The finding drawer shows the
+verdict and the screenshot; the screenshot is never exported (MISP/STIX/TAXII).
+
+Setup: `KOOPA_OBSCURA_TOKEN` (32+ chars) in `.env`, `COMPOSE_PROFILES=sandbox`, and an AI
+Analyst provider. Without an LLM the capture and heuristics are still stored.
+
+## Live status (2026-12-22)
+
+- `triage.inspect` first run (JazzCash): 8 findings. `jazzcash-app.live` → nginx default page,
+  `under_construction`, medium (+`page_suspicious`); `jazzcash.com` → GoDaddy parked, low;
+  `jazzc.ash.com.pk` → 404, low; 5 domains unreachable from this network (plain HTTP fails too).
+  The official `jazzcash.com.pk` serves a Cloudflare Turnstile challenge to the sandbox.
+
 ## Live status (2026-12-21)
 
 - URL triage `https://jazzcash-app.live/` → `clean 12` (typosquat, domain age 341d);

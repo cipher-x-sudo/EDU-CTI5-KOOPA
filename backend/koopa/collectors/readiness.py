@@ -37,6 +37,7 @@ OPTIONAL_UNTIL_READY: frozenset[str] = frozenset(
         "exposure.fake-apps",
         "darkweb.onion-search",
         "exposure.dorks",
+        "triage.inspect",
     }
 )
 
@@ -151,6 +152,10 @@ def collector_need(
             "search_api",
             "needs KOOPA_GOOGLE_CSE_KEY + KOOPA_GOOGLE_CSE_CX or KOOPA_APIFY_TOKEN",
         )
+    if name == "triage.inspect":
+        if _env("KOOPA_OBSCURA_URL") and _env("KOOPA_OBSCURA_TOKEN"):
+            return None
+        return CollectorNeed("obscura", "needs KOOPA_OBSCURA_URL + KOOPA_OBSCURA_TOKEN")
     return None
 
 

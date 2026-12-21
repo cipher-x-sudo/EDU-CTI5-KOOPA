@@ -60,6 +60,15 @@ class TriageSettings(BaseSettings):
         default="",
         validation_alias=AliasChoices("screenshot_url", "KOOPA_SCREENSHOT_URL"),
     )
+    # Obscura sandbox browser for triage.inspect (CDP endpoint + its bearer token).
+    obscura_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("obscura_url", "KOOPA_OBSCURA_URL"),
+    )
+    obscura_token: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("obscura_token", "KOOPA_OBSCURA_TOKEN"),
+    )
     http_timeout: float = 15.0
     cache_dir: str = Field(default_factory=lambda: str(Path.home() / ".cache" / "koopa" / "triage"))
 
@@ -83,6 +92,7 @@ class TriageSettings(BaseSettings):
             "google_cse": bool(self.key("google_cse_key") and self.google_cse_cx),
             "apify": bool(self.key("apify_token")),
             "screenshot": bool(self.screenshot_url.strip()),
+            "sandbox": bool(self.obscura_url.strip() and self.key("obscura_token")),
         }
 
 

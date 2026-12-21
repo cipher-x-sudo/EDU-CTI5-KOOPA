@@ -97,6 +97,9 @@ SIGNALS: dict[str, float] = {
     # Reputation from triage.auto (VirusTotal, Safe Browsing, URLhaus, PhaaS, domain age...)
     "reputation_malicious": 0.30,
     "reputation_suspicious": 0.10,
+    # What triage.inspect saw on the live page (Obscura sandbox + LLM)
+    "page_phishing": 0.35,
+    "page_suspicious": 0.10,
     "parked": -0.25,
     "taken_down": -0.50,
 }

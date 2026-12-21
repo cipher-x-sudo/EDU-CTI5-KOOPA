@@ -824,6 +824,25 @@ function bindPager(el, state, load) {
   $$("[data-pg]", el).forEach((b) => b.onclick = () => { state.offset = Math.max(0, state.offset + Number(b.dataset.pg) * state.limit); load(); });
 }
 
+// triage.inspect: what the Obscura sandbox saw on the live page and the AI verdict.
+function inspectionHtml(ins) {
+  if (!ins) return "";
+  const ai = ins.ai;
+  const RISK_SEV = { critical: "critical", high: "high", medium: "medium", low: "low", none: "info" };
+  const status = { ok: "Opened", blocked: "Blocked by bot protection (Cloudflare/captcha)", unreachable: "Site unreachable" }[ins.status] || ins.status;
+  return `<h3>Sandbox inspection</h3>
+    <dl class="kv"><dt>Result</dt><dd>${esc(status)} <span class="muted">${fmtDate(ins.checked_at)}</span></dd>
+      ${ins.final_url ? `<dt>Landed on</dt><dd class="mono">${esc(ins.final_url)}</dd>` : ""}
+      ${ins.title ? `<dt>Title</dt><dd>${esc(ins.title)}</dd>` : ""}
+      ${ai ? `<dt>AI verdict</dt><dd>${sevPill(RISK_SEV[ai.risk] || "low")} <span class="tag">${label(ai.kind)}</span>${ai.impersonates_brand ? ` <span class="tag">impersonates ${esc(ai.brand || "brand")}</span>` : ""} <span class="muted">${Math.round((ai.confidence || 0) * 100)}%</span></dd>
+        <dt>Summary</dt><dd>${esc(ai.summary)}</dd>
+        ${(ai.reasons || []).length ? `<dt>Reasons</dt><dd><ul style="margin:0;padding-left:18px">${ai.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></dd>` : ""}` : ""}
+      ${(ins.data_requested || []).length ? `<dt>Asks for</dt><dd>${ins.data_requested.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}</dd>` : ""}
+      ${(ins.exfil_hosts || []).length ? `<dt>Sends data to</dt><dd class="mono">${ins.exfil_hosts.map(esc).join(", ")}</dd>` : ""}
+      ${ins.error || ins.ai_error ? `<dt>Error</dt><dd class="muted small">${esc(ins.error || ins.ai_error)}</dd>` : ""}</dl>
+    ${typeof ins.screenshot === "string" && ins.screenshot.startsWith("data:image/") ? `<img src="${esc(ins.screenshot)}" alt="Screenshot of ${esc(ins.final_url || ins.url || "the page")} taken in the sandbox" style="max-width:100%;border:1px solid var(--line, #8884);border-radius:6px;margin-top:6px">` : ""}`;
+}
+
 async function showFinding(id) {
   const body = openDrawer("Finding", `${skel()}`);
   const [f, cases] = await Promise.all([api(`/v1/findings/${id}`), safe(() => api("/v1/cases?limit=100"), { items: [] })]);
@@ -844,7 +863,9 @@ async function showFinding(id) {
       <dt>First seen</dt><dd>${fmtDate(f.first_seen)}</dd><dt>Last seen</dt><dd>${fmtDate(f.last_seen)}</dd></dl>
     <h3>Risk factors</h3>
     <dl class="kv">${["likelihood", "impact", "criticality", "match_score", "category_base", "event_confidence"].filter((k) => rf[k] != null).map((k) => `<dt>${label(k)}</dt><dd>${esc(rf[k])}</dd>`).join("")}
-      ${rf.signals && Object.keys(rf.signals).length ? `<dt>Signals</dt><dd>${Object.entries(rf.signals).map(([k, v]) => `<span class="tag">${label(k)} +${v}</span>`).join("")}</dd>` : ""}</dl>
+      ${rf.signals && Object.keys(rf.signals).length ? `<dt>Signals</dt><dd>${Object.entries(rf.signals).map(([k, v]) => `<span class="tag">${label(k)} +${v}</span>`).join("")}</dd>` : ""}
+      ${f.evidence?.triage ? `<dt>Reputation</dt><dd>${esc(f.evidence.triage.verdict)} <span class="muted">(${esc(f.evidence.triage.score)}, ${fmtDate(f.evidence.triage.checked_at)})</span></dd>` : ""}</dl>
+    ${inspectionHtml(f.evidence?.inspection)}
     <h3>Linked entities</h3>
     ${(f.entities || []).length ? `<table><tbody>${f.entities.map((e) => `<tr><td><span class="tag">${esc(e.type)}</span></td><td class="mono">${esc(e.value)}</td><td class="muted small">${e.sightings} sightings</td></tr>`).join("")}</tbody></table>` : `<div class="muted">None</div>`}
     <h3>Actions</h3>

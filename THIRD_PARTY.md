@@ -53,6 +53,7 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [subfinder](https://github.com/projectdiscovery/subfinder) | MIT | Attack Surface: optional passive subdomain enumeration (external binary) |
 | [httpx](https://github.com/projectdiscovery/httpx) | MIT | Attack Surface: live HTTP/TLS probing (external binary) |
 | [nuclei](https://github.com/projectdiscovery/nuclei) | MIT | Attack Surface: template-based misconfiguration/CVE checks (external binary) |
+| [Obscura](https://github.com/h4ckf0r0day/obscura) (`h4ckf0r0day/obscura:0.2.9` image) | Apache-2.0 | Triage: `triage.inspect` sandbox browser (separate container, driven over CDP) |
 | CyberNexus `email_audit.py` (ideas only, rewritten in KOOPA) | MIT (if applicable) | Attack Surface: SPF/DMARC/DKIM audit shape; no code copied |
 
 Optional receiving stacks under `deploy/` (run as separate Docker projects, not linked into KOOPA):

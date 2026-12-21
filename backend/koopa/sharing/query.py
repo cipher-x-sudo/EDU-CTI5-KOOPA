@@ -172,6 +172,7 @@ def sanitize_public_evidence(evidence: dict[str, Any] | None) -> dict[str, Any]:
         "api_key",
         "cookie",
         "authorization",
+        "screenshot",
     }
     out: dict[str, Any] = {}
     for k, v in evidence.items():
