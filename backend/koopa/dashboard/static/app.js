@@ -1453,7 +1453,13 @@ async function pageTriage(el) {
       <p class="muted small">SPF/DKIM/DMARC, sender domain age, brand spoof, embedded URLs and attachments.</p>
       <form class="row" id="triMail"><input type="file" name="file" accept=".eml,message/rfc822" required>
         <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> create finding</label><button>Triage email</button></form>
-      <div id="triMailOut" style="margin-top:12px"></div></div>`;
+      <div id="triMailOut" style="margin-top:12px"></div></div>
+    <div class="card" style="margin-top:16px"><h2>Scam message check</h2>
+      <p class="muted small">SMS / WhatsApp text in English, Urdu or Roman Urdu: scam type, numbers, wallets and links.</p>
+      <form id="mf"><textarea name="text" placeholder="Aap ka account band ho jaye ga, OTP share karein…" required></textarea>
+        <div class="row" style="margin-top:8px"><input class="grow" name="number" placeholder="Sender number (optional)">
+          <button type="submit" name="act" value="analyze">Analyse</button><button type="submit" class="ghost" name="act" value="report">Save as complaint</button></div></form>
+      <div id="mout" style="margin-top:12px"></div></div>`;
   attempt(() => api("/v1/triage/sources")).then((s) => {
     if (failed(s)) { $("#triSources").innerHTML = failHtml(s); return; }
     $("#triSources").innerHTML = `<b>Configured sources:</b> ${Object.entries(s.configured || {}).map(([k, v]) => `<span class="tag">${esc(k)}: ${v ? "on" : "off"}</span>`).join(" ")}`;
@@ -1489,6 +1495,28 @@ async function pageTriage(el) {
       $("#triMailOut").innerHTML = triageHtml(r) + (r.submitted?.finding_id ? `<p><a href="#" data-finding="${esc(r.submitted.finding_id)}">Open the finding</a></p>` : "");
       bindFindingLinks($("#triMailOut"));
     } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+  $("#mf").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const act = e.submitter?.value || "analyze";
+    const body = { text: fd.get("text"), number: fd.get("number") || null };
+    busy(e.submitter, true);
+    try {
+      if (act === "report") {
+        const r = await api("/v1/fraud/reports?mode=sync", { method: "POST", body: [{ ...body, channel: "sms" }] });
+        toast(`Complaint saved (${r.stored} stored, ${r.duplicates} duplicate)`);
+      }
+      const r = await api("/v1/fraud/analyze", { method: "POST", body });
+      const c = r.classification;
+      let text = esc(r.redacted_text);
+      for (const cue of c.cues || []) if (cue.match) text = text.replace(new RegExp(esc(cue.match).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), (m) => `<span class="cue">${m}</span>`);
+      const ents = Object.entries(r.entities || {}).filter(([, v]) => v.length);
+      $("#mout").innerHTML = `<div class="banner ${c.is_scam ? "" : "ok"}"><b>${c.is_scam ? "Scam" : "Probably not a scam"}</b>: ${label(c.label)}, score ${Math.round(c.score * 100)}%, language ${esc(c.language)}</div>
+        <p class="answer">${text}</p>
+        ${ents.length ? `<h3>Extracted</h3><dl class="kv">${ents.map(([k, v]) => `<dt>${label(k)}</dt><dd>${v.map((x) => `<span class="tag">${esc(x.value)}${x.attributes?.operator ? " (" + esc(x.attributes.operator) + ")" : ""}</span>`).join("")}</dd>`).join("")}</dl>` : ""}
+        ${r.brand ? `<p>Impersonates: <b>${esc(r.brand.asset_value || r.brand.value || JSON.stringify(r.brand))}</b></p>` : ""}`;
+    } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
   };
 }
 
@@ -1681,52 +1709,42 @@ async function pageIdentity(el) {
 // ------------------------------------------------------------------ Fraud
 
 function numbersTable(items) {
-  if (!items.length) return emptyHtml("No scam numbers reported yet. Check a message on the Fraud page and save it as a complaint.");
+  if (!items.length) return emptyHtml("No scam numbers yet. They come from the Telegram collector and saved complaints.");
   return `<table><thead><tr><th>Number</th><th>Reports</th><th>Type</th><th>Channels</th><th>Last seen</th></tr></thead><tbody>${items.map((n) => `
     <tr><td class="mono nowrap"><b>${esc(n.number)}</b></td><td>${n.reports}</td><td>${n.labels.map((l) => `<span class="tag">${label(l)}</span>`).join("")}</td><td class="small">${n.channels.map(label).join(", ")}</td><td class="muted small">${ago(n.last_seen)}</td></tr>`).join("")}</tbody></table>`;
 }
 
 async function pageFraud(el) {
-  el.innerHTML = header("Fraud Intelligence", "Scam numbers, fake helplines and scam messages in English, Urdu and Roman Urdu") + `
-    <div class="grid g2" style="margin-bottom:16px">
-      <div class="card"><h2>Check a message</h2>
-        <form id="mf"><textarea name="text" placeholder="Paste an SMS / WhatsApp message, e.g. Aap ka account band ho jaye ga, OTP share karein…" required></textarea>
-          <div class="row" style="margin-top:8px"><input class="grow" name="number" placeholder="Sender number (optional)">
-            <button type="submit" name="act" value="analyze">Analyse</button><button type="submit" class="ghost" name="act" value="report">Save as complaint</button></div></form>
-        <div id="mout" style="margin-top:12px"></div></div>
+  el.innerHTML = header("Fraud Intelligence", "Scam numbers, mule accounts, phishing links and scam channels found by the collectors") + `
+    <div class="card" style="margin-bottom:16px"><h2>Sources</h2><div id="fsrc">${skel(2)}</div></div>
+    <div class="card" style="margin-bottom:16px"><h2>Fraud findings</h2><div id="ffind">${skel()}</div></div>
+    <div class="grid g2">
       <div class="card"><h2>Top scam numbers</h2><div id="nums">${skel()}</div></div>
-    </div>
-    <div class="card"><h2>Recent complaints</h2><div id="reps">${skel()}</div></div>`;
-  const load = async () => {
-    const [nums, reps] = await Promise.all([api("/v1/fraud/numbers?limit=10"), api("/v1/fraud/reports?limit=20")]);
-    $("#nums").innerHTML = numbersTable(nums.items);
-    $("#reps").innerHTML = reps.items.length ? `<table><thead><tr><th>Channel</th><th>Message</th><th>Type</th><th>Score</th><th>Received</th></tr></thead><tbody>${reps.items.map((r) => `
+      <div class="card"><h2>Recent complaints</h2><div id="reps">${skel()}</div></div>
+    </div>`;
+  const [cols, finds, nums, reps] = await Promise.all([
+    attempt(() => api("/v1/collectors")),
+    attempt(() => api("/v1/findings?module=fraud&limit=100")),
+    attempt(() => api("/v1/fraud/numbers?limit=10")),
+    attempt(() => api("/v1/fraud/reports?limit=20")),
+  ]);
+  const fraudCols = failed(cols) ? [] : cols.filter((c) => c.module === "fraud");
+  $("#fsrc").innerHTML = failed(cols) ? failHtml(cols) : `<table><thead><tr><th>Collector</th><th>Status</th><th>Events</th><th>Last run</th><th></th></tr></thead><tbody>${fraudCols.map((c) => `
+    <tr><td class="mono">${esc(c.name)}${c.need ? `<span class="muted small block">${esc(c.need)}</span>` : ""}</td>
+      <td>${runStatusPill(c.last_status, c.last_error || c.need, collectorReady(c))}</td>
+      <td>${c.last_event_count ?? "—"}</td><td class="muted small">${ago(c.last_run_at)}</td>
+      <td><button class="ghost small" data-run="${esc(c.name)}" ${collectorReady(c) ? "" : "disabled"}>Run now</button></td></tr>`).join("")}</tbody></table>`;
+  const fitems = failed(finds) ? [] : finds.items;
+  $("#ffind").innerHTML = failed(finds) ? failHtml(finds) : fitems.length ? findingsTable(fitems) : emptyHtml("No fraud findings yet. Turn on a source above and run it.", ["Collectors", "#/collectors"]);
+  $("#nums").innerHTML = failed(nums) ? failHtml(nums) : numbersTable(nums.items);
+  $("#reps").innerHTML = failed(reps) ? failHtml(reps) : reps.items.length ? `<table><thead><tr><th>Channel</th><th>Message</th><th>Type</th><th>Score</th><th>Received</th></tr></thead><tbody>${reps.items.map((r) => `
       <tr><td><span class="tag">${label(r.channel)}</span></td><td><div class="trunc">${esc(r.raw_text)}</div><div class="muted small">${(r.numbers || []).join(", ")}</div></td><td>${r.scam_label ? `<span class="pill sev-high">${label(r.scam_label)}</span>` : '<span class="muted">—</span>'}</td><td>${r.scam_score != null ? Math.round(r.scam_score * 100) + "%" : "—"}</td><td class="muted small">${ago(r.reported_at || r.created_at)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">No complaints yet</div>`;
-  };
-  $("#mf").onsubmit = async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const act = e.submitter?.value || "analyze";
-    const body = { text: fd.get("text"), number: fd.get("number") || null };
-    busy(e.submitter, true);
-    try {
-      if (act === "report") {
-        const r = await api("/v1/fraud/reports?mode=sync", { method: "POST", body: [{ ...body, channel: "sms" }] });
-        toast(`Complaint saved (${r.stored} stored, ${r.duplicates} duplicate)`);
-        await load();
-      }
-      const r = await api("/v1/fraud/analyze", { method: "POST", body });
-      const c = r.classification;
-      let text = esc(r.redacted_text);
-      for (const cue of c.cues || []) if (cue.match) text = text.replace(new RegExp(esc(cue.match).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), (m) => `<span class="cue">${m}</span>`);
-      const ents = Object.entries(r.entities || {}).filter(([, v]) => v.length);
-      $("#mout").innerHTML = `<div class="banner ${c.is_scam ? "" : "ok"}"><b>${c.is_scam ? "Scam" : "Probably not a scam"}</b>: ${label(c.label)}, score ${Math.round(c.score * 100)}%, language ${esc(c.language)}</div>
-        <p class="answer">${text}</p>
-        ${ents.length ? `<h3>Extracted</h3><dl class="kv">${ents.map(([k, v]) => `<dt>${label(k)}</dt><dd>${v.map((x) => `<span class="tag">${esc(x.value)}${x.attributes?.operator ? " (" + esc(x.attributes.operator) + ")" : ""}</span>`).join("")}</dd>`).join("")}</dl>` : ""}
-        ${r.brand ? `<p>Impersonates: <b>${esc(r.brand.value || JSON.stringify(r.brand))}</b></p>` : ""}`;
-    } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
-  };
-  await load();
+  $$("[data-run]", el).forEach((b) => b.onclick = async () => {
+    busy(b, true);
+    try { await api(`/v1/collectors/${encodeURIComponent(b.dataset.run)}/run`, { method: "POST" }); toast(`Queued ${b.dataset.run}`); }
+    catch (err) { toast(err.message, true); } finally { busy(b, false); }
+  });
+  bindFindingLinks(el);
 }
 
 // ------------------------------------------------------------------ AI Analyst
