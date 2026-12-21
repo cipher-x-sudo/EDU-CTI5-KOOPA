@@ -2,7 +2,7 @@
 # Trimmed from MISP/misp-docker (GPL-3.0, compatible with AGPL-3.0); the web front is a small
 # local nginx build (./nginx) instead of misp-docker's source-cloning one.
 #   cd deploy/misp && cp .env.example .env   (fill the secrets)  && docker compose up -d --build
-# UI: http://localhost:18480. KOOPA reaches it as http://misp (allowlisted host). Lab only: plain HTTP.
+# UI: http://localhost:18480 (set MISP_BASE_URL for LAN access). KOOPA reaches it as http://misp (allowlisted host). Lab only: plain HTTP.
 name: koopa-misp
 
 services:
@@ -54,7 +54,7 @@ services:
       - misp_files:/var/www/MISP/app/files/
       - misp_gnupg:/var/www/MISP/.gnupg/
     environment:
-      BASE_URL: http://localhost:18480
+      BASE_URL: ${MISP_BASE_URL:-http://localhost:18480}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_KEY: ${ADMIN_KEY}

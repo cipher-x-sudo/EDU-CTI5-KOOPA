@@ -3,7 +3,7 @@
 # core services, one worker and the
 # TAXII2 connector only.
 #   cd deploy/opencti && cp .env.example .env   (fill the secrets)  && docker compose up -d
-# UI: http://localhost:18090
+# UI: http://localhost:18090 (set OPENCTI_BASE_URL for LAN access)
 name: koopa-opencti
 
 services:
@@ -70,7 +70,7 @@ services:
     environment:
       - NODE_OPTIONS=--max-old-space-size=2048
       - APP__PORT=8080
-      - APP__BASE_URL=http://localhost:18090
+      - APP__BASE_URL=${OPENCTI_BASE_URL:-http://localhost:18090}
       - APP__ADMIN__EMAIL=${OPENCTI_ADMIN_EMAIL}
       - APP__ADMIN__PASSWORD=${OPENCTI_ADMIN_PASSWORD}
       - APP__ADMIN__TOKEN=${OPENCTI_ADMIN_TOKEN}
