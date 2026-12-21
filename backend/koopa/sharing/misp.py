@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -19,6 +20,14 @@ TLP_TAGS = {
 }
 
 
+# Characters outside the BMP (emoji): MySQL utf8mb3 databases, common on MISP, reject them.
+_NON_BMP = re.compile("[\U00010000-\U0010FFFF]")
+
+
+def _bmp(text: str) -> str:
+    return _NON_BMP.sub("", text)
+
+
 def _attr(
     type_: str,
     value: str,
@@ -32,7 +41,7 @@ def _attr(
         "category": category,
         "value": value,
         "to_ids": to_ids,
-        "comment": comment[:500],
+        "comment": _bmp(comment)[:500],
         "uuid": str(uuid.uuid4()),
     }
 
@@ -124,7 +133,7 @@ def build_misp_event(
     return {
         "Event": {
             "uuid": event_uuid,
-            "info": event_info or f"KOOPA export — {tenant_name} — {now.date().isoformat()}",
+            "info": _bmp(event_info or "") or f"KOOPA export — {tenant_name} — {now.date().isoformat()}",
             "date": now.date().isoformat(),
             "timestamp": str(int(now.timestamp())),
             "publish_timestamp": str(int(now.timestamp())),
