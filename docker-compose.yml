@@ -30,6 +30,9 @@ x-backend-env: &backend-env
   KOOPA_GOOGLE_CSE_KEY: ${KOOPA_GOOGLE_CSE_KEY:-}
   KOOPA_GOOGLE_CSE_CX: ${KOOPA_GOOGLE_CSE_CX:-}
   KOOPA_APIFY_TOKEN: ${KOOPA_APIFY_TOKEN:-}
+  # Dark web onion collectors go through the tor service (Snowflake bridges).
+  KOOPA_DARKWEB_TOR_ENABLED: ${KOOPA_DARKWEB_TOR_ENABLED:-false}
+  KOOPA_DARKWEB_TOR_SOCKS: ${KOOPA_DARKWEB_TOR_SOCKS:-socks5h://tor:9050}
   # Telegram (fraud.telegram, darkweb.telegram): my.telegram.org + `koopa telegram-login`
   KOOPA_TELEGRAM_API_ID: ${KOOPA_TELEGRAM_API_ID:-}
   KOOPA_TELEGRAM_API_HASH: ${KOOPA_TELEGRAM_API_HASH:-}
@@ -138,6 +141,15 @@ services:
       webhook-receiver: {condition: service_started}
 
   # Dev-only alert sink for e2e (private Docker DNS; allowlisted via KOOPA_ALERTS_DEV_ALLOW_HOSTS).
+  tor:
+    # SOCKS proxy for darkweb.onion-watch / onion-search; not published to the host.
+    build: ./deploy/tor
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "9050"]
+      interval: 30s
+      retries: 5
+
   webhook-receiver:
     build: ./deploy/webhook-receiver
     environment:

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import logging
+import random
 import re
 import uuid
 from collections.abc import AsyncIterator
@@ -25,7 +27,12 @@ from koopa.modules.darkweb.feed import (
     make_feed,
 )
 from koopa.modules.darkweb.import_parse import parse_import_bytes
-from koopa.modules.darkweb.onion import load_leak_sites, make_onion_fetcher, parse_index_html
+from koopa.modules.darkweb.onion import (
+    fetch_leak_sites,
+    load_leak_sites,
+    make_onion_fetcher,
+    parse_index_html,
+)
 from koopa.modules.darkweb.settings import effective_config, telegram_creds
 
 log = logging.getLogger("koopa.darkweb.collectors")
@@ -128,9 +135,14 @@ class RansomwareFeedCollector:
 
 @register
 class OnionWatchCollector:
+    """Fetch live ransomware leak-site indexes over Tor and match victims to assets.
+
+    Sites: ``config.sites_path`` (JSON list) or, by default, ransomware.live's group list.
+    """
+
     name = "darkweb.onion-watch"
     module = Module.DARKWEB
-    schedule = "30 4 * * *"
+    schedule = "30 */4 * * *"
 
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         settings = effective_config(ctx.config)
@@ -138,16 +150,25 @@ class OnionWatchCollector:
             raise NotConfigured(
                 "darkweb.onion-watch needs KOOPA_DARKWEB_TOR_ENABLED=true and a SOCKS proxy"
             )
-        fetcher = make_onion_fetcher(ctx.config)
-        sites = load_leak_sites(ctx.config.get("sites_path") if ctx.config else None)
+        cfg = ctx.config or {}
+        fetcher = make_onion_fetcher(cfg)
+        if cfg.get("sites_path") or cfg.get("fake"):
+            sites = load_leak_sites(cfg.get("sites_path"))
+        else:
+            sites = await fetch_leak_sites(settings)
+        if len(sites) > settings.onion_max_sites:
+            sites = random.sample(sites, settings.onion_max_sites)
         matcher = matcher_from_snapshot(ctx.assets)
         all_records = []
-        for site in sites:
-            try:
-                html = await fetcher.fetch_index(site.onion)
-            except Exception:
-                log.warning("onion fetch failed for %s", site.name, exc_info=True)
-                continue
+        sem = asyncio.Semaphore(max(1, settings.onion_concurrency))
+
+        async def _one(site) -> None:
+            async with sem:
+                try:
+                    html = await fetcher.fetch_index(site.onion)
+                except Exception as exc:
+                    log.info("onion fetch failed for %s: %s", site.name, type(exc).__name__)
+                    return
             all_records.extend(
                 parse_index_html(
                     html,
@@ -156,6 +177,13 @@ class OnionWatchCollector:
                     snippet_max=settings.snippet_max_chars,
                 )
             )
+
+        # Hard deadline: slow onions are dropped, what came back is still ingested.
+        tasks = [asyncio.create_task(_one(s)) for s in sites]
+        _, pending = await asyncio.wait(tasks, timeout=settings.onion_deadline)
+        for t in pending:
+            t.cancel()
+        log.info("onion-watch: %d/%d sites finished in time", len(tasks) - len(pending), len(tasks))
         async with tenant_session(ctx.tenant_id) as session:
             stats = await service.ingest_records(
                 session, ctx.tenant_id, all_records, matcher, emit_events=True

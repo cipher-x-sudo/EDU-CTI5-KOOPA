@@ -36,6 +36,11 @@ class DarkwebSettings(BaseSettings):
     tor_socks: str = "socks5h://127.0.0.1:9050"
     tor_max_bytes: int = 512_000
     tor_timeout: float = 45.0
+    # onion-watch: leak sites from ransomware.live's group list (live onion DLS only).
+    # Each run checks a random batch so a run fits the scheduler timeout; every 4h covers all daily.
+    onion_max_sites: int = 24
+    onion_concurrency: int = 6
+    onion_deadline: float = 220.0
     # OnionSearch CLI (GPL-3.0, external process; needs Tor)
     onionsearch_path: str = "onionsearch"
     onionsearch_limit: int = 1

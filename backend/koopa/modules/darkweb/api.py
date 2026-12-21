@@ -19,7 +19,7 @@ from koopa.modules.darkweb import service
 from koopa.modules.darkweb.feed import make_feed
 from koopa.modules.darkweb.import_parse import parse_import_bytes
 from koopa.modules.darkweb.models import DarkwebMention
-from koopa.modules.darkweb.settings import get_darkweb_settings, telegram_creds
+from koopa.modules.darkweb.settings import get_darkweb_settings
 from koopa.security import Principal
 
 router = APIRouter(prefix="/v1/darkweb", tags=["darkweb"])
@@ -36,23 +36,44 @@ class ImportResult(BaseModel):
     rejected_near_misses: list[dict[str, str]]
 
 
-def _sources_status() -> dict[str, Any]:
+_SOURCE_COLLECTORS = {
+    "ransomware_feed": "darkweb.ransomware-feed",
+    "onion_watch": "darkweb.onion-watch",
+    "onion_search": "darkweb.onion-search",
+    "telegram": "darkweb.telegram",
+    "keyword_feed": "darkweb.keyword-feed",
+}
+
+
+async def _sources_status(session: AsyncSession) -> dict[str, Any]:
+    """On = enabled for this tenant and configured (same readiness check as Collectors)."""
+    from koopa.collectors.readiness import collector_need
+    from koopa.core.models import CollectorSchedule
+
     settings = get_darkweb_settings()
-    api_id, api_hash = telegram_creds({})
-    return {
-        "ransomware_feed": True,
-        "ransomwatch_legacy": settings.ransomwatch_enabled,
-        "onion_watch": settings.tor_enabled,
-        "telegram": bool(api_id and api_hash),
-        "keyword_feed": True,
-        "tor_enabled": settings.tor_enabled,
-        "min_confidence": settings.min_confidence,
+    rows = await session.execute(
+        select(
+            CollectorSchedule.collector_name, CollectorSchedule.enabled, CollectorSchedule.config
+        ).where(CollectorSchedule.collector_name.in_(_SOURCE_COLLECTORS.values()))
+    )
+    live = {
+        name
+        for name, on, cfg in rows.all()
+        if on and collector_need(name, config=dict(cfg or {})) is None
     }
+    out: dict[str, Any] = {key: name in live for key, name in _SOURCE_COLLECTORS.items()}
+    out["ransomwatch_legacy"] = settings.ransomwatch_enabled
+    out["tor_enabled"] = settings.tor_enabled
+    out["min_confidence"] = settings.min_confidence
+    return out
 
 
 @router.get("/status")
-async def darkweb_status(_: Principal = Depends(require(Role.VIEWER))) -> dict[str, Any]:
-    return {"sources": _sources_status()}
+async def darkweb_status(
+    _: Principal = Depends(require(Role.VIEWER)),
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, Any]:
+    return {"sources": await _sources_status(session)}
 
 
 @router.get("/mentions")

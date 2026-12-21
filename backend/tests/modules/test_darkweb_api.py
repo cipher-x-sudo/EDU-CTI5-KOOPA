@@ -88,3 +88,24 @@ async def test_onion_not_configured_when_tor_off():
     )
     with pytest.raises(NotConfigured, match="TOR_ENABLED"):
         _ = [e async for e in col.run(ctx)]
+
+
+async def test_onion_watch_fetches_sites_concurrently_and_matches(client):
+    from koopa.db import tenant_session
+    from koopa.scheduler.service import tenant_assets_snapshot
+
+    await _asset(client, type="domain", value="demopayments.example.invalid", criticality=5)
+    async with tenant_session(client.tenant_id) as s:
+        assets = await tenant_assets_snapshot(s)
+    page = "<ul><li>Demo Payments Ltd | demopayments.example.invalid</li></ul>"
+    ctx = CollectorContext(
+        tenant_id=client.tenant_id,
+        assets=assets,
+        config={
+            "fake": True,
+            # example-leak-a has a page; example-leak-b has none and must just be skipped.
+            "pages": {"http://exampleleakaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.onion/": page},
+        },
+    )
+    events = [e async for e in OnionWatchCollector().run(ctx)]
+    assert len(events) >= 1

@@ -55,6 +55,32 @@ def load_leak_sites(path: str | Path | None = None) -> list[LeakSite]:
     return out
 
 
+def leak_sites_from_groups(groups: list[dict[str, Any]]) -> list[LeakSite]:
+    """Live, enabled onion data-leak sites from ransomware.live ``/groups``."""
+    out: list[LeakSite] = []
+    seen: set[str] = set()
+    for g in groups:
+        for loc in g.get("locations") or []:
+            fqdn = str(loc.get("fqdn") or "")
+            if not (loc.get("available") and loc.get("enabled") and loc.get("type") == "DLS"):
+                continue
+            if not fqdn.endswith(".onion") or fqdn in seen:
+                continue
+            seen.add(fqdn)
+            url = str(loc.get("slug") or f"http://{fqdn}/")
+            out.append(LeakSite(name=str(g.get("name") or fqdn), onion=url))
+    return out
+
+
+async def fetch_leak_sites(settings: DarkwebSettings) -> list[LeakSite]:
+    url = f"{settings.ransomware_base.rstrip('/')}/groups"
+    headers = {"User-Agent": settings.user_agent, "Accept": "application/json"}
+    async with httpx.AsyncClient(timeout=settings.http_timeout) as client:
+        resp = await client.get(url, headers=headers)
+        resp.raise_for_status()
+        return leak_sites_from_groups(resp.json())
+
+
 def _ensure_onion_url(url: str) -> str:
     host = urlparse(url).hostname or ""
     if not host.endswith(".onion"):

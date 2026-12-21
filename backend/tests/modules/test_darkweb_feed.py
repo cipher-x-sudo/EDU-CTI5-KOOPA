@@ -73,3 +73,38 @@ def test_dls_monitor_rows_prefer_ransomware_live_on_dedupe():
     out = dedupe_victims([dls, live])
     assert len(out) == 1
     assert out[0].source == "ransomware.live"
+
+
+def test_leak_sites_from_ransomware_live_groups():
+    from koopa.modules.darkweb.onion import leak_sites_from_groups
+
+    groups = [
+        {
+            "name": "akira",
+            "locations": [
+                {
+                    "fqdn": "akiraaa.onion",
+                    "slug": "http://akiraaa.onion/",
+                    "type": "DLS",
+                    "available": True,
+                    "enabled": True,
+                },
+                {"fqdn": "akirafiles.onion", "type": "Files", "available": True, "enabled": True},
+                {"fqdn": "akiradown.onion", "type": "DLS", "available": False, "enabled": True},
+            ],
+        },
+        {
+            "name": "clearnet",
+            "locations": [
+                {"fqdn": "leaks.example", "type": "DLS", "available": True, "enabled": True}
+            ],
+        },
+        {
+            "name": "dup",
+            "locations": [
+                {"fqdn": "akiraaa.onion", "type": "DLS", "available": True, "enabled": True}
+            ],
+        },
+    ]
+    sites = leak_sites_from_groups(groups)
+    assert [(s.name, s.onion) for s in sites] == [("akira", "http://akiraaa.onion/")]
