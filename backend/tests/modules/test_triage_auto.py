@@ -32,7 +32,11 @@ async def test_auto_triage_marks_and_rescores(client):
         return {
             "verdict": "malicious",
             "score": 75,
-            "factors": [{"signal": "safe_browsing_match", "weight": 40, "detail": "x"}],
+            "factors": [
+                {"signal": "safe_browsing_match", "weight": 40, "detail": "x"},
+                {"signal": "virustotal_malicious", "weight": 35},
+                {"signal": "hudsonrock_infostealer", "weight": 20},  # not reputation
+            ],
             "sources_ok": ["google_safe_browsing"],
         }
 
@@ -47,7 +51,7 @@ async def test_auto_triage_marks_and_rescores(client):
     async with tenant_session(client.tenant_id) as s:
         f = await s.get(Finding, fid)
         assert f.evidence["triage"]["verdict"] == "malicious"
-        assert f.evidence["triage"]["factors"] == [{"signal": "safe_browsing_match", "weight": 40}]
+        assert f.evidence["triage"]["score"] == 75
         assert f.risk_score > before
         assert "reputation_malicious" in f.risk_factors["signals"]
 
@@ -55,3 +59,20 @@ async def test_auto_triage_marks_and_rescores(client):
     col2 = AutoTriageCollector(triage=fake_triage)
     _ = [e async for e in col2.run(ctx)]
     assert col2.stats["checked"] == 0
+
+
+def test_reputation_verdict_ignores_typosquat_and_infostealer():
+    from koopa.modules.triage.collectors import _public_platform, reputation_verdict
+
+    own_site = [
+        {"signal": "typosquat", "weight": 20},
+        {"signal": "hudsonrock_infostealer", "weight": 20},
+        {"signal": "leakix_events", "weight": 12},
+    ]
+    assert reputation_verdict(own_site) == ("clean", 0)
+    assert reputation_verdict([{"signal": "virustotal_malicious", "weight": 35}]) == (
+        "suspicious",
+        35,
+    )
+    assert _public_platform("https://www.youtube.com/watch?v=x")
+    assert not _public_platform("jazzcash-pay.top")

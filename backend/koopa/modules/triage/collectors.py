@@ -2,7 +2,8 @@
 
 Each run takes the open findings whose primary entity is a domain or URL and that were
 never triaged (or not in ``recheck_days``), highest risk first, at most ``max_findings``.
-The verdict lands in ``finding.evidence["triage"]``; a malicious/suspicious verdict adds a
+The verdict (reputation signals only) lands in ``finding.evidence["triage"]``; a
+malicious/suspicious verdict adds a
 reputation signal and the finding is rescored (never lowered). It emits no new findings.
 """
 
@@ -12,12 +13,14 @@ import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
 from koopa.bus import publish_finding_change
 from koopa.collectors import CollectorContext, register
+from koopa.core.graph.graph import PUBLIC_PLATFORMS
 from koopa.core.models import Entity, Finding
 from koopa.core.models.enums import EntityType, FindingStatus, Module
 from koopa.core.pipeline.events import RawEvent
@@ -38,6 +41,40 @@ CATEGORIES = (
 )
 OPEN = (FindingStatus.NEW.value, FindingStatus.TRIAGED.value, FindingStatus.IN_PROGRESS.value)
 VERDICT_SIGNAL = {"malicious": "reputation_malicious", "suspicious": "reputation_suspicious"}
+# Signals that say the site itself is bad. Left out: typosquat (why the finding exists),
+# infostealer/LeakIX hits (victims' saved logins for the site; true for every big site).
+REPUTATION_SIGNALS = frozenset(
+    {
+        "virustotal_malicious",
+        "virustotal_suspicious",
+        "safe_browsing_match",
+        "urlhaus_listed",
+        "threatfox_match",
+        "urlscan_malicious",
+        "phaas_tracker_listed",
+        "abuseipdb_high",
+        "abuseipdb_medium",
+        "feodo_listed",
+        "new_domain",
+        "recent_domain",
+        "fast_flux_dns",
+        "idn_homograph",
+    }
+)
+
+
+def reputation_verdict(factors: list[dict[str, Any]]) -> tuple[str, int]:
+    score = min(100, sum(int(f["weight"]) for f in factors if f["signal"] in REPUTATION_SIGNALS))
+    return ("malicious" if score >= 60 else "suspicious" if score >= 25 else "clean"), score
+
+
+def _host(value: str) -> str:
+    return (urlsplit(value if "://" in value else f"http://{value}").hostname or "").lower()
+
+
+def _public_platform(value: str) -> bool:
+    host = _host(value)
+    return any(host == p or host.endswith("." + p) for p in PUBLIC_PLATFORMS)
 
 
 def _brand_terms(assets: list[dict[str, Any]]) -> list[str]:
@@ -107,6 +144,8 @@ class AutoTriageCollector:
             checked = ((evidence or {}).get("triage") or {}).get("checked_at")
             if checked and datetime.fromisoformat(checked) > recheck:
                 continue
+            if _public_platform(value):
+                continue  # youtube.com/facebook.com etc. are not the threat
             todo.append((fid, value))
             if len(todo) >= limit:
                 break
@@ -120,7 +159,8 @@ class AutoTriageCollector:
             except Exception:
                 log.warning("auto-triage failed for %s", value, exc_info=True)
                 continue
-            verdict = str(result.get("verdict") or "unknown")
+            factors = result.get("factors") or []
+            verdict, rep_score = reputation_verdict(factors)
             self.stats["checked"] += 1
             if verdict in VERDICT_SIGNAL:
                 self.stats[verdict] += 1
@@ -133,10 +173,9 @@ class AutoTriageCollector:
                     "triage": {
                         "checked_at": datetime.now(UTC).isoformat(),
                         "verdict": verdict,
-                        "score": result.get("score"),
+                        "score": rep_score,
                         "factors": [
-                            {"signal": x["signal"], "weight": x["weight"]}
-                            for x in result.get("factors") or []
+                            {"signal": x["signal"], "weight": x["weight"]} for x in factors
                         ],
                         "sources_ok": result.get("sources_ok") or [],
                     },
