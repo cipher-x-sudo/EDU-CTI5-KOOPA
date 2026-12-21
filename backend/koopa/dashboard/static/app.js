@@ -1062,13 +1062,12 @@ async function pageSurface(el) {
       <div class="card span2"><h2>Host inventory</h2><div id="sfinv">${skel()}</div></div>
     </div>
     <div class="card" style="margin-bottom:16px" id="sfdrawer"></div>
-  <div class="grid g2">
-      <div class="card"><h2>Exposures</h2><div id="sfexps">${skel()}</div></div>
-      <div class="card"><h2>Email security preview</h2>
-        <form class="row" id="sfem"><input class="grow" name="domain" placeholder="company.com" required>
-          <button type="submit">Check DNS</button></form>
-        <div id="sfemout" class="small" style="margin-top:8px"></div></div>
-    </div>`;
+    <div class="card"><h2>Exposures</h2><div id="sfexps">${skel()}</div></div>
+    <details class="card" style="margin-top:16px"><summary><b>Manual tools</b> <span class="muted small">one-off checks; the collectors run on their own</span></summary>
+      <h3 style="margin-top:12px">Email security preview</h3>
+      <form class="row" id="sfem"><input class="grow" name="domain" placeholder="company.com" required>
+        <button type="submit">Check DNS</button></form>
+      <div id="sfemout" class="small" style="margin-top:8px"></div></details>`;
 
   const showHost = async (id) => {
     const d = await api(`/v1/surface/hosts/${id}`);
@@ -1109,7 +1108,7 @@ async function pageSurface(el) {
         <td class="mono small">${(h.addresses || []).slice(0, 2).map(esc).join(", ")}</td>
         <td>${h.stale ? '<span class="pill sev-medium">yes</span>' : "—"}</td>
         <td class="muted small">${ago(h.last_seen)}</td></tr>`).join("")}
-      </tbody></table>` : emptyHtml("No hosts yet. Run the surface collectors or seed the demo data.", COLLECTORS);
+      </tbody></table>` : emptyHtml("No hosts yet. Run the surface collectors.", COLLECTORS);
     $$("[data-hid]", $("#sfinv")).forEach((r) => r.onclick = () => showHost(r.dataset.hid));
 
     $("#sfexps").innerHTML = (exps.items || []).length ? `<table><thead><tr><th>Category</th><th>Title</th><th>KEV</th><th>EPSS</th><th>When</th></tr></thead><tbody>
@@ -1599,26 +1598,27 @@ async function pageDarkWeb(el) {
 
 async function pageIdentity(el) {
   el.innerHTML = header("Identity Exposure", "Stealer logs, session cookies and secret leaks. Identities stay masked until an analyst reveals them") + `
-    <div class="grid g2" style="margin-bottom:16px">
-      <div class="card"><h2>Sources</h2><div id="istatus">${skel()}</div>
-        <h3 style="margin-top:12px">Hudson Rock domain check</h3>
-        <form class="row" id="ihr"><input class="grow" name="domain" placeholder="company.com" required>
-          <button type="submit">Check</button></form>
-        <div id="ihrout" style="margin-top:8px"></div></div>
-      <div class="card"><h2>Import stealer log</h2>
-        <p class="muted small">Upload a combo list or Passwords.txt zip. Plaintext never appears in list views.</p>
-        <form id="iimp"><input type="file" name="file" required>
-          <label class="row" style="margin-top:8px;align-items:center;gap:6px"><input type="checkbox" name="require_match" checked> Require asset match</label>
-          <button type="submit" style="margin-top:8px">Import</button></form>
-        <div id="iimpout" style="margin-top:8px"></div></div>
-    </div>
+    <div class="card" style="margin-bottom:16px"><h2>Sources</h2><div id="istatus">${skel()}</div></div>
     <div class="card" style="margin-bottom:16px"><h2>Exposed people</h2><div id="ipeople">${skel()}</div></div>
     <div class="card"><div class="row" style="justify-content:space-between;align-items:center">
       <h2>Exposures</h2>
       <select id="icat"><option value="">All categories</option>
         ${["leaked-credential","infostealer-infection","session-cookie-exposure","breach-exposure","secret-leak","vip-exposure"].map((c) => `<option value="${c}">${label(c)}</option>`).join("")}
       </select></div>
-      <div id="iexps">${skel()}</div></div>`;
+      <div id="iexps">${skel()}</div></div>
+    <details class="card" style="margin-top:16px"><summary><b>Manual tools</b> <span class="muted small">one-off checks; the collectors above run on their own</span></summary>
+      <div class="grid g2" style="margin-top:12px">
+        <div><h3>Hudson Rock domain check</h3>
+          <form class="row" id="ihr"><input class="grow" name="domain" placeholder="company.com" required>
+            <button type="submit">Check</button></form>
+          <div id="ihrout" style="margin-top:8px"></div></div>
+        <div><h3>Import stealer log</h3>
+          <p class="muted small">Upload a combo list or Passwords.txt zip. Plaintext never appears in list views.</p>
+          <form id="iimp"><input type="file" name="file" required>
+            <label class="row" style="margin-top:8px;align-items:center;gap:6px"><input type="checkbox" name="require_match" checked> Require asset match</label>
+            <button type="submit" style="margin-top:8px">Import</button></form>
+          <div id="iimpout" style="margin-top:8px"></div></div>
+      </div></details>`;
 
   const statusBox = $("#istatus");
   const peopleBox = $("#ipeople");
@@ -1960,9 +1960,10 @@ function aiReport(r) {
 
 async function pageAIThreats(el) {
   el.innerHTML = header("AI Threat Intelligence", "Malicious models and packages, typosquats and prompt injection in your AI supply chain") + `
-    <div class="tabs"><button class="on" data-tab="model">Model repo</button><button data-tab="package">Package</button><button data-tab="file">Model file</button>
-      <button data-tab="squat">Typosquats</button><button data-tab="inject">Prompt injection</button><button data-tab="watch">Watchlist</button><button data-tab="history">History</button></div>
-    <div data-pane="model" class="card"><h2>Scan a Hugging Face model</h2>
+    <div class="tabs"><button class="on" data-tab="history">Scan results</button><button data-tab="watch">Watchlist</button>
+      <span class="muted small" style="align-self:center;margin:0 6px">Manual scans:</span><button data-tab="model">Model repo</button><button data-tab="package">Package</button><button data-tab="file">Model file</button>
+      <button data-tab="squat">Typosquats</button><button data-tab="inject">Prompt injection</button></div>
+    <div data-pane="model" class="card hidden"><h2>Scan a Hugging Face model</h2>
       <p class="muted small">Checks pickle weights for code execution, custom <code>trust_remote_code</code> Python, the model card for prompt injection, and owners imitating known labs. Large files are read with range requests.</p>
       <form class="row" id="mdf"><input class="grow" name="repo" placeholder="owner/model or https://huggingface.co/…" required>
         <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit" checked> create finding</label><button>Scan</button></form>
@@ -1990,7 +1991,7 @@ async function pageAIThreats(el) {
       <form class="row" id="wf"><select name="ecosystem"><option value="pypi">PyPI</option><option value="npm">npm</option><option value="huggingface">Hugging Face</option></select>
         <input class="grow" name="name" placeholder="package or owner/model" required><input class="grow" name="notes" placeholder="notes (optional)"><button>Add</button></form>
       <div id="wlist" style="margin-top:12px"></div></div>
-    <div data-pane="history" class="card hidden"><div id="hist"></div></div>`;
+    <div data-pane="history" class="card"><div id="hist">${skel()}</div></div>`;
   $$("[data-tab]", el).forEach((b) => b.onclick = () => {
     $$("[data-tab]", el).forEach((x) => x.classList.toggle("on", x === b));
     $$("[data-pane]", el).forEach((p) => p.classList.toggle("hidden", p.dataset.pane !== b.dataset.tab));
@@ -2059,6 +2060,7 @@ async function pageAIThreats(el) {
       bindFindingLinks(body);
     });
   }
+  loadHistory();
 }
 
 // ------------------------------------------------------------------ alerts
