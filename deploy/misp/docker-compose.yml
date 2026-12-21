@@ -1,8 +1,8 @@
 # MISP for receiving KOOPA's sharing pushes (separate stack, joins KOOPA's network).
-# Trimmed from MISP/misp-docker (GPL-3.0, compatible with AGPL-3.0) at the last release with
-# nginx inside misp-core.
-#   cd deploy/misp && cp .env.example .env   (fill the secrets)  && docker compose up -d
-# UI: https://localhost:18443 (self-signed). KOOPA reaches it as https://misp (allowlisted host).
+# Trimmed from MISP/misp-docker (GPL-3.0, compatible with AGPL-3.0); the web front is a small
+# local nginx build (./nginx) instead of misp-docker's source-cloning one.
+#   cd deploy/misp && cp .env.example .env   (fill the secrets)  && docker compose up -d --build
+# UI: http://localhost:18480. KOOPA reaches it as http://misp (allowlisted host). Lab only: plain HTTP.
 name: koopa-misp
 
 services:
@@ -36,7 +36,8 @@ services:
     image: ghcr.io/misp/misp-docker/misp-modules:v3.0.9
     restart: unless-stopped
     healthcheck:
-      test: curl -sf http://localhost:6666/healthcheck || exit 1
+      # the modules image has no curl
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:6666/healthcheck')"]
       interval: 10s
       retries: 20
 
@@ -47,14 +48,13 @@ services:
       db: {condition: service_healthy}
       redis: {condition: service_healthy}
       misp-modules: {condition: service_healthy}
-    ports: ["18443:443"]
     volumes:
       - misp_configs:/var/www/MISP/app/Config/
       - misp_logs:/var/www/MISP/app/tmp/logs/
       - misp_files:/var/www/MISP/app/files/
       - misp_gnupg:/var/www/MISP/.gnupg/
     environment:
-      BASE_URL: https://localhost:18443
+      BASE_URL: http://localhost:18480
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       ADMIN_KEY: ${ADMIN_KEY}
@@ -68,6 +68,13 @@ services:
       MYSQL_DATABASE: misp
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  misp-web:
+    build: ./nginx
+    restart: unless-stopped
+    depends_on:
+      misp-core: {condition: service_healthy}
+    ports: ["18480:80"]
     networks:
       default: {}
       koopa:
