@@ -3,5 +3,6 @@
 FROM ghcr.io/misp/misp-docker/misp-core:v2.5.54 AS core
 
 FROM nginx:1.27-alpine
-COPY --from=core /var/www/MISP/app/webroot /var/www/MISP/app/webroot
+# Upstream files are www-data only (0550); nginx runs as another user and must read them.
+COPY --from=core --chmod=755 /var/www/MISP/app/webroot /var/www/MISP/app/webroot
 COPY default.conf /etc/nginx/conf.d/default.conf
