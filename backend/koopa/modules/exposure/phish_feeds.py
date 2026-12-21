@@ -22,7 +22,10 @@ OPENPHISH_URL = "https://openphish.com/feed.txt"
 URLHAUS_RECENT = "https://urlhaus-api.abuse.ch/v1/urls/recent/"
 DESTROYLIST_URL = "https://raw.githubusercontent.com/phishdestroy/destroylist/main/list.txt"
 PHISHING_DB_LINKS_URL = "https://phish.co.za/latest/phishing-links-ACTIVE.txt"
-PHISHING_DB_DOMAINS_URL = "https://phish.co.za/latest/phishing-domains-ACTIVE.txt"
+PHISHING_DB_DOMAINS_URL = (
+    "https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/"
+    "phishing-domains-ACTIVE.txt"
+)
 DEFAULT_FEEDS = ("openphish", "destroylist", "phishing-database")
 MAX_FEED_BYTES = 15_000_000
 MAX_FEED_LINES = 400_000
@@ -253,35 +256,51 @@ async def collect_phish_hits(
                 PhishHit(entry=entry, host=host, source=source, matched_terms=matched, kind=kind)
             )
 
-    if "openphish" in sources:
-        urls, err = await fetch_openphish(timeout=timeout, user_agent=user_agent)
+    # Download every feed at once: a few MB each, so sequential fetches overran the run limit.
+    async def none() -> tuple[list[str], str | None]:
+        return [], None
+
+    want = {
+        "openphish": "openphish" in sources,
+        "destroylist": "destroylist" in sources,
+        "phishing-database": "phishing-database" in sources,
+    }
+    (urls, err), (dl_domains, dl_err), (links, lerr), (pdb_domains, derr) = await asyncio.gather(
+        fetch_openphish(timeout=timeout, user_agent=user_agent) if want["openphish"] else none(),
+        fetch_destroylist(timeout=timeout, user_agent=user_agent)
+        if want["destroylist"]
+        else none(),
+        fetch_phishing_database_links(timeout=timeout, user_agent=user_agent)
+        if want["phishing-database"]
+        else none(),
+        fetch_phishing_database_domains(timeout=timeout, user_agent=user_agent)
+        if want["phishing-database"]
+        else none(),
+    )
+
+    if want["openphish"]:
         if err:
             notes.append(err)
         else:
             notes.append(f"openphish: {len(urls)} urls")
             add(urls, source="openphish", kind="url")
 
-    if "destroylist" in sources:
-        domains, err = await fetch_destroylist(timeout=timeout, user_agent=user_agent)
-        if err:
-            notes.append(err)
+    if want["destroylist"]:
+        if dl_err:
+            notes.append(dl_err)
         else:
-            notes.append(f"destroylist: {len(domains)} domains")
-            add(domains, source="destroylist", kind="domain")
+            notes.append(f"destroylist: {len(dl_domains)} domains")
+            add(dl_domains, source="destroylist", kind="domain")
 
-    if "phishing-database" in sources:
-        links, lerr = await fetch_phishing_database_links(timeout=timeout, user_agent=user_agent)
-        domains, derr = await fetch_phishing_database_domains(
-            timeout=timeout, user_agent=user_agent
-        )
+    if want["phishing-database"]:
         if lerr:
             notes.append(lerr)
         if derr:
             notes.append(derr)
         if not lerr or not derr:
-            notes.append(f"phishing-database: {len(links)} urls, {len(domains)} domains")
+            notes.append(f"phishing-database: {len(links)} urls, {len(pdb_domains)} domains")
         add(links, source="phishing-database", kind="url")
-        add(domains, source="phishing-database", kind="domain")
+        add(pdb_domains, source="phishing-database", kind="domain")
 
     auth = str(
         cfg.get("urlhaus_auth_key") or os.environ.get("KOOPA_URLHAUS_AUTH_KEY") or ""
