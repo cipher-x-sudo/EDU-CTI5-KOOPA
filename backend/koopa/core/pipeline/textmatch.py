@@ -56,11 +56,16 @@ _CONFUSABLES = {
 _MULTI = (("rn", "m"), ("vv", "w"), ("cl", "d"))
 
 
+_CONFUSABLE_TABLE = str.maketrans(_CONFUSABLES)
+
+
 def skeleton(text: str) -> str:
     """Collapse visually similar strings to the same form ('hbI-0nline' -> 'hbl-online')."""
-    text = unicodedata.normalize("NFKD", text.casefold())
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    text = "".join(_CONFUSABLES.get(c, c) for c in text)
+    text = text.casefold()
+    if not text.isascii():  # NFKD and combining marks only matter outside ASCII
+        text = unicodedata.normalize("NFKD", text)
+        text = "".join(c for c in text if not unicodedata.combining(c))
+    text = text.translate(_CONFUSABLE_TABLE)
     for src, dst in _MULTI:
         text = text.replace(src, dst)
     return text

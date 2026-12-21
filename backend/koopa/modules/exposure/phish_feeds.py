@@ -7,6 +7,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -56,13 +57,19 @@ def _short_skeleton(text: str) -> str:
     return text.casefold().translate(_DIGIT_LOOKALIKE)
 
 
+@lru_cache(maxsize=256)
+def _term_forms(term: str) -> tuple[str, str, str]:
+    """casefold, skeleton and compact forms of a term; cached because feeds hold ~400k entries."""
+    t_cf = term.casefold().strip()
+    t_sk = skeleton(t_cf).replace("-", "")
+    return t_cf, t_sk, re.sub(r"[\s\-_.]+", "", t_sk)
+
+
 def _match_host_path(host: str, path: str, term: str) -> bool:
     """Match a brand term against host + path only (query strings are noise)."""
-    t_cf = term.casefold().strip()
+    t_cf, t_sk, t_compact = _term_forms(term)
     if len(t_cf) < 3:
         return False
-    t_sk = skeleton(t_cf).replace("-", "")
-    t_compact = re.sub(r"[\s\-_.]+", "", t_sk)
     if len(t_compact) < 4:
         # Short terms (HBL, UBL): boundary match on host labels / path tokens only.
         t_short = re.sub(r"[^0-9a-z]+", "", _short_skeleton(t_cf))

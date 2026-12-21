@@ -382,3 +382,37 @@ async def test_ct_stream_hard_timeout_cancels_hung_source():
     # Soft remaining() never runs; hard cap is max_run + 5 ≈ 5.2s.
     assert elapsed < 8.0
     assert col.source_error and "timeout after" in col.source_error
+
+
+async def test_certstream_listen_window_end_is_not_a_failure(monkeypatch):
+    """A live certstream never ends; reaching the listen window after certificates is ok."""
+    import asyncio
+
+    hit = CTEntry(
+        domains=["meezan-window-hit.top"],
+        fingerprint="ab" * 32,
+        issuer="Test",
+        not_before=datetime(2026, 1, 1, tzinfo=UTC),
+    )
+
+    class LiveStream:
+        async def entries(self):
+            while True:
+                yield hit
+                await asyncio.sleep(0.05)
+
+    col = CTStreamCollector()
+
+    async def resolve(cfg, ctx, remaining):
+        return LiveStream(), "certstream"
+
+    monkeypatch.setattr(col, "_resolve_source", resolve)
+    ctx = CollectorContext(
+        tenant_id=uuid.uuid4(),
+        assets=ASSETS,
+        config={"ct_min_score": 0.7, "ct_max_run_seconds": 0.3, "ct_backend": "certstream"},
+    )
+    events = [e async for e in col.run(ctx)]
+    assert [e.observables[0].value for e in events] == ["meezan-window-hit.top"]
+    assert col.stats["certificates"] > 1
+    assert any("listened" in n for n in col.notes)

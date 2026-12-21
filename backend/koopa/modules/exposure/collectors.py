@@ -444,6 +444,12 @@ class CTStreamCollector:
         except TimeoutError:
             timed_out = True
 
+        if timed_out and backend == "certstream" and self.stats["certificates"]:
+            # A live stream never ends on its own: reaching the listen window is a normal finish.
+            timed_out = False
+            self.notes.append(
+                f"certstream: listened {int(max_run)}s, {self.stats['certificates']} certificates"
+            )
         if timed_out:
             label = backend if backend != "injected" else "ct-stream"
             msg = f"{label} timeout after {int(max_run)}s"
