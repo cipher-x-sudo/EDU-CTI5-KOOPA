@@ -122,8 +122,15 @@ async def test_inspect_collector_stores_verdict_and_rescores(client):
         assert ins["status"] == "ok" and ins["ai"]["risk"] == "critical"
         assert ins["exfil_hosts"] == ["api.telegram.org"]
         assert ins["screenshot"].startswith("data:image/jpeg;base64,")
-        assert f.risk_score > before
-        assert "page_phishing" in f.risk_factors["signals"]
+        assert f.risk_score == 90 > before and f.severity == "critical"
+        assert f.risk_factors["ai_risk"] == "critical"
+        assert f.risk_factors["pre_ai_score"] == before
+
+    # A re-sighting of the same domain keeps the AI score instead of the rule score.
+    [again] = (await client.post("/v1/events?mode=sync", json=[event])).json()
+    assert again["finding_id"] == fid
+    f2 = (await client.get(f"/v1/findings/{fid}")).json()
+    assert (f2["risk_score"], f2["severity"], f2["occurrences"]) == (90, "critical", 2)
 
     # Checked within recheck_days: not opened again.
     col2 = SandboxInspectCollector(client=FakeClient(), provider=FakeProvider())
@@ -155,3 +162,36 @@ async def test_inspect_collector_marks_challenge_pages_blocked(client):
         f = await s.get(Finding, res["finding_id"])
         assert f.evidence["inspection"]["status"] == "blocked"
         assert "ai" not in f.evidence["inspection"]
+
+
+async def test_ai_none_closes_false_positive_and_lowers_score(client):
+    assert (await client.post("/v1/assets", json=ASSETS[1])).status_code == 201
+    event = {
+        "source": "test",
+        "module": "brand",
+        "category": "dork-hit",
+        "observables": [{"type": "url", "value": "https://cooking-blog.example.org/meezan"}],
+    }
+    [res] = (await client.post("/v1/events?mode=sync", json=[event])).json()
+    benign = {**VERDICT, "kind": "unrelated_legit", "impersonates_brand": False, "risk": "none"}
+
+    def page(url):
+        return sandbox.PageCapture(url=url, title="Recipes", text="Halwa recipe")
+
+    async with tenant_session(client.tenant_id) as s:
+        assets = await tenant_assets_snapshot(s)
+    ctx = CollectorContext(tenant_id=client.tenant_id, assets=assets, config={})
+    fake = FakeProvider([FakeProvider.json(benign)])
+    col = SandboxInspectCollector(client=FakeClient(page=page), provider=fake)
+    _ = [e async for e in col.run(ctx)]
+    assert '"reputation": null' in fake.requests[0].messages[0]["content"][0]["text"]
+    f = (await client.get(f"/v1/findings/{res['finding_id']}")).json()
+    assert (f["status"], f["risk_score"], f["severity"]) == ("false_positive", 5, "info")
+
+
+def test_low_confidence_verdict_is_only_stored():
+    from koopa.modules.triage.collectors import apply_ai_verdict
+
+    f = Finding(risk_score=60, severity="high", status="new", risk_factors={})
+    assert not apply_ai_verdict(f, {**VERDICT, "risk": "none", "confidence": 0.3})
+    assert (f.risk_score, f.status, f.risk_factors) == (60, "new", {})

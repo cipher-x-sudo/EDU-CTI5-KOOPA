@@ -289,16 +289,18 @@ async def process_event(
         last_seen=seen,
     )
     ex = stmt.excluded
+    # triage.inspect's AI verdict is the final score; a re-sighting must not undo it.
+    ai_set = Finding.risk_factors.has_key("ai_risk")
     stmt = stmt.on_conflict_do_update(
         index_elements=[Finding.tenant_id, Finding.dedupe_key],
         set_={
             "occurrences": Finding.occurrences + 1,
             "last_seen": func.greatest(Finding.last_seen, ex.last_seen),
             "evidence": Finding.evidence.op("||")(ex.evidence),
-            "risk_score": ex.risk_score,
-            "severity": ex.severity,
+            "risk_score": case((ai_set, Finding.risk_score), else_=ex.risk_score),
+            "severity": case((ai_set, Finding.severity), else_=ex.severity),
             "confidence": ex.confidence,
-            "risk_factors": ex.risk_factors,
+            "risk_factors": case((ai_set, Finding.risk_factors), else_=ex.risk_factors),
             "match": ex.match,
             # a resolved finding that shows up again is reopened
             "status": case(
@@ -329,6 +331,8 @@ async def process_event(
     elif previous is not None:
         if prev_status == FindingStatus.RESOLVED.value:
             change_kind = "reopened"
+        elif "ai_risk" in (previous.risk_factors or {}):
+            pass  # AI-set severity is kept, so nothing escalated
         elif _SEVERITY_RANK.get(r.severity.value, -1) > _SEVERITY_RANK.get(prev_severity or "", -1):
             change_kind = "escalated"
 

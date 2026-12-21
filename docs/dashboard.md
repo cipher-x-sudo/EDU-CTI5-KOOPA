@@ -20,12 +20,11 @@ screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`
 | Campaign Graph | Campaign clusters and an interactive entity graph (drag nodes, click to expand), entity search |
 | Brand Protection | Brand-module summary cards (lookalike domains, phishing URLs, phishing pages, social impersonation, fake apps, news mentions) with Run buttons, latest brand findings, suspicious-URL analysis |
 | News & Mentions | Brand mentions in public news (Google News RSS + custom feeds), run news check |
-| Triage | URL/domain triage, IOC lookup and `.eml` email triage with explainable factors and per-source status |
 | Brand Setup | One-form brand onboarding: brand, aliases, domains, email domains, social accounts, mobile apps, helplines, people, vendors, keywords; saves assets, queues ready collectors and optionally creates a webhook alert channel + high-severity rule |
 | Identity | Masked stealer/cookie/secret exposures, people rollups, Hudson Rock domain check, stealer import, audited reveal |
 | Dark Web | Ransomware / vendor leak-site mentions (metadata only), groups, preview search; Tor OFF by default |
 | Attack Surface | Host inventory, exposures (KEV/EPSS pills), email-security DNS preview; asset scan authorisation on Assets |
-| Fraud | Check an SMS/WhatsApp message (scam type, cues highlighted, extracted numbers/accounts), save it as a complaint, top scam numbers, recent complaints |
+| Fraud | Fraud findings and sources; check an SMS/WhatsApp message (scam type, cues highlighted, extracted numbers/accounts), save it as a complaint, top scam numbers, recent complaints |
 | AI Analyst | Ask questions (needs an LLM key), threat report → IOCs/TTPs/STIX bundle, period briefing |
 | Detection | ATT&CK coverage and ranked gaps, Navigator layer download, stored rules (view, download, set status), generate Sigma/YARA/KQL/SPL from IOC lists, declare existing detections |
 | AI Threats | Scan Hugging Face repos, PyPI/npm packages and uploaded model files; typosquat candidates; prompt-injection check; AI supply-chain watchlist; scan history |

@@ -12,6 +12,10 @@ keyless Cavalier API for domain infostealer counts (`hudsonrock_infostealer`, +2
 stealer exposure (`hudsonrock_email_compromised`, +40). HIBP remains optional
 (`KOOPA_HIBP_API_KEY`).
 
+There is no Triage page in the dashboard: `triage.auto` and `triage.inspect` run on their own
+and their results show in each finding's drawer. The scam-message checker moved to the Fraud
+page. The endpoints below stay for scripts and integrations.
+
 ## Endpoints
 
 | Method | Path | Role | What it does |
@@ -70,8 +74,15 @@ brand_official, news_or_forum, unrelated_legit, under_construction, error_or_emp
 Stored in `finding.evidence["inspection"]` (`status`: `ok`, `blocked` for Cloudflare/captcha
 challenge pages, which are not classified, or `unreachable`). Heuristics stored next to the
 verdict: `data_requested` (password, OTP, card, CNIC, phone, email inputs) and `exfil_hosts`
-(api.telegram.org, Discord, Formspree, ngrok). Risk high/critical adds `page_phishing` (+0.35),
-medium adds `page_suspicious` (+0.10); scores are never lowered. The finding drawer shows the
+(api.telegram.org, Discord, Formspree, ngrok). The `triage.auto` reputation result is sent to
+the model too.
+
+**The AI verdict is the finding's severity.** With confidence ≥ 0.5 the risk sets the score:
+critical 90, high 70, medium 50, low 25, none 5 (severity follows the usual bands). Risk `none`
+(unrelated or official page) moves a `new`/`triaged` finding to `false_positive`. The old score
+is kept in `risk_factors.pre_ai_score` and `risk_factors.ai_risk` marks it: re-sightings of the
+same finding and `triage.auto` no longer change that score. Unreachable or bot-protected pages
+keep their rule-based score. The finding drawer shows the
 verdict and the screenshot; the screenshot is never exported (MISP/STIX/TAXII).
 
 Setup: `KOOPA_OBSCURA_TOKEN` (32+ chars) in `.env`, `COMPOSE_PROFILES=sandbox`, and an AI
@@ -80,7 +91,7 @@ Analyst provider. Without an LLM the capture and heuristics are still stored.
 ## Live status (2026-12-22)
 
 - `triage.inspect` first run (JazzCash): 8 findings. `jazzcash-app.live` → nginx default page,
-  `under_construction`, medium (+`page_suspicious`); `jazzcash.com` → GoDaddy parked, low;
+  `under_construction`, medium; `jazzcash.com` → GoDaddy parked, low;
   `jazzc.ash.com.pk` → 404, low; 5 domains unreachable from this network (plain HTTP fails too).
   The official `jazzcash.com.pk` serves a Cloudflare Turnstile challenge to the sandbox.
 

@@ -97,7 +97,7 @@ def _official_domains(assets: list[dict[str, Any]]) -> list[str]:
 
 async def _candidates(
     tenant_id: Any, key: str, limit: int, recheck: datetime
-) -> list[tuple[Any, str]]:
+) -> list[tuple[Any, str, dict[str, Any]]]:
     """Open domain/URL findings, riskiest first, whose ``evidence[key]`` is missing or stale."""
     async with tenant_session(tenant_id) as s:
         rows = (
@@ -119,7 +119,7 @@ async def _candidates(
             continue
         if _public_platform(value):
             continue  # youtube.com/facebook.com etc. are not the threat
-        todo.append((fid, value))
+        todo.append((fid, value, evidence or {}))
         if len(todo) >= limit:
             break
     return todo
@@ -128,8 +128,8 @@ async def _candidates(
 def rescore(finding: Finding, signal: str | None) -> bool:
     """Add ``signal`` and rescore from stored factors. True if the score rose."""
     rf = dict(finding.risk_factors or {})
-    if not signal or "criticality" not in rf:
-        return False
+    if not signal or "criticality" not in rf or "ai_risk" in rf:
+        return False  # the AI verdict (triage.inspect) is final
     signals = {k: True for k in (rf.get("signals") or {})} | {signal: True}
     new = risk.score(
         finding.category,
@@ -163,7 +163,7 @@ class AutoTriageCollector:
         todo = await _candidates(ctx.tenant_id, "triage", limit, recheck)
         brand, official = _brand_terms(ctx.assets), _official_domains(ctx.assets)
         escalated = []
-        for fid, value in todo:
+        for fid, value, _ in todo:
             # Network calls outside any DB transaction.
             try:
                 result = await self.triage(value, brand_terms=brand, official_domains=official)
@@ -202,8 +202,35 @@ class AutoTriageCollector:
         yield  # async generator with no new events
 
 
-# Risk the LLM gave the live page -> risk-engine signal.
-PAGE_SIGNAL = {"critical": "page_phishing", "high": "page_phishing", "medium": "page_suspicious"}
+# The AI's risk for the live page becomes the finding's score (and so its severity).
+AI_SCORE = {"critical": 90, "high": 70, "medium": 50, "low": 25, "none": 5}
+MIN_AI_CONFIDENCE = 0.5
+
+
+def apply_ai_verdict(finding: Finding, ai: dict[str, Any]) -> bool:
+    """Set score/severity from the AI verdict; risk ``none`` closes it as a false positive.
+
+    Works both ways (up and down). True if the score went up.
+    """
+    if ai.get("risk") not in AI_SCORE or float(ai.get("confidence") or 0) < MIN_AI_CONFIDENCE:
+        return False
+    old = finding.risk_score
+    rf = dict(finding.risk_factors or {})
+    score = AI_SCORE[ai["risk"]]
+    finding.risk_score = score
+    finding.severity = risk.severity_for(score).value
+    finding.risk_factors = {
+        **rf,
+        "ai_risk": ai["risk"],
+        "ai_kind": ai.get("kind"),
+        "pre_ai_score": rf.get("pre_ai_score", old),
+    }
+    if ai["risk"] == "none" and finding.status in (
+        FindingStatus.NEW.value,
+        FindingStatus.TRIAGED.value,
+    ):
+        finding.status = FindingStatus.FALSE_POSITIVE.value
+    return score > old
 
 
 def _default_sandbox():
@@ -223,9 +250,10 @@ class SandboxInspectCollector:
     """triage.inspect: open each suspect domain/URL in the Obscura sandbox, screenshot it,
     and have the LLM say what the page is (phishing login, scam, parked, ...) and how risky.
 
-    Result lands in ``finding.evidence["inspection"]``; high/critical pages add
-    ``page_phishing``, medium adds ``page_suspicious``, and the finding is rescored (never
-    lowered). Bot-protection challenge pages are stored as ``blocked``, not classified.
+    Result lands in ``finding.evidence["inspection"]``. The AI's risk sets the finding's
+    score and severity (up or down, see ``AI_SCORE``); risk ``none`` marks it a false
+    positive; re-sightings keep the AI score. Bot-protection challenge pages are stored
+    as ``blocked``, not classified.
     """
 
     name = "triage.inspect"
@@ -258,7 +286,7 @@ class SandboxInspectCollector:
         todo = await _candidates(ctx.tenant_id, "inspection", limit, recheck)
         brand, official = _brand_terms(ctx.assets), _official_domains(ctx.assets)
         escalated = []
-        for fid, value in todo:
+        for fid, value, evidence in todo:
             record: dict[str, Any] = {"checked_at": datetime.now(UTC).isoformat()}
             try:
                 cap = await self._capture(value)
@@ -287,20 +315,23 @@ class SandboxInspectCollector:
                 elif provider is not None:
                     try:
                         record["ai"] = await sandbox.classify(
-                            cap, provider, brand_terms=brand, official=official
+                            cap,
+                            provider,
+                            brand_terms=brand,
+                            official=official,
+                            reputation=evidence.get("triage"),
                         )
                     except Exception as exc:  # noqa: BLE001
                         log.warning("classification failed for %s", value, exc_info=True)
                         record["ai_error"] = str(exc)[:300]
                 self.stats["checked"] += 1
-            risk_level = (record.get("ai") or {}).get("risk")
             async with tenant_session(ctx.tenant_id) as s:
                 f = await s.get(Finding, fid)
                 if f is None:
                     continue
                 f.evidence = {**(f.evidence or {}), "inspection": record}
                 flag_modified(f, "evidence")
-                if rescore(f, PAGE_SIGNAL.get(risk_level or "")):
+                if record.get("ai") and apply_ai_verdict(f, record["ai"]):
                     escalated.append(fid)
                     self.stats["raised"] += 1
                 await s.commit()
