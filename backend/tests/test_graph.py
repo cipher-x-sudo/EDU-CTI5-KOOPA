@@ -35,3 +35,18 @@ def test_expand_and_path():
     path = g.shortest_path(ids["a"], ids["d"])
     assert [g.nodes[p].value for p in path] == ["a", "b", "c", "d"]
     assert g.shortest_path(ids["a"], uuid.uuid4()) == []
+
+
+def test_public_platforms_do_not_form_campaigns():
+    g, _ = build(
+        [
+            ("t.me/a", "t.me"),
+            ("t.me/b", "t.me"),
+            ("evil.top/x", "evil.top"),
+            ("evil.top/y", "evil.top"),
+        ]
+    )
+    clusters = g.clusters(min_weight=0.5, min_size=2)
+    assert [sorted(g.nodes[n].value for n in c) for c in clusters] == [
+        ["evil.top", "evil.top/x", "evil.top/y"]
+    ]

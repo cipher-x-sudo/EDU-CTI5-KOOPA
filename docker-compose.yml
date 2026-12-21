@@ -10,7 +10,7 @@ x-backend-env: &backend-env
   KOOPA_DATABASE_ADMIN_URL: postgresql+asyncpg://koopa:koopa@postgres:5432/koopa
   KOOPA_REDIS_URL: redis://redis:6379/0
   KOOPA_SECRET_KEY: ${KOOPA_SECRET_KEY:-dev-only-change-me-koopa-secret-key}
-  KOOPA_PUBLIC_URL: ${KOOPA_PUBLIC_URL:-http://localhost:8000}
+  KOOPA_PUBLIC_URL: ${KOOPA_PUBLIC_URL:-http://localhost:${KOOPA_API_HOST_PORT:-8000}}
   KOOPA_ALERTS_ALLOW_HTTP: ${KOOPA_ALERTS_ALLOW_HTTP:-true}
   KOOPA_ALERTS_DEV_ALLOW_HOSTS: ${KOOPA_ALERTS_DEV_ALLOW_HOSTS:-webhook-receiver}
   KOOPA_CT_CERTSTREAM_URL: ${KOOPA_CT_CERTSTREAM_URL:-ws://certstream:8080/}

@@ -15,6 +15,42 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.core.models import Entity, Relationship
 
+# Public platforms host unrelated content from everyone; links sharing one are not a campaign.
+PUBLIC_PLATFORMS = frozenset(
+    {
+        "t.me",
+        "telegram.me",
+        "telegram.org",
+        "whatsapp.com",
+        "facebook.com",
+        "fb.com",
+        "instagram.com",
+        "x.com",
+        "twitter.com",
+        "linkedin.com",
+        "youtube.com",
+        "youtu.be",
+        "tiktok.com",
+        "reddit.com",
+        "medium.com",
+        "scribd.com",
+        "pastebin.com",
+        "github.com",
+        "google.com",
+        "change.org",
+        "wikipedia.org",
+        "play.google.com",
+        "apps.apple.com",
+    }
+)
+
+
+def is_public_platform(node: "Node") -> bool:
+    if node.type != "domain-name":
+        return False
+    v = node.value.lower().rstrip(".")
+    return any(v == p or v.endswith("." + p) for p in PUBLIC_PLATFORMS)
+
 
 @dataclass
 class Node:
@@ -136,8 +172,9 @@ class Graph:
     ) -> list[list[uuid.UUID]]:
         """Group entities joined by strong edges (weight ≥ ``min_weight``).
 
-        Hubs with very high degree (shared CDNs, big hosters, public resolvers) would
-        merge unrelated campaigns, so edges through them are ignored.
+        Hubs with very high degree (shared CDNs, big hosters, public resolvers) and public
+        platforms (t.me, Scribd, Facebook…) would merge unrelated campaigns, so edges through
+        them are ignored.
         """
         uf = UnionFind()
         for n in self.nodes:
@@ -146,6 +183,8 @@ class Graph:
             if e.weight < min_weight:
                 continue
             if self.degree(e.source) > max_hub_degree or self.degree(e.target) > max_hub_degree:
+                continue
+            if is_public_platform(self.nodes[e.source]) or is_public_platform(self.nodes[e.target]):
                 continue
             uf.union(e.source, e.target)
         groups: dict[uuid.UUID, list[uuid.UUID]] = {}

@@ -20,6 +20,7 @@ async def list_findings(
     status_: FindingStatus | None = Query(None, alias="status"),
     min_risk: int = Query(0, ge=0, le=100),
     asset_id: uuid.UUID | None = None,
+    category: str | None = None,
     q: str | None = Query(None, description="search in title"),
     limit: int = Query(50, le=500),
     offset: int = 0,
@@ -35,6 +36,8 @@ async def list_findings(
         query = query.where(Finding.status == status_.value)
     if asset_id:
         query = query.where(Finding.asset_id == asset_id)
+    if category:
+        query = query.where(Finding.category == category)
     if q:
         query = query.where(Finding.title.ilike(f"%{q}%"))
     total = await session.scalar(select(func.count()).select_from(query.subquery()))

@@ -26,7 +26,7 @@ CATEGORY_BASE: dict[str, float] = {
     "phishing-site": 0.75,
     "phishing-email": 0.70,
     "news-mention": 0.35,
-    "dork-hit": 0.45,
+    "dork-hit": 0.20,  # mentions to review (articles, posts), not confirmed abuse
     "fake-scheme": 0.60,
     "fake-app": 0.65,
     "social-impersonation": 0.45,

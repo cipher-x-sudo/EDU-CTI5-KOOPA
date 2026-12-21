@@ -141,6 +141,9 @@ async def test_findings_filters_and_sorting(client):
     crit = (await client.get("/v1/findings?severity=critical")).json()
     assert all(f["severity"] == "critical" for f in crit["items"]) and crit["total"] >= 1
     assert (await client.get("/v1/findings?module=fraud")).json()["total"] == 0
+    lookalike = (await client.get("/v1/findings?category=lookalike-domain")).json()
+    assert lookalike["total"] == 1
+    assert [f["category"] for f in lookalike["items"]] == ["lookalike-domain"]
 
 
 async def test_cases(client):
