@@ -1,8 +1,9 @@
 """Query several dark web search engines at once (over Tor) and keep relevant onion links.
 
 Engine onion addresses were checked live on 2026-12-22; dead ones just fail and are
-reported per engine. A result link counts only when every query word appears within
-``CONTEXT`` characters of it on the results page (drops ads and sidebar links).
+reported per engine. A result link counts only when the query appears as a phrase
+("jazz cash" or "jazzcash") within ``CONTEXT`` characters of it (drops ads, sidebars and
+pages that merely contain "jazz" and "cash" somewhere).
 """
 
 from __future__ import annotations
@@ -46,18 +47,26 @@ class SearchReport:
     per_engine: dict[str, str] = field(default_factory=dict)  # "12 hits" or "error: ..."
 
 
-def relevant_links(page: str, query: str, *, exclude_host: str = "") -> list[tuple[str, str]]:
-    """(link, snippet) for onion links whose surrounding text has every query word."""
-    words = [w for w in query.casefold().split() if w]
+def _phrase(query: str) -> re.Pattern[str]:
+    words = [re.escape(w) for w in query.casefold().split() if w]
+    return re.compile(r"[\s\-_.]*".join(words), re.I)
+
+
+def relevant_links(
+    page: str, query: str, *, exclude_host: str = "", link_re: re.Pattern[str] = _LINK
+) -> list[tuple[str, str]]:
+    """(link, snippet) for onion links with the query phrase in the text around them."""
+    phrase = _phrase(query)
     text = html.unescape(page)
     out: dict[str, str] = {}
-    for m in _LINK.finditer(text):
-        link = m.group(0).split("?")[0].rstrip("/.,);") or m.group(0)
+    for m in link_re.finditer(text):
+        raw = m.group(1) if link_re.groups else m.group(0)
+        link = raw.split("?")[0].rstrip("/.,);") or raw
         if exclude_host and exclude_host in link:
             continue
         ctx = re.sub(r"<[^>]+>", " ", text[max(0, m.start() - CONTEXT) : m.end() + CONTEXT])
         ctx = " ".join(ctx.split())
-        if all(w in ctx.casefold() for w in words) and link not in out:
+        if phrase.search(ctx) and link not in out:
             out[link] = ctx[:300]
     return list(out.items())
 
@@ -99,8 +108,10 @@ class MultiEngineSearch:
         params = {"q": query, **({token.group(1): token.group(2)} if token else {})}
         r = await client.get(f"{AHMIA}/search/", params=params)
         r.raise_for_status()
-        links = dict.fromkeys(_AHMIA_LINK.findall(html.unescape(r.text)))
-        return [EngineHit(engine="ahmia", link=link, domain=_host(link)) for link in links]
+        return [
+            EngineHit(engine="ahmia", link=link, domain=_host(link), snippet=snip)
+            for link, snip in relevant_links(r.text, query, link_re=_AHMIA_LINK)
+        ]
 
     async def search(self, query: str) -> list[EngineHit]:
         headers = {"User-Agent": UA}

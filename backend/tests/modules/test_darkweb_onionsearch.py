@@ -130,7 +130,8 @@ async def test_multi_engine_search_merges_and_survives_dead_engines():
         if request.url.path == "/":
             return httpx.Response(200, text='<input name="abc123" value="tok456">')
         assert request.url.params["abc123"] == "tok456"
-        return httpx.Response(200, text=f'<a href="/search/redirect?redirect_url={ONION_B}">x</a>')
+        page = f'<a href="/search/redirect?redirect_url={ONION_B}">JazzCash leak</a>'
+        return httpx.Response(200, text=page)
 
     search = MultiEngineSearch(
         proxy="socks5h://tor:9050",
@@ -141,3 +142,13 @@ async def test_multi_engine_search_merges_and_survives_dead_engines():
     hits = await search.search("jazzcash")
     assert {h.engine for h in hits} == {"live", "ahmia"}
     assert search.last.per_engine["dead"].startswith("error")
+
+
+def test_multi_word_query_needs_the_phrase():
+    from koopa.modules.darkweb.search_engines import relevant_links
+
+    noise = f'<a href="{ONION_A}">Smooth jazz radio</a> pay in cash only'
+    real = f'<a href="{ONION_B}">Jazz-Cash accounts for sale</a>'
+    assert relevant_links(noise, "jazz cash") == []
+    assert [link for link, _ in relevant_links(real, "jazz cash")] == [ONION_B.rstrip("/")]
+    assert relevant_links(real, "jazzcash") == []  # one word needs that word
