@@ -35,7 +35,7 @@ services:
       retries: 60
 
   minio:
-    image: minio/minio:RELEASE.2024-10-13T13-34-11Z
+    image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z  # MinIO fork; minio/minio left Docker Hub (upstream OpenCTI uses it too)
     restart: unless-stopped
     command: server /data
     volumes: [s3data:/data]
