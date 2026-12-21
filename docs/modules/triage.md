@@ -35,14 +35,16 @@ mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 `KOOPA_ABUSECH_AUTH_KEY` (URLhaus, ThreatFox, Feodo), `KOOPA_VIRUSTOTAL_API_KEY`,
 `KOOPA_GOOGLE_SAFE_BROWSING_KEY`, `KOOPA_ABUSEIPDB_API_KEY`, `KOOPA_URLSCAN_API_KEY`,
 `KOOPA_HIBP_API_KEY`, `KOOPA_LEAKIX_API_KEY`, `KOOPA_GOOGLE_CSE_KEY` +
-`KOOPA_GOOGLE_CSE_CX` / `KOOPA_SERPAPI_KEY` (dorks collector), `KOOPA_SCREENSHOT_URL`.
+`KOOPA_GOOGLE_CSE_CX` / `KOOPA_APIFY_TOKEN` (dorks collector), `KOOPA_SCREENSHOT_URL`.
 
 ## Related collectors
 
-- `exposure.dorks` — Google CSE / SerpAPI dorks for brand mentions on t.me, Scribd, Pastebin
+- `exposure.dorks` — Google CSE / Apify dorks for brand mentions on t.me, Scribd, Pastebin
   (category `dork-hit`; needs a search API key). Google closed Custom Search JSON API to new
-  projects (HTTP 403 `PERMISSION_DENIED`), so use `KOOPA_SERPAPI_KEY` (free 250 searches/mo);
-  the client falls back to SerpAPI when CSE fails.
+  projects (HTTP 403 `PERMISSION_DENIED`), so use `KOOPA_APIFY_TOKEN` (actor
+  `apify/google-search-scraper`, about $1.80 per 1,000 result pages; the free plan's $5 credit
+  covers roughly 2,700 pages). The client falls back to Apify when CSE fails. Each query starts a
+  synchronous actor run, so one query can take 10–60 s.
 - `exposure.nrd` — whoisds.com daily newly-registered-domains zip, matched against brand
   terms (category `lookalike-domain`; keyless).
 - `fraud.phaas` — marketplace PhaaS tracker (`malek-alhu/marketplace-phaas-tracker`

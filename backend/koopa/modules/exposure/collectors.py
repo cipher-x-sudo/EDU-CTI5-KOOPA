@@ -1139,7 +1139,7 @@ def parked_event(source: str, res: PageAnalysis, candidate: str | None = None) -
 
 @register
 class DorksCollector:
-    """Search-engine dorks (Google CSE / SerpAPI) for brand mentions on t.me/Scribd/Pastebin.
+    """Search-engine dorks (Google CSE / Apify) for brand mentions on t.me/Scribd/Pastebin.
 
     Config: ``dork_queries`` (extra explicit queries), ``dork_limit``, ``dork_max_queries``,
     ``http_timeout``. Category: ``dork-hit``.
@@ -1170,7 +1170,7 @@ class DorksCollector:
         if self.client is None and not client.available():
             raise NotConfigured(
                 "exposure.dorks needs KOOPA_GOOGLE_CSE_KEY + KOOPA_GOOGLE_CSE_CX or "
-                "KOOPA_SERPAPI_KEY"
+                "KOOPA_APIFY_TOKEN"
             )
         brands: list[tuple[str, str]] = []
         for a in ctx.assets:

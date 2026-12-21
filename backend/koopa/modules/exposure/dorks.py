@@ -1,4 +1,4 @@
-"""Search-engine dorks (Google CSE or SerpAPI) for brand mentions on paste/telegram/scribd sites."""
+"""Search-engine dorks (Google CSE or Apify) for brand mentions on paste/telegram/scribd sites."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import httpx
 
 from koopa.modules.triage.settings import TriageSettings
+
+APIFY_URL = "https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items"
 
 
 @dataclass
@@ -36,7 +38,7 @@ class DorkClient:
     def available(self) -> bool:
         return bool(
             (self.settings.key("google_cse_key") and self.settings.google_cse_cx)
-            or self.settings.key("serpapi_key")
+            or self.settings.key("apify_token")
         )
 
     async def search(self, query: str) -> list[DorkResult]:
@@ -68,30 +70,33 @@ class DorkClient:
                             if i.get("link")
                         ]
                     # Google closed Custom Search JSON API to new projects (HTTP 403);
-                    # fall through to SerpAPI when it is configured.
+                    # fall through to Apify when it is configured.
                     self.error = f"google_cse HTTP {r.status_code}"
-                    if not self.settings.key("serpapi_key"):
+                    if not self.settings.key("apify_token"):
                         return []
-                key = self.settings.key("serpapi_key")
-                if key:
-                    self.engine = "serpapi"
-                    r = await client.get(
-                        "https://serpapi.com/search.json",
-                        params={"q": query, "api_key": key, "num": self.limit},
+                token = self.settings.key("apify_token")
+                if token:
+                    self.engine = "apify"
+                    # Apify starts an actor run per call, so it needs far longer than a plain API.
+                    r = await client.post(
+                        APIFY_URL,
+                        headers={"Authorization": f"Bearer {token}"},
+                        json={"queries": query, "maxPagesPerQuery": 1},
+                        timeout=max(self.timeout, 180.0),
                     )
                     if r.status_code >= 400:
-                        self.error = f"serpapi HTTP {r.status_code}"
+                        self.error = f"apify HTTP {r.status_code}"
                         return []
                     self.error = None
-                    items = r.json().get("organic_results") or []
+                    items = [o for page in r.json() for o in page.get("organicResults") or []]
                     return [
                         DorkResult(
                             str(i.get("title") or ""),
-                            str(i.get("link") or ""),
-                            str(i.get("snippet") or ""),
+                            str(i.get("url") or ""),
+                            str(i.get("description") or ""),
                         )
-                        for i in items
-                        if i.get("link")
+                        for i in items[: self.limit]
+                        if i.get("url")
                     ]
             self.error = "no search API configured"
             return []

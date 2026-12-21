@@ -52,9 +52,9 @@ class TriageSettings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("google_cse_cx", "KOOPA_GOOGLE_CSE_CX"),
     )
-    serpapi_key: SecretStr | None = Field(
+    apify_token: SecretStr | None = Field(
         default=None,
-        validation_alias=AliasChoices("serpapi_key", "KOOPA_SERPAPI_KEY"),
+        validation_alias=AliasChoices("apify_token", "KOOPA_APIFY_TOKEN"),
     )
     screenshot_url: str = Field(
         default="",
@@ -81,7 +81,7 @@ class TriageSettings(BaseSettings):
             "hibp": bool(self.key("hibp_api_key")),
             "leakix": bool(self.key("leakix_api_key")),
             "google_cse": bool(self.key("google_cse_key") and self.google_cse_cx),
-            "serpapi": bool(self.key("serpapi_key")),
+            "apify": bool(self.key("apify_token")),
             "screenshot": bool(self.screenshot_url.strip()),
         }
 

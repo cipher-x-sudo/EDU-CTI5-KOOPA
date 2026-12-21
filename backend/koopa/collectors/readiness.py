@@ -142,12 +142,12 @@ def collector_need(
         return None
     if name == "exposure.dorks":
         if (_env("KOOPA_GOOGLE_CSE_KEY") and _env("KOOPA_GOOGLE_CSE_CX")) or _env(
-            "KOOPA_SERPAPI_KEY"
+            "KOOPA_APIFY_TOKEN"
         ):
             return None
         return CollectorNeed(
             "search_api",
-            "needs KOOPA_GOOGLE_CSE_KEY + KOOPA_GOOGLE_CSE_CX or KOOPA_SERPAPI_KEY",
+            "needs KOOPA_GOOGLE_CSE_KEY + KOOPA_GOOGLE_CSE_CX or KOOPA_APIFY_TOKEN",
         )
     return None
 

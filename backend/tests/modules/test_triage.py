@@ -1,5 +1,6 @@
 """Triage module: URL/domain triage, .eml triage, IOC lookup, dorks, NRD, PhaaS, screenshot."""
 
+import json
 import uuid
 
 import pytest
@@ -287,7 +288,7 @@ async def test_dorks_collector_emits_hits():
 async def test_dorks_collector_not_configured(monkeypatch):
     monkeypatch.delenv("KOOPA_GOOGLE_CSE_KEY", raising=False)
     monkeypatch.delenv("KOOPA_GOOGLE_CSE_CX", raising=False)
-    monkeypatch.delenv("KOOPA_SERPAPI_KEY", raising=False)
+    monkeypatch.delenv("KOOPA_APIFY_TOKEN", raising=False)
     from koopa.modules.triage.settings import get_triage_settings
 
     get_triage_settings.cache_clear()
@@ -301,7 +302,7 @@ async def test_dorks_collector_not_configured(monkeypatch):
     get_triage_settings.cache_clear()
 
 
-async def test_dork_client_falls_back_to_serpapi_when_cse_403(monkeypatch):
+async def test_dork_client_falls_back_to_apify_when_cse_403(monkeypatch):
     import httpx
 
     from koopa.modules.exposure import dorks
@@ -313,10 +314,13 @@ async def test_dork_client_falls_back_to_serpapi_when_cse_403(monkeypatch):
         seen.append(str(request.url.host))
         if "googleapis.com" in request.url.host:
             return httpx.Response(403, json={"error": {"code": 403}})
-        return httpx.Response(
-            200,
-            json={"organic_results": [{"title": "T", "link": "https://t.me/x", "snippet": "s"}]},
-        )
+        assert request.headers["Authorization"] == "Bearer s"
+        assert json.loads(request.content) == {
+            "queries": "site:t.me JazzCash",
+            "maxPagesPerQuery": 1,
+        }
+        page = {"organicResults": [{"title": "T", "url": "https://t.me/x", "description": "s"}]}
+        return httpx.Response(200, json=[page])
 
     real_client = httpx.AsyncClient
     monkeypatch.setattr(
@@ -326,12 +330,12 @@ async def test_dork_client_falls_back_to_serpapi_when_cse_403(monkeypatch):
     )
     monkeypatch.setenv("KOOPA_GOOGLE_CSE_KEY", "k")
     monkeypatch.setenv("KOOPA_GOOGLE_CSE_CX", "cx")
-    monkeypatch.setenv("KOOPA_SERPAPI_KEY", "s")
+    monkeypatch.setenv("KOOPA_APIFY_TOKEN", "s")
     settings = TriageSettings()
     client = DorkClient(settings)
     results = await client.search("site:t.me JazzCash")
-    assert seen == ["www.googleapis.com", "serpapi.com"]
-    assert client.engine == "serpapi" and client.error is None
+    assert seen == ["www.googleapis.com", "api.apify.com"]
+    assert client.engine == "apify" and client.error is None
     assert [r.link for r in results] == ["https://t.me/x"]
 
 
