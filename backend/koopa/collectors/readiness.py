@@ -112,6 +112,8 @@ def collector_need(
     if name == "darkweb.onion-search":
         if not _tor_enabled(settings):
             return CollectorNeed("tor", "Tor disabled (KOOPA_DARKWEB_TOR_ENABLED)")
+        if cfg.get("runner") != "onionsearch":
+            return None  # built-in multi-engine search needs only Tor
         from koopa.modules.darkweb.settings import get_darkweb_settings
 
         binary = str(cfg.get("onionsearch_path") or get_darkweb_settings().onionsearch_path)

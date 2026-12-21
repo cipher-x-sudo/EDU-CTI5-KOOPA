@@ -300,10 +300,12 @@ class KeywordFeedCollector:
 
 @register
 class OnionSearchCollector:
-    """Search .onion search engines for brand terms via the onionsearch CLI (needs Tor).
+    """Search dark web search engines for brand terms over Tor (several engines at once).
 
-    Config: ``onionsearch_path``, ``onionsearch_limit``, ``onionsearch_timeout``,
-    ``onionsearch_max_queries``, ``queries`` (extra terms). Category: ``darkweb-chatter``.
+    Default runner: ``search_engines.MultiEngineSearch`` (Torch, Tor66, OnionLand, Tordex,
+    ... plus Ahmia). ``runner: onionsearch`` uses the old CLI (``onionsearch_path``,
+    ``onionsearch_limit``). Config: ``onionsearch_timeout``, ``onionsearch_max_queries``,
+    ``queries`` (extra terms). Category: ``darkweb-chatter``.
     """
 
     name = "darkweb.onion-search"
@@ -348,14 +350,21 @@ class OnionSearchCollector:
                 "darkweb.onion-search needs KOOPA_DARKWEB_TOR_ENABLED=true and a Tor SOCKS proxy"
             )
         from koopa.modules.darkweb.onionsearch import OnionSearchRunner
+        from koopa.modules.darkweb.search_engines import MultiEngineSearch
 
-        proxy = settings.tor_socks.replace("socks5h://", "").replace("socks5://", "")
-        runner = self.runner or OnionSearchRunner(
-            str(settings.onionsearch_path),
-            proxy=proxy,
-            limit=int(settings.onionsearch_limit),
-            timeout=float(settings.onionsearch_timeout),
-        )
+        if self.runner is not None:
+            runner = self.runner
+        elif (ctx.config or {}).get("runner") == "onionsearch":
+            runner = OnionSearchRunner(
+                str(settings.onionsearch_path),
+                proxy=settings.tor_socks.replace("socks5h://", "").replace("socks5://", ""),
+                limit=int(settings.onionsearch_limit),
+                timeout=float(settings.onionsearch_timeout),
+            )
+        else:
+            runner = MultiEngineSearch(
+                proxy=settings.tor_socks, timeout=float(settings.onionsearch_timeout)
+            )
         extra = [str(x) for x in (ctx.config.get("queries") or [])]
         queries = self._queries(ctx.assets, extra, int(settings.onionsearch_max_queries))
         if not queries:
@@ -373,7 +382,10 @@ class OnionSearchCollector:
                 failures += 1
                 self.notes.append(f"{term}: {type(exc).__name__}: {exc}")
                 continue
-            self.notes.append(f"{term}: {len(hits)} hits")
+            per_engine = getattr(getattr(runner, "last", None), "per_engine", None)
+            self.notes.append(
+                f"{term}: {len(hits)} hits" + (f" {per_engine}" if per_engine else "")
+            )
             results.append((term, asset_id, hits))
         if failures and not results:
             self.source_ok = False
@@ -406,6 +418,7 @@ class OnionSearchCollector:
                         "link": hit.link,
                         "domain": hit.domain,
                         "query": term,
+                        "snippet": getattr(hit, "snippet", ""),
                     },
                     confidence=0.5,
                     asset_id=aid,

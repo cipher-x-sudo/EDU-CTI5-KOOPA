@@ -87,10 +87,57 @@ def test_readiness_tor_and_binary(monkeypatch, tmp_path):
     need = collector_need("darkweb.onion-search")
     assert need is not None and need.code == "tor"
     monkeypatch.setenv("KOOPA_DARKWEB_TOR_ENABLED", "true")
-    need = collector_need(
-        "darkweb.onion-search", config={"onionsearch_path": str(tmp_path / "missing")}
-    )
+    assert collector_need("darkweb.onion-search") is None  # built-in engines need only Tor
+    cli = {"runner": "onionsearch", "onionsearch_path": str(tmp_path / "missing")}
+    need = collector_need("darkweb.onion-search", config=cli)
     assert need is not None and need.code == "onionsearch"
     binary = tmp_path / "onionsearch"
     binary.write_text("", encoding="utf-8")
-    assert collector_need("darkweb.onion-search", config={"onionsearch_path": str(binary)}) is None
+    cli["onionsearch_path"] = str(binary)
+    assert collector_need("darkweb.onion-search", config=cli) is None
+
+
+ONION_A = "http://" + "a" * 56 + ".onion/leak/jazz"
+ONION_B = "http://" + "b" * 56 + ".onion/"
+ENGINE = "http://" + "e" * 56 + ".onion/search?q={q}"
+
+
+def test_relevant_links_keeps_only_links_near_the_query():
+    from koopa.modules.darkweb.search_engines import relevant_links
+
+    page = (
+        f'<div><a href="{ONION_A}">JazzCash customer DB</a> 2M rows Pakistan</div>'
+        + "x" * 2000
+        + f'<aside><a href="{ONION_B}">Buy drugs</a></aside>'
+        + f'<a href="{ENGINE.split("/search")[0]}/about">self</a>'
+    )
+    links = relevant_links(page, "jazzcash", exclude_host="e" * 56)
+    assert [link for link, _ in links] == ["http://" + "a" * 56 + ".onion/leak/jazz"]
+    assert "customer DB" in links[0][1]
+
+
+async def test_multi_engine_search_merges_and_survives_dead_engines():
+    import httpx
+
+    from koopa.modules.darkweb.search_engines import MultiEngineSearch
+
+    def tor(request):
+        if request.url.host.startswith("e"):
+            return httpx.Response(200, text=f'<a href="{ONION_A}">jazzcash dump</a>')
+        raise httpx.ConnectError("Host unreachable")
+
+    def web(request):
+        if request.url.path == "/":
+            return httpx.Response(200, text='<input name="abc123" value="tok456">')
+        assert request.url.params["abc123"] == "tok456"
+        return httpx.Response(200, text=f'<a href="/search/redirect?redirect_url={ONION_B}">x</a>')
+
+    search = MultiEngineSearch(
+        proxy="socks5h://tor:9050",
+        engines={"live": ENGINE, "dead": "http://" + "d" * 56 + ".onion/?q={q}"},
+        client=httpx.AsyncClient(transport=httpx.MockTransport(tor)),
+        clearnet=httpx.AsyncClient(transport=httpx.MockTransport(web)),
+    )
+    hits = await search.search("jazzcash")
+    assert {h.engine for h in hits} == {"live", "ahmia"}
+    assert search.last.per_engine["dead"].startswith("error")
