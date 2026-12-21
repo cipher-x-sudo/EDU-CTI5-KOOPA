@@ -477,3 +477,40 @@ async def test_taxii2_client_roundtrip(client):
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait(timeout=5)
+
+
+async def test_scheduled_misp_push_only_opted_in_tenants(client, other_client, monkeypatch):
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from koopa.core.models import Tenant
+    from koopa.db import admin_session
+    from koopa.sharing import jobs
+    from koopa.sharing.push import encrypt_misp_key
+
+    await _seed_finding(client.tenant_id, value="sched-push.example")
+    async with admin_session() as s:
+        for tid, enabled in ((client.tenant_id, True), (other_client.tenant_id, False)):
+            t = await s.get(Tenant, tid)
+            t.settings = {
+                **(t.settings or {}),
+                "sharing": {"misp_url": "http://misp", "misp_push_enabled": enabled},
+                "sharing_secrets": {"misp_api_key": encrypt_misp_key("k" * 40)},
+            }
+            flag_modified(t, "settings")
+        await s.commit()
+    enabled = type("S", (), {"misp_push_enabled": True})()
+    monkeypatch.setattr(jobs, "get_sharing_settings", lambda: enabled)
+
+    calls = []
+
+    async def fake_push(**kw):
+        calls.append(kw)
+        if kw["tenant_id"] == client.tenant_id:
+            return {"action": "created", "uuid": "u"}
+        raise AssertionError("pushed a tenant that did not opt in")
+
+    counts = await jobs.push_misp_all_tenants(push=fake_push)
+    mine = [c for c in calls if c["tenant_id"] == client.tenant_id]
+    assert len(mine) == 1 and mine[0]["api_key"] == "k" * 40
+    assert any(b.finding.title == "Lookalike" for b in mine[0]["bundles"])
+    assert counts["pushed"] >= 1

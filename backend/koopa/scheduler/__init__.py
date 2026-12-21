@@ -136,6 +136,23 @@ async def _takedown_loop(stop: asyncio.Event | None) -> None:
             await asyncio.sleep(interval)
 
 
+async def _misp_push_loop(stop: asyncio.Event | None) -> None:
+    """Keep MISP current without anyone pressing Push (OpenCTI pulls TAXII on its own)."""
+    from koopa.sharing.jobs import push_misp_all_tenants
+    from koopa.sharing.settings import get_sharing_settings
+
+    interval = max(60.0, get_sharing_settings().misp_push_interval_seconds)
+    while stop is None or not stop.is_set():
+        try:
+            counts = await push_misp_all_tenants()
+            if any(counts.values()):
+                log.info("MISP push: %s", counts)
+        except Exception:
+            log.exception("MISP push loop failed")
+        if await _sleep_interval_or_stop(interval, stop):
+            return
+
+
 async def run(stop: asyncio.Event | None = None) -> None:
     settings = get_settings()
     discover()
@@ -153,7 +170,10 @@ async def run(stop: asyncio.Event | None = None) -> None:
         settings.scheduler_run_timeout,
         settings.scheduler_concurrency,
     )
-    takedown_task = asyncio.create_task(_takedown_loop(stop), name="takedown-jobs")
+    side_tasks = [
+        asyncio.create_task(_takedown_loop(stop), name="takedown-jobs"),
+        asyncio.create_task(_misp_push_loop(stop), name="misp-push"),
+    ]
     try:
         while stop is None or not stop.is_set():
             try:
@@ -163,10 +183,11 @@ async def run(stop: asyncio.Event | None = None) -> None:
             if await _wait_interval_or_wake(settings.scheduler_interval_seconds, stop):
                 return
     finally:
-        if not takedown_task.done():
-            takedown_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await takedown_task
+        for task in side_tasks:
+            if not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
 
 
 def main() -> None:

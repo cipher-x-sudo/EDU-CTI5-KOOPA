@@ -25,6 +25,8 @@ class SharingSettings(BaseSettings):
     # MISP push is off by default (export + TAXII only in v1).
     misp_push_enabled: bool = False
     misp_http_timeout: float = 20.0
+    # Scheduler re-pushes the daily MISP event this often (same event is updated, not duplicated).
+    misp_push_interval_seconds: float = 900.0
     taxii_page_size: int = 100
 
 

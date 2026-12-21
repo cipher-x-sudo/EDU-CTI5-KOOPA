@@ -11,7 +11,7 @@ internal notes, raw evidence bodies, or **TLP:RED** findings.
 | Finding `tlp` | `NULL` = inherit tenant default; explicit values override; **RED** never leaves KOOPA |
 | TLP:RED | **Never** exported (TAXII, STIX bundle, MISP JSON, IOC CSV); SQL filter `tlp IS DISTINCT FROM 'red'` |
 | `koopa-indicators` | severity ≥ high, confidence ≥ 0.7, status not resolved/false_positive |
-| MISP push | Behind `KOOPA_SHARING_MISP_PUSH_ENABLED` (default **false**); mocked in tests |
+| MISP push | Behind `KOOPA_SHARING_MISP_PUSH_ENABLED` (default **false**). When on, the scheduler re-pushes each opted-in tenant's daily event every `KOOPA_SHARING_MISP_PUSH_INTERVAL_SECONDS` (default 900); the same event is updated, not duplicated. OpenCTI pulls TAXII on its own schedule. |
 
 ## Mapping (finding → STIX)
 

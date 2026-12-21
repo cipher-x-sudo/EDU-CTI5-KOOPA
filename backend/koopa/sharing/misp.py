@@ -21,7 +21,7 @@ TLP_TAGS = {
 
 
 # Characters outside the BMP (emoji): MySQL utf8mb3 databases, common on MISP, reject them.
-_NON_BMP = re.compile("[\U00010000-\U0010FFFF]")
+_NON_BMP = re.compile("[\U00010000-\U0010ffff]")
 
 
 def _bmp(text: str) -> str:
@@ -129,11 +129,12 @@ def build_misp_event(
                 )
 
     now = datetime.now(UTC)
+    default_info = f"KOOPA export — {tenant_name} — {now.date().isoformat()}"
     event_uuid = str(stix_uuid(tenant_id, f"misp-event:{now.strftime('%Y-%m-%d')}"))
     return {
         "Event": {
             "uuid": event_uuid,
-            "info": _bmp(event_info or "") or f"KOOPA export — {tenant_name} — {now.date().isoformat()}",
+            "info": _bmp(event_info or "") or default_info,
             "date": now.date().isoformat(),
             "timestamp": str(int(now.timestamp())),
             "publish_timestamp": str(int(now.timestamp())),
