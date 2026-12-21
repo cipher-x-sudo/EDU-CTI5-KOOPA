@@ -29,6 +29,9 @@ a:hover { text-decoration: underline; text-underline-offset: 0.16em; }
 .ws { display: flex; align-items: center; gap: 10px; padding: 2px 4px 14px; }
 .ws .mark { width: 32px; height: 32px; border-radius: 50%; background: var(--color-ink); color: var(--color-paper); display: grid; place-items: center; font-weight: 600; font-size: 13px; flex: none; }
 .ws b { font-size: 14px; font-weight: 500; color: var(--color-ink); }
+.ws-switch { padding: 0 4px 14px; }
+.ws-switch select { width: 100%; }
+tr.sel td { background: var(--color-block); }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 .nav h2 { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--color-muted); margin: 14px 8px 4px; }
 .nav h2:first-child { margin-top: 2px; }

@@ -1,9 +1,27 @@
 // KOOPA dashboard: a dependency-free single-page app on top of the KOOPA REST API.
-// The API key is kept in this browser's localStorage and sent as X-API-Key.
+// Sign-in is either email + password (a session token, sent with X-Workspace) or one or
+// more API keys (one per workspace). Both live in this browser's localStorage.
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
-const KEY_STORE = "koopa.apiKey";
+const KEY_STORE = "koopa.apiKey"; // legacy single key, migrated into KEYS_STORE
+const SESSION_STORE = "koopa.session"; // {token, user}
+const KEYS_STORE = "koopa.keys"; // [{slug, name, key}]
+const WS_STORE = "koopa.workspace"; // active workspace slug
+const readJson = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch { return d; } };
+const auth = {
+  session: () => readJson(SESSION_STORE, null),
+  keys: () => readJson(KEYS_STORE, []),
+  saveKeys: (k) => localStorage.setItem(KEYS_STORE, JSON.stringify(k)),
+  current: () => localStorage.getItem(WS_STORE) || "",
+  workspaces: [], // [{slug, name, role}] shown in the switcher
+};
+function authHeaders(ws = auth.current()) {
+  const s = auth.session();
+  if (s) return { Authorization: `Bearer ${s.token}`, "X-Workspace": ws };
+  const k = auth.keys().find((x) => x.slug === ws) || auth.keys()[0];
+  return { "X-API-Key": k?.key || "" };
+}
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 const SEV_COLOR = { critical: "var(--sev-critical)", high: "var(--sev-high)", medium: "var(--sev-medium)", low: "var(--sev-low)", info: "var(--sev-info)" };
 const THEME_STORE = "koopa.theme";
@@ -95,11 +113,11 @@ function animateCounts(root) {
 class ApiError extends Error {
   constructor(status, detail) { super(detail); this.status = status; }
 }
-async function api(path, { method = "GET", body, raw = false } = {}) {
-  const headers = { "X-API-Key": localStorage.getItem(KEY_STORE) || "" };
+async function api(path, { method = "GET", body, raw = false, ws } = {}) {
+  const headers = authHeaders(ws);
   if (body !== undefined) headers["content-type"] = "application/json";
   const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  if (res.status === 401) { logout(); throw new ApiError(401, "Invalid or missing API key"); }
+  if (res.status === 401) { logout(); throw new ApiError(401, "Signed out: the key or session is no longer valid"); }
   if (!res.ok) {
     let detail = res.statusText;
     try {
@@ -118,7 +136,7 @@ async function safe(fn, fallback = null) {
 const attempt = (fn) => fn().catch((e) => { if (e.status === 401) throw e; return e instanceof Error ? e : new Error(String(e)); });
 const failed = (x) => x instanceof Error;
 async function apiUpload(path, file) {
-  const res = await fetch(path, { method: "POST", headers: { "X-API-Key": localStorage.getItem(KEY_STORE) || "" }, body: file });
+  const res = await fetch(path, { method: "POST", headers: authHeaders(), body: file });
   if (res.status === 401) { logout(); throw new ApiError(401, "Invalid or missing API key"); }
   if (!res.ok) {
     let detail = res.statusText;
@@ -158,6 +176,8 @@ const ICON = {
   sharing: "M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4",
   search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.8-4.8",
   out: "M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10",
+  workspaces: "M3 7h7v7H3zM14 7h7v7h-7zM8.5 17h7v4h-7zM6.5 14v3h11v-3",
+  team: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.8c1.9.7 3.1 2.4 3.5 5.2",
   theme: "M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z",
   menu: "M4 5h16M4 12h16M4 19h16",
   star: "m12 3 2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.9L6.6 19.6l1-6L3.3 9.4l6-.9z",
@@ -187,6 +207,8 @@ const PAGES = [
   { group: "AI" },
   { id: "analyst", title: "AI Analyst", render: pageAnalyst },
   { group: "Setup" },
+  { id: "workspaces", title: "Workspaces", render: pageWorkspaces },
+  { id: "team", title: "Workspace & Team", render: pageTeam },
   { id: "setup", title: "Brand Setup", render: pageSetup },
   { id: "assets", title: "Assets", render: pageAssets },
   { id: "collectors", title: "Collectors", render: pageCollectors },
@@ -197,35 +219,119 @@ const PAGES = [
 // ------------------------------------------------------------------ shell & routing
 
 function logout() {
-  localStorage.removeItem(KEY_STORE);
+  const sess = auth.session();
+  if (sess) fetch("/v1/auth/logout", { method: "POST", headers: { Authorization: `Bearer ${sess.token}` } }).catch(() => {});
+  for (const k of [SESSION_STORE, KEYS_STORE, KEY_STORE, WS_STORE]) localStorage.removeItem(k);
+  auth.workspaces = [];
   renderLogin();
 }
 
-function renderLogin(error = "") {
+function renderLogin(error = "", mode = "password") {
+  const pw = mode === "password";
   $("#root").innerHTML = `
     <div class="login">
       <form class="card" id="loginForm">
         <div class="brand"><b>KOOPA</b><span>Unified external threat intelligence</span></div>
         <h1>Sign in</h1>
-        <p class="muted">Enter an API key created with <code>koopa create-api-key</code>.</p>
+        ${pw ? `<label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required>
+        <label for="pw">Password</label>
+        <input id="pw" type="password" autocomplete="current-password" required>`
+        : `<p class="muted">Enter an API key created with <code>koopa create-api-key</code>. Each key opens one workspace; add more keys later from Workspaces.</p>
         <label for="key">API key</label>
-        <input id="key" type="password" autocomplete="off" placeholder="kpa_…" required>
-        ${error ? `<div class="banner">${esc(error)}</div>` : ""}
+        <input id="key" type="password" autocomplete="off" placeholder="kpa_…" required>`}
+        ${error ? `<div class="banner" role="alert">${esc(error)}</div>` : ""}
         <button type="submit">Sign in</button>
+        <button type="button" class="ghost" id="loginMode" style="width:100%;justify-content:center;margin-top:8px">${pw ? "Use an API key instead" : "Use email and password"}</button>
       </form>
     </div>`;
+  $("#loginMode").onclick = () => renderLogin("", pw ? "key" : "password");
   $("#loginForm").onsubmit = async (e) => {
     e.preventDefault();
-    const key = $("#key").value.trim();
-    localStorage.setItem(KEY_STORE, key);
+    const btn = $("button[type=submit]", e.target);
+    busy(btn, true);
     try {
-      await api("/v1/assets?limit=1");
-      start();
+      if (pw) {
+        const res = await fetch("/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: $("#email").value.trim(), password: $("#pw").value }) });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(res.status === 401 ? "Wrong email or password." : j.detail || res.statusText);
+        localStorage.setItem(SESSION_STORE, JSON.stringify({ token: j.token, user: j.user }));
+        return j.user.must_change_password ? renderChangePassword() : boot();
+      }
+      await addKey($("#key").value.trim());
+      boot();
     } catch (err) {
-      localStorage.removeItem(KEY_STORE);
-      renderLogin(err.status === 401 ? "That API key is not valid." : err.message);
+      renderLogin(err.message, mode);
     }
   };
+}
+
+// Check an API key, then keep it in the key list (one entry per workspace).
+async function addKey(key) {
+  const res = await fetch("/v1/workspace", { headers: { "X-API-Key": key } });
+  if (!res.ok) throw new Error(res.status === 401 ? "That API key is not valid." : `${res.status}: ${res.statusText}`);
+  const ws = await res.json();
+  auth.saveKeys([...auth.keys().filter((k) => k.slug !== ws.slug), { slug: ws.slug, name: ws.name, key }]);
+  localStorage.setItem(WS_STORE, ws.slug);
+  return ws;
+}
+
+function renderChangePassword() {
+  $("#root").innerHTML = `
+    <div class="login">
+      <form class="card" id="pwForm">
+        <div class="brand"><b>KOOPA</b><span>Unified external threat intelligence</span></div>
+        <h1>Choose a new password</h1>
+        <p class="muted">You signed in with a temporary password. Pick your own (at least 10 characters).</p>
+        <label for="cur">Temporary password</label><input id="cur" type="password" autocomplete="current-password" required>
+        <label for="npw">New password</label><input id="npw" type="password" autocomplete="new-password" minlength="10" required>
+        <div id="pwErr"></div>
+        <button type="submit">Save and continue</button>
+      </form>
+    </div>`;
+  $("#pwForm").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await changePassword($("#cur").value, $("#npw").value);
+      boot();
+    } catch (err) { $("#pwErr").innerHTML = `<div class="banner" role="alert">${esc(err.message)}</div>`; }
+  };
+}
+
+async function changePassword(current, next) {
+  const s = auth.session();
+  const res = await fetch("/v1/auth/password", { method: "POST", headers: { Authorization: `Bearer ${s.token}`, "content-type": "application/json" }, body: JSON.stringify({ current_password: current, new_password: next }) });
+  if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(typeof j.detail === "string" ? j.detail : "Password not changed (at least 10 characters)"); }
+  localStorage.setItem(SESSION_STORE, JSON.stringify({ ...s, user: { ...s.user, must_change_password: false } }));
+}
+
+// Load the workspaces this browser can open, pick the active one, then draw the app.
+async function boot() {
+  const legacy = localStorage.getItem(KEY_STORE);
+  if (legacy && !auth.keys().length) { try { await addKey(legacy); } catch { /* dropped below */ } }
+  localStorage.removeItem(KEY_STORE);
+  const sess = auth.session();
+  if (sess) {
+    const res = await fetch("/v1/auth/me", { headers: { Authorization: `Bearer ${sess.token}` } }).catch(() => null);
+    if (!res || res.status === 401) return logout();
+    const me = await res.json();
+    localStorage.setItem(SESSION_STORE, JSON.stringify({ ...sess, user: me.user }));
+    if (me.user.must_change_password) return renderChangePassword();
+    auth.workspaces = me.workspaces;
+  } else {
+    auth.workspaces = auth.keys().map((k) => ({ slug: k.slug, name: k.name, role: "" }));
+    if (!auth.workspaces.length) return renderLogin();
+  }
+  if (!auth.workspaces.some((w) => w.slug === auth.current())) localStorage.setItem(WS_STORE, auth.workspaces[0]?.slug || "");
+  if (!auth.workspaces.length && !sess?.user?.is_platform_admin) return renderLogin("Your account is not in any workspace yet. Ask a workspace admin to add you.");
+  if (!auth.workspaces.length) location.hash = "#/workspaces";
+  start();
+}
+
+function switchWorkspace(slug) {
+  localStorage.setItem(WS_STORE, slug);
+  location.hash = "#/overview";
+  start();
 }
 
 const MODULE_ICON = { brand: "exposure", identity: "identity", darkweb: "darkweb", surface: "surface", fraud: "fraud", ai_threats: "aithreats", core: "findings" };
@@ -268,6 +374,10 @@ function start() {
     <div class="shell">
       <aside class="side" id="side" aria-label="Primary">
         <div class="ws"><span class="mark" aria-hidden="true">K</span><b>KOOPA</b></div>
+        <div class="ws-switch">
+          <label for="wsSel" class="sr-only">Workspace</label>
+          <select id="wsSel" title="Switch workspace">${auth.workspaces.map((w) => `<option value="${esc(w.slug)}" ${w.slug === auth.current() ? "selected" : ""}>${esc(w.name)}</option>`).join("")}<option value="__manage">All workspaces…</option></select>
+        </div>
         <nav class="nav">${nav}</nav>
         <div class="side-foot"><span class="health" id="health">Checking API…</span></div>
       </aside>
@@ -291,6 +401,10 @@ function start() {
       <ul id="pl" role="listbox"></ul>
     </dialog>`;
   $("#logout").onclick = logout;
+  $("#wsSel").onchange = (e) => {
+    if (e.target.value === "__manage") { e.target.value = auth.current(); location.hash = "#/workspaces"; return; }
+    switchWorkspace(e.target.value);
+  };
   $("#skip").onclick = (e) => { e.preventDefault(); $("#page").focus(); };
   const menu = $("#menuBtn"), scrim = $("#sideScrim"), narrow = matchMedia("(max-width: 960px)");
   // Off-canvas sidebar stays out of the tab order and the accessibility tree until opened.
@@ -1606,10 +1720,9 @@ async function pageIdentity(el) {
     });
     busy(e.submitter, true);
     try {
-      const key = localStorage.getItem(KEY_STORE);
       const res = await fetch(`/v1/identity/import?${qs}`, {
         method: "POST",
-        headers: { "X-API-Key": key, "Content-Type": "application/octet-stream" },
+        headers: { ...authHeaders(), "Content-Type": "application/octet-stream" },
         body: file,
       });
       const body = await res.json().catch(() => ({}));
@@ -1631,32 +1744,6 @@ function numbersTable(items) {
     <tr><td class="mono nowrap"><b>${esc(n.number)}</b></td><td>${n.reports}</td><td>${n.labels.map((l) => `<span class="tag">${label(l)}</span>`).join("")}</td><td class="small">${n.channels.map(label).join(", ")}</td><td class="muted small">${ago(n.last_seen)}</td></tr>`).join("")}</tbody></table>`;
 }
 
-// Paste an SMS / WhatsApp text: scam type, numbers, wallets, links (optionally saved as a complaint).
-function bindScamCheck() {
-  $("#mf").onsubmit = async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const act = e.submitter?.value || "analyze";
-    const body = { text: fd.get("text"), number: fd.get("number") || null };
-    busy(e.submitter, true);
-    try {
-      if (act === "report") {
-        const r = await api("/v1/fraud/reports?mode=sync", { method: "POST", body: [{ ...body, channel: "sms" }] });
-        toast(`Complaint saved (${r.stored} stored, ${r.duplicates} duplicate)`);
-      }
-      const r = await api("/v1/fraud/analyze", { method: "POST", body });
-      const c = r.classification;
-      let text = esc(r.redacted_text);
-      for (const cue of c.cues || []) if (cue.match) text = text.replace(new RegExp(esc(cue.match).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), (m) => `<span class="cue">${m}</span>`);
-      const ents = Object.entries(r.entities || {}).filter(([, v]) => v.length);
-      $("#mout").innerHTML = `<div class="banner ${c.is_scam ? "" : "ok"}"><b>${c.is_scam ? "Scam" : "Probably not a scam"}</b>: ${label(c.label)}, score ${Math.round(c.score * 100)}%, language ${esc(c.language)}</div>
-        <p class="answer">${text}</p>
-        ${ents.length ? `<h3>Extracted</h3><dl class="kv">${ents.map(([k, v]) => `<dt>${label(k)}</dt><dd>${v.map((x) => `<span class="tag">${esc(x.value)}${x.attributes?.operator ? " (" + esc(x.attributes.operator) + ")" : ""}</span>`).join("")}</dd>`).join("")}</dl>` : ""}
-        ${r.brand ? `<p>Impersonates: <b>${esc(r.brand.asset_value || r.brand.value || JSON.stringify(r.brand))}</b></p>` : ""}`;
-    } catch (err) { toast(err.message, true); } finally { busy(e.submitter, false); }
-  };
-}
-
 async function pageFraud(el) {
   el.innerHTML = header("Fraud Intelligence", "Scam numbers, mule accounts, phishing links and scam channels found by the collectors") + `
     <div class="card" style="margin-bottom:16px"><h2>Sources</h2><div id="fsrc">${skel(2)}</div></div>
@@ -1664,14 +1751,7 @@ async function pageFraud(el) {
     <div class="grid g2">
       <div class="card"><h2>Top scam numbers</h2><div id="nums">${skel()}</div></div>
       <div class="card"><h2>Recent complaints</h2><div id="reps">${skel()}</div></div>
-    </div>
-    <div class="card" style="margin-top:16px"><h2>Scam message check</h2>
-      <p class="muted small">SMS / WhatsApp text in English, Urdu or Roman Urdu: scam type, numbers, wallets and links.</p>
-      <form id="mf"><textarea name="text" placeholder="Aap ka account band ho jaye ga, OTP share karein…" required></textarea>
-        <div class="row" style="margin-top:8px"><input class="grow" name="number" placeholder="Sender number (optional)">
-          <button type="submit" name="act" value="analyze">Analyse</button><button type="submit" class="ghost" name="act" value="report">Save as complaint</button></div></form>
-      <div id="mout" style="margin-top:12px"></div></div>`;
-  bindScamCheck();
+    </div>`;
   const [cols, finds, nums, reps] = await Promise.all([
     attempt(() => api("/v1/collectors")),
     attempt(() => api("/v1/findings?module=fraud&limit=100")),
@@ -1963,7 +2043,7 @@ async function pageAIThreats(el) {
   $("#flf").onsubmit = (e) => { e.preventDefault(); run(e.target, "#flout", async (fd) => {
     const file = fd.get("file");
     const res = await fetch(`/v1/ai_threats/scan/file?filename=${encodeURIComponent(file.name)}&submit=${fd.get("submit") === "on"}`,
-      { method: "POST", headers: { "X-API-Key": localStorage.getItem(KEY_STORE) || "", "content-type": "application/octet-stream" }, body: file });
+      { method: "POST", headers: { ...authHeaders(), "content-type": "application/octet-stream" }, body: file });
     const j = await res.json();
     if (!res.ok) throw new Error(`${res.status}: ${j.detail || res.statusText}`);
     return aiReport(j);
@@ -2558,8 +2638,7 @@ async function pageSharing(el) {
   if (csvBtn) {
     csvBtn.onclick = async () => {
       try {
-        const key = localStorage.getItem(KEY_STORE);
-        const r = await fetch(`/v1/sharing/iocs.csv?collection=${coll()}`, { headers: { "X-API-Key": key } });
+        const r = await fetch(`/v1/sharing/iocs.csv?collection=${coll()}`, { headers: authHeaders() });
         if (!r.ok) throw new Error(await r.text());
         const text = await r.text();
         const blob = new Blob([text], { type: "text/csv" });
@@ -2581,6 +2660,151 @@ async function pageSharing(el) {
   try { await loadCfg(); } catch (err) { cfgBox.innerHTML = failHtml(err); }
 }
 
+// ------------------------------------------------------------------ Workspaces
+
+// Every workspace this browser can open, side by side; platform admins also create/delete.
+async function pageWorkspaces(el) {
+  const sess = auth.session();
+  const admin = !!sess?.user?.is_platform_admin;
+  el.innerHTML = header("Workspaces", "Each workspace has its own assets, collectors, findings and team. Pick one to open it.") + `
+    <div class="card" style="margin-bottom:16px"><h2>All workspaces</h2><div id="wsList">${skel()}</div></div>
+    <div class="grid g2">
+      ${admin ? `<div class="card"><h2>New workspace</h2>
+        <p class="muted small">You become its admin. Then add the brand, domains and keywords in Brand Setup.</p>
+        <form id="wsNew"><label>Name</label><input name="name" required maxlength="200" placeholder="Meezan Bank">
+          <label>Slug</label><input name="slug" required pattern="[a-z0-9][a-z0-9-]{1,62}" placeholder="meezan-bank" title="lower-case letters, digits and -">
+          <div class="row" style="margin-top:10px"><button>Create workspace</button></div></form></div>` : ""}
+      ${sess ? "" : `<div class="card"><h2>Add a workspace key</h2>
+        <p class="muted small">Signed in with API keys: paste another workspace's key to add it to the switcher.</p>
+        <form id="wsKey" class="row"><input class="grow" name="key" type="password" autocomplete="off" placeholder="kpa_…" required><button>Add</button></form></div>`}
+    </div>`;
+  const rows = await Promise.all(auth.workspaces.map(async (w) => ({ w, s: await attempt(() => api("/v1/workspace/summary", { ws: w.slug })) })));
+  $("#wsList").innerHTML = rows.length ? `<table><thead><tr><th>Workspace</th><th>Your role</th><th>Open</th><th>Critical</th><th>High</th><th>Collector errors</th><th>Last finding</th><th></th></tr></thead><tbody>${rows.map(({ w, s }) => `
+    <tr${w.slug === auth.current() ? ' class="sel"' : ""}><td><b>${esc(w.name)}</b><span class="muted small block mono">${esc(w.slug)}</span></td>
+      <td>${w.role ? label(w.role) : "API key"}</td>
+      ${failed(s) ? `<td colspan="5" class="muted small">${esc(s.message)}</td>` : `<td>${s.open}</td><td>${s.by_severity.critical || 0}</td><td>${s.by_severity.high || 0}</td>
+      <td>${s.collector_errors ? `<span class="pill sev-high">${s.collector_errors}</span>` : "0"}</td><td class="muted small">${ago(s.last_finding_at)}</td>`}
+      <td class="nowrap"><button class="ghost small" data-open="${esc(w.slug)}">${w.slug === auth.current() ? "Current" : "Open"}</button>
+        ${admin ? `<button class="ghost small" data-del="${esc(w.slug)}">Delete</button>` : ""}</td></tr>`).join("")}</tbody></table>`
+    : emptyHtml(admin ? "No workspaces yet. Create the first one." : "No workspaces.");
+  $$("[data-open]", el).forEach((b) => b.onclick = () => switchWorkspace(b.dataset.open));
+  $$("[data-del]", el).forEach((b) => b.onclick = async () => {
+    const slug = b.dataset.del;
+    if (prompt(`Delete workspace "${slug}" and ALL its assets, findings, cases and settings? This cannot be undone.\n\nType the slug to confirm:`) !== slug) return;
+    try {
+      await api(`/v1/platform/workspaces/${encodeURIComponent(slug)}?confirm=${encodeURIComponent(slug)}`, { method: "DELETE" });
+      toast(`Workspace ${slug} deleted`);
+      if (slug === auth.current()) localStorage.removeItem(WS_STORE);
+      boot();
+    } catch (err) { toast(err.message, true); }
+  });
+  const nf = $("#wsNew", el);
+  if (nf) nf.onsubmit = async (e) => {
+    e.preventDefault(); const btn = $("button", nf); busy(btn, true);
+    const fd = new FormData(nf);
+    try {
+      const w = await api("/v1/platform/workspaces", { method: "POST", body: { name: fd.get("name").trim(), slug: fd.get("slug").trim() } });
+      toast(`Workspace ${w.name} created`);
+      localStorage.setItem(WS_STORE, w.slug);
+      location.hash = "#/setup";
+      boot();
+    } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+  const kf = $("#wsKey", el);
+  if (kf) kf.onsubmit = async (e) => {
+    e.preventDefault(); const btn = $("button", kf); busy(btn, true);
+    try { const w = await addKey(new FormData(kf).get("key").trim()); toast(`Added ${w.name}`); boot(); }
+    catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+  };
+}
+
+// The current workspace: name, daily budgets, team members, and your own password.
+async function pageTeam(el) {
+  const sess = auth.session();
+  el.innerHTML = header("Workspace & Team", "Settings for the workspace you have open") + `<div id="wsBody">${pageSkel()}</div>`;
+  const ws = await attempt(() => api("/v1/workspace"));
+  if (failed(ws)) { $("#wsBody").innerHTML = failHtml(ws); return; }
+  const isAdmin = ws.role === "admin";
+  const dis = isAdmin ? "" : "disabled";
+  $("#wsBody").innerHTML = `
+    <div class="grid g2" style="margin-bottom:16px">
+      <div class="card"><h2>Workspace</h2>
+        <form id="wsName"><label>Name</label><input name="name" value="${esc(ws.name)}" maxlength="200" ${dis} required>
+          <dl class="kv" style="margin-top:10px"><dt>Slug</dt><dd class="mono">${esc(ws.slug)}</dd><dt>Your role</dt><dd>${label(ws.role)}</dd><dt>Signed in with</dt><dd>${ws.auth === "user" ? "Email and password" : "API key"}</dd></dl>
+          ${isAdmin ? `<div class="row"><button>Save name</button></div>` : ""}</form></div>
+      <div class="card"><h2>Daily limits</h2>
+        <p class="muted small">Paid services are shared by all workspaces. Leave a limit empty for no limit. Counters reset at 00:00 UTC.</p>
+        <form id="wsLimits"><table><thead><tr><th>Service</th><th>Used today</th><th>Limit per day</th></tr></thead><tbody>
+          ${Object.entries(ws.limit_kinds).map(([k, desc]) => `<tr><td>${esc(desc)}</td><td>${ws.usage_today[k] || 0}</td>
+            <td><input type="number" min="0" name="${esc(k)}" value="${ws.limits[k] ?? ""}" placeholder="no limit" aria-label="${esc(desc)} limit" style="width:120px" ${dis}></td></tr>`).join("")}
+        </tbody></table>${isAdmin ? `<div class="row" style="margin-top:10px"><button>Save limits</button></div>` : ""}</form></div>
+    </div>
+    ${isAdmin ? `<div class="card" style="margin-bottom:16px"><h2>Team</h2><div id="members">${skel()}</div>
+      <h3>Add a member</h3>
+      <p class="muted small">Someone new gets a temporary password, shown once below; they choose their own at first sign-in. An existing user is just added to this workspace.</p>
+      <form id="memAdd" class="row"><input class="grow" name="email" type="email" placeholder="analyst@example.com" required>
+        <input name="name" placeholder="Name (optional)"><select name="role" aria-label="Role">${options(["analyst", "viewer", "admin"], "analyst")}</select><button>Add</button></form>
+      <div id="memOut" style="margin-top:10px"></div></div>` : ""}
+    ${sess ? `<div class="card"><h2>Your password</h2>
+      <form id="myPw" class="row"><input type="password" name="cur" autocomplete="current-password" placeholder="Current password" required>
+        <input type="password" name="next" autocomplete="new-password" minlength="10" placeholder="New password (10+ characters)" required><button>Change password</button></form>
+      <p class="muted small">Changing it signs you out everywhere else.</p></div>` : ""}`;
+
+  $("#wsName").onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("/v1/workspace", { method: "PATCH", body: { name: new FormData(e.target).get("name").trim() } }); toast("Name saved"); boot(); }
+    catch (err) { toast(err.message, true); }
+  };
+  $("#wsLimits").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const limits = Object.fromEntries(Object.keys(ws.limit_kinds).map((k) => [k, fd.get(k) === "" ? null : Number(fd.get(k))]));
+    try { await api("/v1/workspace", { method: "PATCH", body: { limits } }); toast("Limits saved"); }
+    catch (err) { toast(err.message, true); }
+  };
+  const loadMembers = async () => {
+    const m = await attempt(() => api("/v1/workspace/members"));
+    if (failed(m)) { $("#members").innerHTML = failHtml(m); return; }
+    $("#members").innerHTML = m.length ? `<table><thead><tr><th>Member</th><th>Role</th><th>Last sign-in</th><th></th></tr></thead><tbody>${m.map((u) => `
+      <tr><td>${esc(u.name || u.email)}<span class="muted small block">${esc(u.email)}${u.pending ? " (has not set a password yet)" : ""}</span></td>
+        <td><select data-role="${esc(u.user_id)}" aria-label="Role for ${esc(u.email)}">${options(["admin", "analyst", "viewer"], u.role)}</select></td>
+        <td class="muted small">${u.last_login_at ? ago(u.last_login_at) : "never"}</td>
+        <td><button class="ghost small" data-rm="${esc(u.user_id)}" data-email="${esc(u.email)}">Remove</button></td></tr>`).join("")}</tbody></table>`
+      : emptyHtml("No members yet. People with an API key can still use this workspace.");
+    $$("[data-role]").forEach((sel) => sel.onchange = async () => {
+      try { await api(`/v1/workspace/members/${sel.dataset.role}`, { method: "PATCH", body: { role: sel.value } }); toast("Role changed"); }
+      catch (err) { toast(err.message, true); loadMembers(); }
+    });
+    $$("[data-rm]").forEach((b) => b.onclick = async () => {
+      if (!confirm(`Remove ${b.dataset.email} from this workspace? Their account stays, with access to their other workspaces.`)) return;
+      try { await api(`/v1/workspace/members/${b.dataset.rm}`, { method: "DELETE" }); toast("Removed"); loadMembers(); }
+      catch (err) { toast(err.message, true); }
+    });
+  };
+  if (isAdmin) {
+    loadMembers();
+    $("#memAdd").onsubmit = async (e) => {
+      e.preventDefault(); const btn = $("button", e.target); busy(btn, true);
+      const fd = new FormData(e.target);
+      try {
+        const r = await api("/v1/workspace/members", { method: "POST", body: { email: fd.get("email").trim(), name: fd.get("name").trim(), role: fd.get("role") } });
+        $("#memOut").innerHTML = r.temp_password
+          ? `<div class="banner ok" role="status">${esc(r.email)} added. Temporary password (shown once, send it to them privately): <code class="mono">${esc(r.temp_password)}</code></div>`
+          : `<div class="banner ok" role="status">${esc(r.email)} already had an account and now has access to this workspace.</div>`;
+        e.target.reset();
+        loadMembers();
+      } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+    };
+  }
+  const pf = $("#myPw");
+  if (pf) pf.onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(pf);
+    try { await changePassword(fd.get("cur"), fd.get("next")); pf.reset(); toast("Password changed"); }
+    catch (err) { toast(err.message, true); }
+  };
+}
+
 // ------------------------------------------------------------------ boot
 
-if (localStorage.getItem(KEY_STORE)) start(); else renderLogin();
+if (auth.session() || auth.keys().length || localStorage.getItem(KEY_STORE)) boot(); else renderLogin();

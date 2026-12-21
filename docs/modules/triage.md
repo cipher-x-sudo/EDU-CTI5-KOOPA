@@ -13,8 +13,8 @@ stealer exposure (`hudsonrock_email_compromised`, +40). HIBP remains optional
 (`KOOPA_HIBP_API_KEY`).
 
 There is no Triage page in the dashboard: `triage.auto` and `triage.inspect` run on their own
-and their results show in each finding's drawer. The scam-message checker moved to the Fraud
-page. The endpoints below stay for scripts and integrations.
+and their results show in each finding's drawer. The scam-message checker is API-only
+(`POST /v1/fraud/analyze`). The endpoints below stay for scripts and integrations.
 
 ## Endpoints
 

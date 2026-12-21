@@ -5,9 +5,16 @@ static single-page app in `backend/koopa/dashboard/static/` (plain HTML, CSS and
 module, no build step and no third-party code) served by the API container itself.
 
 ## Sign in
-Create a key with `koopa create-api-key --tenant <slug>` and paste it on the sign-in
-screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`;
-"Sign out" removes it. What a user can do follows the key's role (viewer, analyst, admin).
+Two ways, see [workspaces.md](workspaces.md):
+
+- **Email and password** (default). One account can belong to several workspaces; the
+  switcher under the KOOPA logo changes workspace, and every page then shows that
+  workspace's data. A user with a temporary password must choose their own first.
+- **API key** ("Use an API key instead"). Each key opens one workspace; more keys can be
+  added on the Workspaces page and then show up in the switcher.
+
+Tokens and keys are kept in that browser's `localStorage`; "Sign out" removes them. What
+you can do follows your role in the open workspace (viewer, analyst, admin).
 
 ## Pages
 | Page | What it shows / does |
@@ -24,11 +31,13 @@ screen. The key is kept in that browser's `localStorage` and sent as `X-API-Key`
 | Identity | Masked stealer/cookie/secret exposures, people rollups, Hudson Rock domain check, stealer import, audited reveal |
 | Dark Web | Ransomware / vendor leak-site mentions (metadata only), groups, preview search; Tor OFF by default |
 | Attack Surface | Host inventory, exposures (KEV/EPSS pills), email-security DNS preview; asset scan authorisation on Assets |
-| Fraud | Fraud findings and sources; check an SMS/WhatsApp message (scam type, cues highlighted, extracted numbers/accounts), save it as a complaint, top scam numbers, recent complaints |
+| Fraud | Fraud findings and sources, top scam numbers, recent complaints |
 | AI Analyst | Ask questions (needs an LLM key), threat report → IOCs/TTPs/STIX bundle, period briefing |
 | Detection | ATT&CK coverage and ranked gaps, Navigator layer download, stored rules (view, download, set status), generate Sigma/YARA/KQL/SPL from IOC lists, declare existing detections |
 | AI Threats | Scan Hugging Face repos, PyPI/npm packages and uploaded model files; typosquat candidates; prompt-injection check; AI supply-chain watchlist; scan history |
 | Assets | Add and delete the domains, brands, people (VIP), vendors (with domains), numbers and apps KOOPA protects; **authorize / revoke** active surface scans for `domain` and `ip_range` (admin, attestation checkbox) |
 | Collectors | Per-tenant schedules: enable/disable, cron override, config JSON, last run status, Run now |
 | Alerts | Channels (webhook / Slack / email), rules, delivery history; Send test per channel |
+| Workspaces | Every workspace you can open, with open / critical / high findings, collector errors and last finding; platform admins create and delete workspaces; API-key users add more keys |
+| Workspace & Team | Name, daily limits and today's usage, members (add by email with a one-time temporary password, change role, remove), change your password |
 | Sharing | TAXII URL, TLP default, STIX / MISP / IOC downloads, optional MISP push |
