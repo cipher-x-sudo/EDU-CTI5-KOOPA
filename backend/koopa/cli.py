@@ -63,6 +63,24 @@ async def create_api_key(slug: str, name: str, role: Role) -> str:
     return key
 
 
+async def telegram_login() -> None:
+    """Interactive Telethon login (phone + code); prints a StringSession for .env."""
+    import os
+
+    from telethon import TelegramClient
+    from telethon.sessions import StringSession
+
+    api_id = os.environ.get("KOOPA_TELEGRAM_API_ID")
+    api_hash = os.environ.get("KOOPA_TELEGRAM_API_HASH")
+    if not api_id or not api_hash:
+        raise SystemExit("set KOOPA_TELEGRAM_API_ID and KOOPA_TELEGRAM_API_HASH in .env first")
+    async with TelegramClient(StringSession(), int(api_id), api_hash) as client:
+        me = await client.get_me()
+        print(f"logged in as @{me.username or me.id}", file=sys.stderr)
+        print("Put this line in .env (keep it secret, it is a login):", file=sys.stderr)
+        print(f"KOOPA_TELEGRAM_SESSION={client.session.save()}")
+
+
 def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="koopa")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -114,6 +132,10 @@ def main(argv: list[str] | None = None) -> None:
         default="scratch/verify-collectors",
         help="directory for JSON/text report",
     )
+    sub.add_parser(
+        "telegram-login",
+        help="log in to Telegram once and print KOOPA_TELEGRAM_SESSION (interactive)",
+    )
     du = sub.add_parser(
         "disable-unready-collectors",
         help="disable optional collectors that are not configured for each tenant",
@@ -130,6 +152,8 @@ def main(argv: list[str] | None = None) -> None:
         key = asyncio.run(create_api_key(args.tenant, args.name, Role(args.role)))
         print("API key (shown once, store it safely):", file=sys.stderr)
         print(key)
+    elif args.cmd == "telegram-login":
+        asyncio.run(telegram_login())
     elif args.cmd == "worker":
         from koopa.worker import main as worker_main
 
