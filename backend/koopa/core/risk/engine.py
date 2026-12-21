@@ -94,6 +94,9 @@ SIGNALS: dict[str, float] = {
     "install_hook": 0.05,
     "obfuscated": 0.05,
     "prompt_injection": 0.10,
+    # Reputation from triage.auto (VirusTotal, Safe Browsing, URLhaus, PhaaS, domain age...)
+    "reputation_malicious": 0.30,
+    "reputation_suspicious": 0.10,
     "parked": -0.25,
     "taken_down": -0.50,
 }
