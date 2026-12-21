@@ -1196,6 +1196,8 @@ class DorksCollector:
         ok = 0
         failures = 0
         seen: set[str] = set()
+        if hasattr(client, "prefetch"):
+            await client.prefetch([t[0] for t in targets])
         for query, term, asset_id in targets:
             self.stats["queries"] += 1
             results = await client.search(query)

@@ -407,3 +407,42 @@ def test_evidence_zip_includes_screenshot():
 
     data = evidence_zip_bytes({"reference": "R1"}, screenshot=b"\x89PNGfake")
     assert b"screenshot.png" in data
+
+
+async def test_dork_client_batches_queries_into_one_apify_run(monkeypatch):
+    import httpx
+
+    from koopa.modules.exposure import dorks
+    from koopa.modules.exposure.dorks import DorkClient
+
+    seen = []
+
+    def handler(request):
+        seen.append(str(request.url.host))
+        if "googleapis.com" in request.url.host:
+            return httpx.Response(403, json={"error": {"code": 403}})
+        terms = json.loads(request.content)["queries"].split("\n")
+        pages = [
+            {
+                "searchQuery": {"term": t},
+                "organicResults": [{"title": t, "url": f"https://t.me/{i}", "description": ""}],
+            }
+            for i, t in enumerate(terms)
+        ]
+        return httpx.Response(200, json=pages)
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        dorks.httpx,
+        "AsyncClient",
+        lambda **kw: real_client(transport=httpx.MockTransport(handler)),
+    )
+    monkeypatch.setenv("KOOPA_GOOGLE_CSE_KEY", "k")
+    monkeypatch.setenv("KOOPA_GOOGLE_CSE_CX", "cx")
+    monkeypatch.setenv("KOOPA_APIFY_TOKEN", "s")
+    client = DorkClient(TriageSettings())
+    await client.prefetch(["q one", "q two"])
+    assert seen == ["www.googleapis.com", "api.apify.com"]
+    assert [r.link for r in await client.search("q two")] == ["https://t.me/1"]
+    assert client.engine == "apify" and client.error is None
+    assert len(seen) == 2  # served from the batch, no extra request
