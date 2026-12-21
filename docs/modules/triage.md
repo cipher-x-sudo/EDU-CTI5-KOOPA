@@ -58,5 +58,6 @@ mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 - IOC `hxxp://jazzcash-app[.]live` → `url`, `clean 12` (typosquat after refang).
 - `.eml` test (spoofed JazzCash sender, DMARC fail) → `malicious 91`.
 - `exposure.nrd` and `fraud.phaas` ran `ok` with 0 brand matches for HBL/JazzCash today.
-- `exposure.dorks` not ready (no search API key). Screenshot endpoint returns 503 until the
+- `exposure.dorks` (2026-12-21, brand JazzCash): CSE 403 → Apify, `ok`, 31 `dork-hit` findings
+  (Telegram/Scribd/Pastebin mentions to review). Screenshot endpoint returns 503 until the
   `browser` profile service is started.
