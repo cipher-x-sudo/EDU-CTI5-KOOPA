@@ -173,6 +173,11 @@ services:
     # (Playwright + Valkey); ~2 GB RAM per capture. No host ports.
     build: ./integrations/lacus
     profiles: ["lacus"]
+    # Same as the image's entrypoint.sh, which a Windows checkout gives CRLF line endings.
+    entrypoint:
+      - /bin/bash
+      - -c
+      - cd /app/lacus/cache && ./run_redis.sh && exec /usr/bin/supervisord -c /supervisord/supervisord.conf
     volumes:
       - ./deploy/lacus/generic.json:/app/lacus/config/generic.json:ro
     depends_on:
