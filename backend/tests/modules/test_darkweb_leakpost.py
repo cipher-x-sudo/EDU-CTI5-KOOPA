@@ -1,5 +1,6 @@
 """darkweb.inspect: tracker screenshot of the leak post -> AI rating -> finding score."""
 
+import base64
 import json
 
 import httpx
@@ -10,7 +11,7 @@ from koopa.core.models import Finding
 from koopa.db import tenant_session
 from koopa.modules.analyst.llm import FakeProvider
 from koopa.modules.darkweb import leakpost
-from koopa.modules.darkweb.collectors import LeakPostInspectCollector
+from koopa.modules.darkweb.collectors import LeakPostInspectCollector, OnionCaptureCollector
 from koopa.modules.darkweb.feed import FakeRansomwareFeed, parse_victim_record
 from koopa.modules.darkweb.models import DarkwebMention
 from koopa.scheduler.service import tenant_assets_snapshot
@@ -144,3 +145,75 @@ async def test_collector_looks_up_screenshot_for_older_mentions(client):
         assert m.evidence["screenshot_url"] == SHOT
         ins = (await s.get(Finding, m.finding_id)).evidence["inspection"]
         assert ins["status"] == "ok" and "ai" not in ins
+
+
+async def test_lacus_client_polls_until_done():
+    from koopa.modules.darkweb.lacus import LacusClient
+
+    statuses = iter([0, 2, 1])
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        path = req.url.path
+        if path == "/enqueue":
+            assert json.loads(req.content)["url"] == "http://abc.onion/"
+            return httpx.Response(200, json="u-1")
+        if path == "/capture_status/u-1":
+            return httpx.Response(200, json=next(statuses))
+        if path == "/capture_result/u-1":
+            return httpx.Response(
+                200,
+                json={
+                    "png": base64.b64encode(PNG).decode(),
+                    "html": "<p>hi</p>",
+                    "last_redirected_url": "http://abc.onion/home",
+                },
+            )
+        return httpx.Response(404)
+
+    c = LacusClient(
+        "http://lacus:7100/",
+        poll=0,
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    cap = await c.capture("http://abc.onion/")
+    assert (cap.png, cap.html, cap.final_url) == (PNG, "<p>hi</p>", "http://abc.onion/home")
+
+
+class FakeLacus:
+    def __init__(self):
+        self.seen = []
+
+    async def capture(self, url):
+        from koopa.modules.darkweb.lacus import Capture
+
+        self.seen.append(url)
+        return Capture(
+            png=PNG,
+            html="<title>LockBit blog</title><p>Demo Bank 120 GB customer data</p>",
+            final_url=url,
+        )
+
+
+async def test_capture_collector_opens_onion_post_and_rates_it(client):
+    onion = "http://lockbitxyz.onion/post/demo"
+    item = {"victim": "Demo Bank", "group": "lockbit", "domain": "demobank.com.pk", "url": onion}
+    ctx = await _demo_mention(client, item)
+    lacus = FakeLacus()
+    col = OnionCaptureCollector(client=lacus, provider=FakeProvider([FakeProvider.json(RATING)]))
+    assert [e async for e in col.run(ctx)] == []
+    assert lacus.seen == [onion] and col.stats["captured"] == 1
+    async with tenant_session(client.tenant_id) as s:
+        m = (await s.execute(DarkwebMention.__table__.select())).one()
+        f = await s.get(Finding, m.finding_id)
+        ins = f.evidence["inspection"]
+        assert ins["source"] == "onion-capture" and ins["title"] == "LockBit blog"
+        assert "120 GB" in ins["text"] and ins["screenshot"].startswith("data:image/png")
+        assert (f.risk_score, ins["ai"]["risk"]) == (90, "critical")
+
+
+async def test_capture_collector_needs_lacus_url():
+    from koopa.collectors import NotConfigured
+
+    ctx = CollectorContext(tenant_id=None, assets=[], config={"lacus_url": ""})
+    with pytest.raises(NotConfigured):
+        _ = [e async for e in OnionCaptureCollector().run(ctx)]

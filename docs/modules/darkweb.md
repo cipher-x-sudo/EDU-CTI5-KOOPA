@@ -14,6 +14,8 @@ Telegram chatter or in analyst-imported mentions — **as early as possible, met
 - Tor fetching is **OFF** by default (`KOOPA_DARKWEB_TOR_ENABLED=false`).
 - The only image kept is the tracker's own public screenshot of the leak post
   (`darkweb.inspect`, downloaded from ransomware.live hosts only, image types only, ≤3 MB).
+  `darkweb.capture` also keeps a screenshot and up to 3,000 characters of text of the
+  matched .onion page (Lacus over Tor); it never follows download links.
   No personal data of victims' staff.
 - Live verify against ransomware.live may *search* for HBL / Habib Bank / hbl.com and
   report hit counts; it does **not** ingest real victim rows.
@@ -29,6 +31,7 @@ Telegram chatter or in analyst-imported mentions — **as early as possible, met
 | `darkweb.telegram` | Telethon public channels | NotConfigured without `KOOPA_TELEGRAM_*`. |
 | `darkweb.keyword-feed` | Analyst JSON/CSV import | Same matching pipeline. |
 | `darkweb.inspect` | ransomware.live leak-post screenshot + LLM | For each open dark-web finding: downloads the post screenshot (looked up by victim name for older rows), stores it in `finding.evidence.inspection` and has the AI rate it (names the victim? data claimed? published?). The AI risk sets the score like `triage.inspect`; `none` closes it as a false positive. Needs the analyst LLM for the rating; without it only the screenshot is stored. |
+| `darkweb.capture` | [Lacus](https://github.com/ail-project/lacus) over the compose Tor service | Opens each matched .onion link (onion-search hits, leak posts without a tracker screenshot) in Lacus, stores the screenshot and page text in `finding.evidence.inspection` and has the AI rate it the same way. NotConfigured without `KOOPA_DARKWEB_LACUS_URL`. Start Lacus with `docker compose --profile lacus up -d lacus` (heavy image, ~2 GB RAM per capture). |
 
 ## Matching / confidence
 

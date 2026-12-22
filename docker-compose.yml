@@ -36,6 +36,7 @@ x-backend-env: &backend-env
   # Dark web onion collectors go through the tor service (Snowflake bridges).
   KOOPA_DARKWEB_TOR_ENABLED: ${KOOPA_DARKWEB_TOR_ENABLED:-false}
   KOOPA_DARKWEB_TOR_SOCKS: ${KOOPA_DARKWEB_TOR_SOCKS:-socks5h://tor:9050}
+  KOOPA_DARKWEB_LACUS_URL: ${KOOPA_DARKWEB_LACUS_URL:-}
   # Obscura sandbox browser for triage.inspect (token must be >= 32 chars)
   KOOPA_OBSCURA_URL: ${KOOPA_OBSCURA_URL:-http://obscura:9222}
   KOOPA_OBSCURA_TOKEN: ${KOOPA_OBSCURA_TOKEN:-}
@@ -164,6 +165,18 @@ services:
     command: ["serve", "--port", "9222", "--host", "0.0.0.0", "--stealth"]
     environment:
       OBSCURA_CDP_TOKEN: ${KOOPA_OBSCURA_TOKEN:-}
+    restart: unless-stopped
+
+  lacus:
+    # Captures .onion pages over the tor service (screenshot + HTML) for darkweb.capture;
+    # BSD-3, github.com/ail-project/lacus (submodule integrations/lacus). Heavy image
+    # (Playwright + Valkey); ~2 GB RAM per capture. No host ports.
+    build: ./integrations/lacus
+    profiles: ["lacus"]
+    volumes:
+      - ./deploy/lacus/generic.json:/app/lacus/config/generic.json:ro
+    depends_on:
+      tor: {condition: service_healthy}
     restart: unless-stopped
 
   webhook-receiver:

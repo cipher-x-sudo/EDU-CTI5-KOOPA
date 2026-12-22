@@ -34,6 +34,9 @@ class DarkwebSettings(BaseSettings):
     # Tor onion crawler — OFF by default
     tor_enabled: bool = False
     tor_socks: str = "socks5h://127.0.0.1:9050"
+    # Lacus capture service (darkweb.capture); empty = off. Compose: http://lacus:7100
+    lacus_url: str = ""
+    lacus_wait: float = 240.0  # onion pages over Tor are slow
     tor_max_bytes: int = 512_000
     tor_timeout: float = 45.0
     # onion-watch: leak sites from ransomware.live's group list (live onion DLS only).
