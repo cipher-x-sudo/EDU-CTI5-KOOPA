@@ -12,7 +12,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from koopa import usage
 from koopa.api.deps import SignedIn, get_principal, require, require_platform_admin
-from koopa.core.models import CollectorSchedule, Finding, Membership, Tenant, User
+from koopa.core.models import ApiKey, CollectorSchedule, Finding, Membership, Tenant, User
 from koopa.core.models.enums import FindingStatus, Role
 from koopa.db import system_session, tenant_session
 from koopa.security import Principal
@@ -23,7 +23,9 @@ from koopa.workspaces import (
     create_tenant,
     create_user,
     delete_tenant,
+    issue_api_key,
     normalize_email,
+    revoke_api_key,
 )
 
 router = APIRouter(tags=["workspaces"])
@@ -44,6 +46,11 @@ class MemberIn(BaseModel):
 
 class MemberPatch(BaseModel):
     role: Role
+
+
+class KeyIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    role: Role = Role.ANALYST
 
 
 class WorkspaceIn(BaseModel):
@@ -214,6 +221,59 @@ async def remove_member(
             )
         ).scalar_one()
         await s.delete(m)
+
+
+# ---------------------------------------------------------------- API keys
+
+
+def _key_out(k: ApiKey) -> dict[str, Any]:
+    return {
+        "id": str(k.id),
+        "name": k.name,
+        "prefix": k.prefix,
+        "role": k.role,
+        "created_at": k.created_at.isoformat() if k.created_at else None,
+        "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
+        "revoked_at": k.revoked_at.isoformat() if k.revoked_at else None,
+    }
+
+
+@router.get("/v1/workspace/api-keys")
+async def list_api_keys(principal: Principal = Depends(require(Role.ADMIN))) -> list[dict]:
+    async with system_session() as s:
+        rows = (
+            (
+                await s.execute(
+                    select(ApiKey)
+                    .where(ApiKey.tenant_id == principal.tenant_id)
+                    .order_by(ApiKey.revoked_at.is_not(None), ApiKey.created_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+    return [{**_key_out(k), "current": k.id == principal.key_id} for k in rows]
+
+
+@router.post("/v1/workspace/api-keys", status_code=status.HTTP_201_CREATED)
+async def create_workspace_api_key(
+    body: KeyIn, principal: Principal = Depends(require(Role.ADMIN))
+) -> dict[str, Any]:
+    """Create a key for this workspace; ``key`` is shown in this response only."""
+    row, key = await issue_api_key(principal.tenant_id, body.name, body.role)
+    return {**_key_out(row), "key": key}
+
+
+@router.delete("/v1/workspace/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_workspace_api_key(
+    key_id: uuid.UUID, principal: Principal = Depends(require(Role.ADMIN))
+) -> None:
+    if key_id == principal.key_id:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "this is the key you are using; revoke it from another"
+        )
+    if not await revoke_api_key(principal.tenant_id, key_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "key not found or already revoked")
 
 
 # ---------------------------------------------------------------- platform admin

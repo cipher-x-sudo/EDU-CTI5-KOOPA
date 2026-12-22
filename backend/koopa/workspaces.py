@@ -1,20 +1,27 @@
 """Workspaces (tenants) and their users: create/delete workspaces, users, memberships.
 
-Creating and deleting workspaces uses the owner connection (``admin_session``) because the
-runtime role cannot write ``tenants``; callers must check the caller is a platform admin.
+Creating and deleting workspaces and API keys uses the owner connection (``admin_session``)
+because the runtime role cannot write ``tenants`` or ``api_keys``; callers must check the
+caller's rights (platform admin, or workspace admin for keys).
 """
 
 from __future__ import annotations
 
 import re
 import uuid
+from datetime import UTC, datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
-from koopa.core.models import Membership, Tenant, User
+from koopa.core.models import ApiKey, Membership, Tenant, User
 from koopa.core.models.enums import Role
 from koopa.db import admin_session, system_session
-from koopa.security import MIN_PASSWORD, generate_temp_password, hash_password
+from koopa.security import (
+    MIN_PASSWORD,
+    generate_api_key,
+    generate_temp_password,
+    hash_password,
+)
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
@@ -108,3 +115,30 @@ async def admin_count(tenant_id: uuid.UUID) -> int:
                 )
             ).scalar_one()
         )
+
+
+async def issue_api_key(tenant_id: uuid.UUID, name: str, role: Role) -> tuple[ApiKey, str]:
+    """Create a key for the workspace. The plaintext is returned once and never stored."""
+    key, prefix, digest = generate_api_key()
+    async with admin_session() as s:
+        row = ApiKey(
+            tenant_id=tenant_id,
+            name=name.strip() or "key",
+            prefix=prefix,
+            key_hash=digest,
+            role=role.value,
+        )
+        s.add(row)
+        await s.flush()
+        await s.refresh(row)
+    return row, key
+
+
+async def revoke_api_key(tenant_id: uuid.UUID, key_id: uuid.UUID) -> bool:
+    async with admin_session() as s:
+        res = await s.execute(
+            update(ApiKey)
+            .where(ApiKey.id == key_id, ApiKey.tenant_id == tenant_id, ApiKey.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC))
+        )
+        return bool(res.rowcount)

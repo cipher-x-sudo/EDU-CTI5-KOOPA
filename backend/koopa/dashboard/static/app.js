@@ -2745,6 +2745,13 @@ async function pageTeam(el) {
       <form id="memAdd" class="row"><input class="grow" name="email" type="email" placeholder="analyst@example.com" required>
         <input name="name" placeholder="Name (optional)"><select name="role" aria-label="Role">${options(["analyst", "viewer", "admin"], "analyst")}</select><button>Add</button></form>
       <div id="memOut" style="margin-top:10px"></div></div>` : ""}
+    ${isAdmin ? `<div class="card" style="margin-bottom:16px"><h2>API keys</h2>
+      <p class="muted small">For scripts, SIEM/SOAR and integrations. A key opens only this workspace, with the role you pick. It is shown once, so copy it straight away.</p>
+      <div id="keys">${skel(3)}</div>
+      <h3>Create a key</h3>
+      <form id="keyAdd" class="row"><input class="grow" name="name" maxlength="200" placeholder="What it is for, e.g. Splunk" required>
+        <select name="role" aria-label="Key role">${options(["viewer", "analyst", "admin"], "viewer")}</select><button>Create key</button></form>
+      <div id="keyOut" style="margin-top:10px"></div></div>` : ""}
     ${sess ? `<div class="card"><h2>Your password</h2>
       <form id="myPw" class="row"><input type="password" name="cur" autocomplete="current-password" placeholder="Current password" required>
         <input type="password" name="next" autocomplete="new-password" minlength="10" placeholder="New password (10+ characters)" required><button>Change password</button></form>
@@ -2793,6 +2800,39 @@ async function pageTeam(el) {
           : `<div class="banner ok" role="status">${esc(r.email)} already had an account and now has access to this workspace.</div>`;
         e.target.reset();
         loadMembers();
+      } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
+    };
+  }
+  const loadKeys = async () => {
+    const k = await attempt(() => api("/v1/workspace/api-keys"));
+    if (failed(k)) { $("#keys").innerHTML = failHtml(k); return; }
+    $("#keys").innerHTML = k.length ? `<table><thead><tr><th>Name</th><th>Key</th><th>Role</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody>${k.map((x) => `
+      <tr${x.revoked_at ? ' class="muted"' : ""}><td>${esc(x.name)}${x.current ? ' <span class="tag">this browser</span>' : ""}</td>
+        <td class="mono small">kpa_${esc(x.prefix)}_…</td><td>${label(x.role)}</td>
+        <td class="muted small">${ago(x.created_at)}</td><td class="muted small">${x.last_used_at ? ago(x.last_used_at) : "never"}</td>
+        <td>${x.revoked_at ? `Revoked ${ago(x.revoked_at)}` : x.current ? "" : `<button class="ghost small" data-revoke="${esc(x.id)}" data-name="${esc(x.name)}">Revoke</button>`}</td></tr>`).join("")}</tbody></table>`
+      : emptyHtml("No API keys yet.");
+    $$("[data-revoke]").forEach((b) => b.onclick = async () => {
+      if (!confirm(`Revoke the key "${b.dataset.name}"? Anything still using it stops working at once.`)) return;
+      try { await api(`/v1/workspace/api-keys/${b.dataset.revoke}`, { method: "DELETE" }); toast("Key revoked"); loadKeys(); }
+      catch (err) { toast(err.message, true); }
+    });
+  };
+  if (isAdmin) {
+    loadKeys();
+    $("#keyAdd").onsubmit = async (e) => {
+      e.preventDefault(); const btn = $("button", e.target); busy(btn, true);
+      const fd = new FormData(e.target);
+      try {
+        const r = await api("/v1/workspace/api-keys", { method: "POST", body: { name: fd.get("name").trim(), role: fd.get("role") } });
+        $("#keyOut").innerHTML = `<div class="banner ok" role="status"><p><b>${esc(r.name)}</b> (${label(r.role)}) created. Copy it now; KOOPA will not show it again.</p>
+          <div class="row" style="margin-top:8px"><input class="grow mono" id="newKey" readonly value="${esc(r.key)}" aria-label="New API key"><button type="button" class="ghost" id="copyKey">Copy</button></div></div>`;
+        $("#copyKey").onclick = async () => {
+          try { await navigator.clipboard.writeText(r.key); toast("Copied"); }
+          catch { $("#newKey").select(); toast("Press Ctrl+C to copy", true); }
+        };
+        e.target.reset();
+        loadKeys();
       } catch (err) { toast(err.message, true); } finally { busy(btn, false); }
     };
   }

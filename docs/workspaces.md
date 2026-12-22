@@ -11,7 +11,7 @@ can never read another's rows, whichever way you sign in.
 | Header | `X-API-Key: kpa_…` | `Authorization: Bearer kss_…` + `X-Workspace: <slug or id>` |
 | Workspaces | exactly one per key | every workspace the user is a member of |
 | Role | the key's role | the membership's role in that workspace |
-| Create | `koopa create-api-key --tenant <slug> --role admin` | `koopa create-user` or *Workspace & Team → Add a member* |
+| Create | *Workspace & Team → API keys* or `koopa create-api-key --tenant <slug> --role admin` | *Workspace & Team → Add a member* or `koopa create-user` |
 
 Both keep working side by side; scripts and integrations usually use keys, people use
 accounts.
@@ -38,6 +38,15 @@ accounts.
 docker compose exec api koopa create-user --email you@example.com --platform-admin \
   --tenant real-proof --role admin   # prints a temporary password once
 ```
+
+## API keys
+
+Workspace admins manage keys on *Workspace & Team* or through the API:
+`GET /v1/workspace/api-keys` (name, prefix, role, created, last used, revoked; never the key),
+`POST /v1/workspace/api-keys {name, role}` (returns `key` once) and
+`DELETE /v1/workspace/api-keys/{id}` (revokes it at once). The key you are signed in with
+cannot revoke itself. Keys are written through the owner connection; the runtime role still
+cannot insert into `api_keys`.
 
 ## Current workspace
 

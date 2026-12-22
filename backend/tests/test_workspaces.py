@@ -193,3 +193,36 @@ async def test_daily_limits(client):
     assert await usage.take(client.tenant_id, "sandbox_pages_per_day", 50) == 50
     bad = await client.patch("/v1/workspace", json={"limits": {"llm_calls_per_day": -1}})
     assert bad.status_code == 400
+
+
+async def test_api_keys_from_the_dashboard(client, other_client, make_client, anon):
+    r = await client.post("/v1/workspace/api-keys", json={"name": "SIEM", "role": "viewer"})
+    assert r.status_code == 201
+    made = r.json()
+    assert made["key"].startswith("kpa_") and made["role"] == "viewer"
+
+    # The new key works, only in its own workspace, with its own role.
+    h = {"X-API-Key": made["key"]}
+    assert (await anon.get("/v1/workspace", headers=h)).json()["slug"] == client.slug
+    blocked = await anon.post("/v1/assets", json={"type": "brand", "value": "X"}, headers=h)
+    assert blocked.status_code == 403
+
+    keys = (await client.get("/v1/workspace/api-keys")).json()
+    assert {k["name"] for k in keys} >= {"test", "SIEM"}
+    assert "key" not in keys[0] and "key_hash" not in keys[0]
+    assert sum(k["current"] for k in keys) == 1
+    assert made["id"] not in {
+        k["id"] for k in (await other_client.get("/v1/workspace/api-keys")).json()
+    }
+
+    # Other workspaces cannot revoke it; you cannot revoke the key you are using.
+    assert (await other_client.delete(f"/v1/workspace/api-keys/{made['id']}")).status_code == 404
+    current = next(k for k in keys if k["current"])
+    assert (await client.delete(f"/v1/workspace/api-keys/{current['id']}")).status_code == 400
+
+    assert (await client.delete(f"/v1/workspace/api-keys/{made['id']}")).status_code == 204
+    assert (await anon.get("/v1/workspace", headers=h)).status_code == 401
+
+    # Analysts cannot manage keys.
+    analyst = await make_client(Role.ANALYST, slug=client.slug)
+    assert (await analyst.get("/v1/workspace/api-keys")).status_code == 403

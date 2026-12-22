@@ -7,11 +7,16 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from koopa.core.models import ApiKey, Tenant
+from koopa.core.models import Tenant
 from koopa.core.models.enums import Role
 from koopa.db import admin_session
-from koopa.security import generate_api_key
-from koopa.workspaces import WorkspaceError, add_member, create_tenant, create_user
+from koopa.workspaces import (
+    WorkspaceError,
+    add_member,
+    create_tenant,
+    create_user,
+    issue_api_key,
+)
 
 __all__ = ["create_api_key", "create_tenant", "migrate"]
 
@@ -44,12 +49,9 @@ def migrate(url: str | None = None) -> None:
 async def create_api_key(slug: str, name: str, role: Role) -> str:
     async with admin_session() as s:
         tenant = (await s.execute(select(Tenant).where(Tenant.slug == slug))).scalar_one_or_none()
-        if tenant is None:
-            raise SystemExit(f"tenant not found: {slug}")
-        key, prefix, digest = generate_api_key()
-        s.add(
-            ApiKey(tenant_id=tenant.id, name=name, prefix=prefix, key_hash=digest, role=role.value)
-        )
+    if tenant is None:
+        raise SystemExit(f"tenant not found: {slug}")
+    _, key = await issue_api_key(tenant.id, name, role)
     return key
 
 

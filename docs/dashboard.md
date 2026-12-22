@@ -39,5 +39,5 @@ you can do follows your role in the open workspace (viewer, analyst, admin).
 | Collectors | Per-tenant schedules: enable/disable, cron override, config JSON, last run status, Run now |
 | Alerts | Channels (webhook / Slack / email), rules, delivery history; Send test per channel |
 | Workspaces | Every workspace you can open, with open / critical / high findings, collector errors and last finding; platform admins create and delete workspaces; API-key users add more keys |
-| Workspace & Team | Name, daily limits and today's usage, members (add by email with a one-time temporary password, change role, remove), change your password |
+| Workspace & Team | Name, daily limits and today's usage, members (add by email with a one-time temporary password, change role, remove), API keys (create, shown once with Copy; revoke), change your password |
 | Sharing | TAXII URL, TLP default, STIX / MISP / IOC downloads, optional MISP push |
