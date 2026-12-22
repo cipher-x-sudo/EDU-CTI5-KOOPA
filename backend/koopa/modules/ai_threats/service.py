@@ -162,6 +162,7 @@ async def store_scan(
     session.add(scan)
     await session.flush()
     report["scan_id"] = str(scan.id)
+    scan.report = {**report}  # new dict: in-place changes to a JSONB value are not saved
     return scan
 
 

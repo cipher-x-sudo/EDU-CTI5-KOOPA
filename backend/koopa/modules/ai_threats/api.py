@@ -132,6 +132,7 @@ async def _finish(
         await service.mark_watch(
             session, report.get("ecosystem") or "", report.get("target") or "", scan.verdict
         )
+    scan.report = {**report}  # keep "submitted" in the stored report
     if pipeline_res is not None:
         # Commit before publish (cannot defer: FastAPI background tasks run before teardown).
         await commit_and_publish_changes(session, principal.tenant_id, [pipeline_res])
@@ -213,7 +214,8 @@ async def scan_package(
 async def scan_file(
     request: Request,
     filename: str = Query(..., min_length=1, max_length=300),
-    submit: bool = Query(False),
+    # A malicious/suspicious upload becomes a finding unless the caller opts out.
+    submit: bool = Query(True),
     settings: AIThreatSettings = Depends(get_settings),
     principal: Principal = Depends(require(Role.ANALYST)),
     session: AsyncSession = Depends(get_session),
@@ -274,12 +276,31 @@ async def typosquats(
 
 @router.post("/prompt-injection")
 async def prompt_injection(
-    req: InjectionIn, _: Principal = Depends(require(Role.VIEWER))
+    req: InjectionIn,
+    principal: Principal = Depends(require(Role.VIEWER)),
+    session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Check text an AI system will read (web page, document, model card) for injection."""
+    """Check text an AI system will read (web page, document, model card) for injection.
+
+    The result is kept in the scan history (target type ``text``, first 80 characters as
+    the target); the text itself is not stored beyond the sanitized preview.
+    """
     res = injection.analyze(req.text)
     out = res.as_dict()
     out["sanitized"] = out["sanitized"][:5_000]
+    preview = " ".join(req.text.split())[:80] or "text"
+    report = {
+        "type": "text",
+        "target": preview,
+        # ai_scans.verdict has no "injection"; it is the malicious case for text.
+        "verdict": {"injection": "malicious"}.get(res.verdict, res.verdict),
+        "risk": round(res.score * 100),
+        "reasons": [f"{h.label}: {h.match[:80]}" for h in res.hits][:20],
+        "injection": {k: v for k, v in out.items() if k != "sanitized"},
+    }
+    scan = await service.store_scan(session, principal.tenant_id, "text", report)
+    await session.commit()
+    out["scan_id"] = str(scan.id)
     return out
 
 

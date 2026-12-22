@@ -37,9 +37,9 @@ entities, so they join campaigns and feed the Detection module.
 |---|---|---|---|
 | POST | `/scan/model` | analyst | `{repo, revision, files?, submit}` scan a Hugging Face repo |
 | POST | `/scan/package` | analyst | `{ecosystem: pypi\|npm, name, version?, deep, submit}` |
-| POST | `/scan/file?filename=…&submit=` | analyst | Raw model file as the request body |
+| POST | `/scan/file?filename=…&submit=` | analyst | Raw model file as the request body (`submit` defaults to true) |
 | POST | `/typosquats` | analyst | `{ecosystem, name, check, limit}` candidate names, optionally registry-checked |
-| POST | `/prompt-injection` | viewer | `{text}` → verdict, hits, decoded hidden text |
+| POST | `/prompt-injection` | viewer | `{text}` → verdict, hits, decoded hidden text; kept in scan history (type `text`, `injection` stored as `malicious`, first 80 chars as target) |
 | GET/POST | `/watchlist` | viewer/analyst | Packages and models the tenant depends on |
 | DELETE | `/watchlist/{id}` | analyst | Remove an item |
 | GET | `/scans`, `/scans/{id}` | viewer | Scan history with full reports |
@@ -52,11 +52,16 @@ asset (an analyst asked for it).
 | Name | Schedule | Does |
 |---|---|---|
 | `ai_threats.model-watch` | every 6 h | Rescans watched Hugging Face repos; searches the Hub for the tenant's brand names |
-| `ai_threats.package-watch` | every 6 h | Probes typosquats of watched packages (and, with `include_popular`, the built-in list); checks packages named after the tenant's brands |
+| `ai_threats.package-watch` | every 6 h | Rescans the watched packages themselves (a hijacked release), probes typosquats of watched packages (and, with `include_popular`, the built-in list); checks packages named after the tenant's brands |
 
 ```bash
 koopa run-collector ai_threats.package-watch --tenant demo --config '{"include_popular": false}'
 ```
+
+Each run stops starting new scans after `run_budget_sec` (default 240 s, under the
+scheduler's 300 s run timeout); typosquat and brand scans run in shuffled order so the rest
+are covered by later runs. A network error or bad target is logged and skipped. The
+dashboard's Watchlist tab has **Scan watchlist now**, and adding an item queues its scan.
 
 ## Settings (`KOOPA_AI_*`)
 `HF_ENDPOINT`, `HF_TOKEN` (optional, gated repos), `MAX_FILES_PER_REPO` (40),

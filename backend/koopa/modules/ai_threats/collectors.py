@@ -2,9 +2,14 @@
 
 * ``ai_threats.model-watch`` rescans the tenant's watched Hugging Face repositories and
   searches the Hub for repositories named after the tenant's brands.
-* ``ai_threats.package-watch`` probes typosquats of the tenant's watched PyPI / npm
-  packages (optionally also the built-in popular AI packages) and packages named after
-  the tenant's brands, deep-scanning every one that exists.
+* ``ai_threats.package-watch`` rescans the tenant's watched PyPI / npm packages (a
+  hijacked release shows up here), probes their typosquats (optionally also the built-in
+  popular AI packages) and packages named after the tenant's brands, deep-scanning every
+  one that exists.
+
+A run stops starting new scans after ``run_budget_sec`` (below the scheduler's run
+timeout); the rest wait for the next run, typosquat/brand scans in shuffled order so all
+get covered over time. A failing target is logged and skipped, never the whole run.
 
 Both store each scan and emit a pipeline event for malicious or suspicious results.
 Watchlist hits are relevant to the tenant by definition (``require_match=False``);
@@ -16,7 +21,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import random
 import re
+import time
 from collections.abc import AsyncIterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, ClassVar
@@ -76,6 +83,15 @@ async def _record(
     return service.build_event(report, source=source, require_match=require_match)
 
 
+class _Budget:
+    def __init__(self, seconds: float):
+        self.deadline = time.monotonic() + seconds
+        self.skipped = 0
+
+    def over(self) -> bool:
+        return time.monotonic() > self.deadline
+
+
 @register
 class ModelWatchCollector:
     name: ClassVar[str] = "ai_threats.model-watch"
@@ -84,6 +100,7 @@ class ModelWatchCollector:
 
     def __init__(self, hub: ModelHub | None = None):
         self.hub = hub
+        self.stats: dict[str, int] = {"scanned": 0, "failed": 0, "skipped": 0}
 
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         settings: AIThreatSettings = effective_config(ctx.config)
@@ -101,12 +118,23 @@ class ModelWatchCollector:
                     rid = m.get("id") or m.get("modelId")
                     if rid and rid not in watched and (rid, True) not in repos:
                         repos.append((rid, True))
-        for repo, from_search in repos:
+        budget = _Budget(settings.run_budget_sec)
+        watched_first, found = repos[: len(watched)], repos[len(watched) :]
+        random.shuffle(found)
+        for i, (repo, from_search) in enumerate(watched_first + found):
+            if budget.over():
+                self.stats["skipped"] = len(repos) - i
+                log.info(
+                    "model-watch: time budget used, %d repos left for next run", len(repos) - i
+                )
+                break
             try:
                 report = await asyncio.to_thread(analysis.scan_model_repo, hub, repo, settings)
-            except SourceError as exc:
+            except Exception as exc:  # noqa: BLE001 - one bad repo must not stop the run
+                self.stats["failed"] += 1
                 log.warning("model scan failed for %s: %s", repo, exc)
                 continue
+            self.stats["scanned"] += 1
             if report["verdict"] == "not_found":
                 continue
             event = await _record(ctx, report, self.name, require_match=from_search)
@@ -122,6 +150,7 @@ class PackageWatchCollector:
 
     def __init__(self, registry: PackageRegistry | None = None):
         self.registry = registry
+        self.stats: dict[str, int] = {"scanned": 0, "failed": 0, "skipped": 0}
 
     def _existing(
         self, registry: PackageRegistry, eco: str, cands: list[str], workers: int
@@ -129,7 +158,7 @@ class PackageWatchCollector:
         def probe(n: str) -> str | None:
             try:
                 return n if registry.info(eco, n) is not None else None
-            except (SourceError, OSError):
+            except Exception:  # noqa: BLE001 - unknown means "not found" for probing
                 return None
 
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -146,9 +175,14 @@ class PackageWatchCollector:
             for eco in targets:
                 targets[eco] += [p for p in names.POPULAR[eco] if p not in targets[eco]]
 
+        budget = _Budget(settings.run_budget_sec)
+        # The watched packages themselves first: a compromised release of one of them.
+        own: list[tuple[str, str, bool]] = [(w.ecosystem, w.name, False) for w in watched]
         jobs: list[tuple[str, str, bool]] = []  # (ecosystem, name, require_match)
         for eco, tlist in targets.items():
             for t in tlist:
+                if budget.over():
+                    break
                 cands = [c["name"] for c in names.candidates(eco, t, settings.typosquat_candidates)]
                 live = await asyncio.to_thread(
                     self._existing, registry, eco, cands, settings.concurrency
@@ -156,6 +190,8 @@ class PackageWatchCollector:
                 jobs += [(eco, n, False) for n in live if n not in tlist]
         if settings.brand_search:
             for term in brand_terms(ctx.assets):
+                if budget.over():
+                    break
                 guesses = [
                     term,
                     f"{term}-sdk",
@@ -176,19 +212,31 @@ class PackageWatchCollector:
                         )
                     jobs += [(eco, n, True) for n in dict.fromkeys(found)]
 
+        random.shuffle(jobs)
+        jobs = own + jobs
         seen: set[tuple[str, str]] = set()
-        for eco, pkg, require_match in jobs:
+        for i, (eco, pkg, require_match) in enumerate(jobs):
             key = (eco, names.normalize(eco, pkg))
             if key in seen:
                 continue
             seen.add(key)
+            if budget.over():
+                self.stats["skipped"] = len(jobs) - i
+                log.info(
+                    "package-watch: time budget used, %d scans left for next run", len(jobs) - i
+                )
+                break
+            # Own packages are checked as themselves, not as typosquats of the watch list.
+            squat_targets = [] if (eco, pkg, False) in own else targets[eco]
             try:
                 report = await asyncio.to_thread(
-                    analysis.scan_package, registry, eco, pkg, settings, None, True, targets[eco]
+                    analysis.scan_package, registry, eco, pkg, settings, None, True, squat_targets
                 )
-            except SourceError as exc:
+            except Exception as exc:  # noqa: BLE001 - one bad package must not stop the run
+                self.stats["failed"] += 1
                 log.warning("package scan failed for %s:%s: %s", eco, pkg, exc)
                 continue
+            self.stats["scanned"] += 1
             if report["verdict"] == "not_found":
                 continue
             event = await _record(ctx, report, self.name, require_match=require_match)

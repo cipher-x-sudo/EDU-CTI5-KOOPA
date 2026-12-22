@@ -37,6 +37,7 @@ class AIThreatSettings(BaseSettings):
     include_popular: bool = False  # also watch the built-in popular AI package list
     brand_search: bool = True  # search hubs/registries for the tenant's brand names
     brand_search_limit: int = 20
+    run_budget_sec: float = 240.0  # stop starting scans after this (scheduler timeout 300 s)
 
 
 @lru_cache

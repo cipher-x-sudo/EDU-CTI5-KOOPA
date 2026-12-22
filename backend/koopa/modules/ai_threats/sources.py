@@ -28,6 +28,14 @@ class SourceError(Exception):
     pass
 
 
+def _get(client: httpx.Client, url: str, **kw: Any) -> httpx.Response:
+    """GET that turns network failures (timeouts, resets, DNS) into ``SourceError``."""
+    try:
+        return client.get(url, **kw)
+    except httpx.HTTPError as exc:
+        raise SourceError(f"{type(exc).__name__}: {exc}"[:300]) from exc
+
+
 # --------------------------------------------------------------------------- range reader
 
 
@@ -63,7 +71,7 @@ class HTTPRangeFile(io.RawIOBase):
         end = min(self.size, start + self.BLOCK) - 1
         if self.fetched + (end - start + 1) > self.budget:
             raise ScanLimitExceeded()
-        r = self.client.get(self.url, headers={"Range": f"bytes={start}-{end}"})
+        r = _get(self.client, self.url, headers={"Range": f"bytes={start}-{end}"})
         if r.status_code == 200:  # server ignored Range: keep only what we asked for
             data = r.content[start : end + 1]
         elif r.status_code == 206:
@@ -131,7 +139,7 @@ class HuggingFaceHub:
         path = f"/api/models/{repo}"
         if revision and revision != "main":
             path += f"/revision/{quote(revision, safe='')}"
-        r = self.client.get(self.base + path, params={"blobs": "true"})
+        r = _get(self.client, self.base + path, params={"blobs": "true"})
         if r.status_code in (401, 404):
             return None
         if r.status_code >= 400:
@@ -144,21 +152,28 @@ class HuggingFaceHub:
     def open_file(self, repo: str, filename: str, revision: str, size: int) -> IO[bytes]:
         url = self._url(repo, filename, revision)
         if not size:
-            head = self.client.head(url)
+            try:
+                head = self.client.head(url)
+            except httpx.HTTPError as exc:
+                raise SourceError(f"{type(exc).__name__}: {exc}"[:300]) from exc
             size = int(head.headers.get("content-length") or 0)
         return HTTPRangeFile(self.client, url, size, self.budget)  # type: ignore[return-value]
 
     def read_text(self, repo: str, filename: str, revision: str, max_bytes: int) -> str | None:
-        r = self.client.get(
-            self._url(repo, filename, revision), headers={"Range": f"bytes=0-{max_bytes - 1}"}
+        r = _get(
+            self.client,
+            self._url(repo, filename, revision),
+            headers={"Range": f"bytes=0-{max_bytes - 1}"},
         )
         if r.status_code >= 400:
             return None
         return r.content[:max_bytes].decode("utf-8", "replace")
 
     def search(self, query: str, limit: int = 20) -> list[dict[str, Any]]:
-        r = self.client.get(
-            f"{self.base}/api/models", params={"search": query, "limit": limit, "full": "false"}
+        r = _get(
+            self.client,
+            f"{self.base}/api/models",
+            params={"search": query, "limit": limit, "full": "false"},
         )
         if r.status_code >= 400:
             raise SourceError(f"Hugging Face search: HTTP {r.status_code}")
@@ -186,7 +201,7 @@ class HTTPRegistry:
             url = f"{self.npm}/{quote(name, safe='@')}"
         else:
             raise ValueError(f"unknown ecosystem: {ecosystem}")
-        r = self.client.get(url)
+        r = _get(self.client, url)
         if r.status_code == 404:
             return None
         if r.status_code >= 400:
@@ -195,22 +210,25 @@ class HTTPRegistry:
 
     def download(self, url: str, max_bytes: int) -> bytes:
         buf = bytearray()
-        with self.client.stream("GET", url) as r:
-            if r.status_code >= 400:
-                raise SourceError(f"download failed: HTTP {r.status_code}")
-            declared = int(r.headers.get("content-length") or 0)
-            if declared > max_bytes:
-                raise TooLarge(f"{declared} bytes")
-            for chunk in r.iter_bytes():
-                buf += chunk
-                if len(buf) > max_bytes:
-                    raise TooLarge(f"more than {max_bytes} bytes")
+        try:
+            with self.client.stream("GET", url) as r:
+                if r.status_code >= 400:
+                    raise SourceError(f"download failed: HTTP {r.status_code}")
+                declared = int(r.headers.get("content-length") or 0)
+                if declared > max_bytes:
+                    raise TooLarge(f"{declared} bytes")
+                for chunk in r.iter_bytes():
+                    buf += chunk
+                    if len(buf) > max_bytes:
+                        raise TooLarge(f"more than {max_bytes} bytes")
+        except httpx.HTTPError as exc:
+            raise SourceError(f"download failed: {type(exc).__name__}: {exc}"[:300]) from exc
         return bytes(buf)
 
     def search(self, ecosystem: str, text: str, limit: int = 20) -> list[str]:
         if ecosystem != "npm":
             return []  # PyPI has no search API; callers probe candidate names instead
-        r = self.client.get(f"{self.npm}/-/v1/search", params={"text": text, "size": limit})
+        r = _get(self.client, f"{self.npm}/-/v1/search", params={"text": text, "size": limit})
         if r.status_code >= 400:
             return []
         return [o["package"]["name"] for o in r.json().get("objects", [])]

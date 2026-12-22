@@ -2115,7 +2115,7 @@ async function pageAIThreats(el) {
       <div id="pkout" style="margin-top:14px"></div></div>
     <div data-pane="file" class="card hidden"><h2>Scan a model file</h2>
       <p class="muted small">.pkl, .pt, .bin, .ckpt, .joblib, .npy, .keras, .h5, .gguf, .safetensors… The file is analysed statically and never loaded.</p>
-      <form class="row" id="flf"><input type="file" name="file" required class="grow"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit"> create finding</label><button>Scan</button></form>
+      <form class="row" id="flf"><input type="file" name="file" required class="grow"><label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" name="submit" checked> create finding</label><button>Scan</button></form>
       <div id="flout" style="margin-top:14px"></div></div>
     <div data-pane="squat" class="card hidden"><h2>Typosquat candidates</h2>
       <form class="row" id="sqf"><select name="ecosystem"><option value="pypi">PyPI</option><option value="npm">npm</option></select><input class="grow" name="name" placeholder="your package, e.g. openai" required>
@@ -2128,7 +2128,8 @@ async function pageAIThreats(el) {
     <div data-pane="watch" class="card hidden"><h2>AI supply-chain watchlist</h2>
       <p class="muted small">Packages and models you use. The <code>ai_threats.package-watch</code> and <code>ai_threats.model-watch</code> collectors look for typosquats of these and rescan them.</p>
       <form class="row" id="wf"><select name="ecosystem"><option value="pypi">PyPI</option><option value="npm">npm</option><option value="huggingface">Hugging Face</option></select>
-        <input class="grow" name="name" placeholder="package or owner/model" required><input class="grow" name="notes" placeholder="notes (optional)"><button>Add</button></form>
+        <input class="grow" name="name" placeholder="package or owner/model" required><input class="grow" name="notes" placeholder="notes (optional)"><button>Add</button>
+        <button type="button" class="ghost" id="wscan" title="Rescan everything on the watchlist now instead of waiting for the next scheduled run">Scan watchlist now</button></form>
       <div id="wlist" style="margin-top:12px"></div></div>
     <div data-pane="history" class="card"><div id="hist">${skel()}</div></div>`;
   $$("[data-tab]", el).forEach((b) => b.onclick = () => {
@@ -2183,10 +2184,23 @@ async function pageAIThreats(el) {
       <td><button class="danger small" data-wdel="${esc(w.id)}">Remove</button></td></tr>`).join("")}</tbody></table>` : `<div class="empty">Nothing watched yet. Add the AI packages and models your organisation depends on.</div>`;
     $$("[data-wdel]", el).forEach((b) => b.onclick = async () => { if (!confirm("Remove this from the watchlist? KOOPA will stop scanning it.")) return; try { await api(`/v1/ai_threats/watchlist/${b.dataset.wdel}`, { method: "DELETE" }); loadWatch(); } catch (err) { toast(err.message, true); } });
   }
+  // Queue the watch collectors so new or changed watchlist items are scanned right away.
+  const AI_WATCH = { pypi: "ai_threats.package-watch", npm: "ai_threats.package-watch", huggingface: "ai_threats.model-watch" };
+  const queueWatch = (names) => Promise.all(names.map((n) => api(`/v1/collectors/${encodeURIComponent(n)}/run`, { method: "POST" })));
   $("#wf").onsubmit = async (e) => {
     e.preventDefault();
-    try { await api("/v1/ai_threats/watchlist", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); e.target.reset(); toast("Added to watchlist"); loadWatch(); }
-    catch (err) { toast(err.message, true); }
+    const body = Object.fromEntries(new FormData(e.target));
+    try {
+      await api("/v1/ai_threats/watchlist", { method: "POST", body });
+      e.target.reset(); loadWatch();
+      const queued = await attempt(() => queueWatch([AI_WATCH[body.ecosystem]]));
+      toast(failed(queued) ? "Added to watchlist; it will be scanned on the next scheduled run" : "Added to watchlist; scan queued");
+    } catch (err) { toast(err.message, true); }
+  };
+  $("#wscan").onclick = async (e) => {
+    busy(e.target, true);
+    try { await queueWatch(["ai_threats.package-watch", "ai_threats.model-watch"]); toast("Watchlist scan queued; results appear under Scan results"); }
+    catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
   };
   async function loadHistory() {
     const r = await api("/v1/ai_threats/scans?limit=100");
