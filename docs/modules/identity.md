@@ -22,7 +22,7 @@ OSINT aggregates, and (when configured) GitHub secret search. Identities are
 
 | Name | Source | Notes |
 |---|---|---|
-| `identity.hudsonrock` | Cavalier free OSINT API | Top-level domain aggregates (`total`, `employees`, `users`, `third_parties`, `stealerFamilies`); URL lists reduced to counts + masked examples |
+| `identity.hudsonrock` | Cavalier free OSINT API | Top-level domain aggregates (`total`, `employees`, `users`, `third_parties`, `stealerFamilies`); URL lists reduced to counts + masked examples. Any employee or third-party infection → `infostealer-infection` (high); customers only → `customer-infostealer-exposure` (low), since every big consumer site has infected customers |
 | `identity.stealer-import` | `config.path` file/zip | Combo lines, `Passwords.txt`, `Cookies/`; zip-bomb guards |
 | `identity.hibp` | — | Always `NotConfigured` |
 | `identity.secret-leaks` | GitHub code search | Requires `KOOPA_GITHUB_TOKEN`; fake mode for offline tests |

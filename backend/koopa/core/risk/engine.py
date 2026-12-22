@@ -32,6 +32,7 @@ CATEGORY_BASE: dict[str, float] = {
     "social-impersonation": 0.45,
     "leaked-credential": 0.60,
     "infostealer-infection": 0.80,
+    "customer-infostealer-exposure": 0.15,  # customers' own PCs, not the tenant's access
     "session-cookie-exposure": 0.85,
     "breach-exposure": 0.50,
     "secret-leak": 0.70,

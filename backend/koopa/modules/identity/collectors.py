@@ -84,20 +84,31 @@ class HudsonRockCollector:
             if m is None:
                 continue
             evidence = {"hudsonrock": agg.as_evidence()}
-            signals: dict[str, Any] = {"recent_infection": True}
-            if agg.employees > 0:
-                signals["vip"] = False
+            # Customers' infected PCs with saved logins exist for every big consumer site; only
+            # employee and vendor infections put the tenant's own access at risk. The aggregate
+            # has no infection dates, so no recency signal.
+            staff = agg.employees + agg.third_party
+            if staff:
+                category = "infostealer-infection"
+                title = (
+                    f"Infostealer: {agg.employees} employee(s), {agg.third_party} vendor(s) "
+                    f"infected for {domain}"
+                )
+            else:
+                category = "customer-infostealer-exposure"
+                title = f"Infostealer: {agg.users} customer device(s) with {domain} logins"
             yield RawEvent(
                 source=self.name,
                 module=Module.IDENTITY,
-                category="infostealer-infection",
+                category=category,
                 observables=[ObservableIn(type=EntityType.DOMAIN, value=domain)],
-                title=f"Infostealer exposure aggregate: {domain}",
+                title=title,
                 description=(
-                    f"Hudson Rock reports {agg.total} compromised credential(s) linked to {domain}"
+                    f"Hudson Rock: {agg.employees} employee, {agg.third_party} third-party and "
+                    f"{agg.users} customer infection(s) linked to {domain}"
                 ),
                 evidence=evidence,
-                signals=signals,
+                signals={},
                 confidence=0.75,
                 asset_id=m.asset.id,
                 require_match=False,

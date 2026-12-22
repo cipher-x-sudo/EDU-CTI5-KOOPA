@@ -58,3 +58,35 @@ async def test_stealer_import_fixture(client):
     col = StealerImportCollector()
     with pytest.raises(NotConfigured):
         _ = [e async for e in col.run(_ctx({}))]
+
+
+@pytest.mark.parametrize(
+    ("employees", "third_party", "category", "severity"),
+    [
+        (3, 3, "infostealer-infection", "high"),
+        (0, 1, "infostealer-infection", "high"),
+        (0, 0, "customer-infostealer-exposure", "low"),
+    ],
+)
+async def test_hudsonrock_scores_staff_not_customers(
+    monkeypatch, employees, third_party, category, severity
+):
+    from koopa.core.risk import engine
+    from koopa.modules.identity import collectors
+    from koopa.modules.identity.hudsonrock import DomainAggregate
+
+    class Client:
+        async def search_by_domain(self, domain):
+            return DomainAggregate(
+                domain=domain,
+                total=employees + third_party + 12409,
+                employees=employees,
+                users=12409,
+                third_party=third_party,
+            )
+
+    monkeypatch.setattr(collectors, "make_client", lambda config: Client())
+    events = [e async for e in HudsonRockCollector().run(_ctx(domains=["hbl.com"]))]
+    assert [e.category for e in events] == [category]
+    risk = engine.score(events[0].category, events[0].signals, 5, 1.0, events[0].confidence)
+    assert risk.severity.value == severity
