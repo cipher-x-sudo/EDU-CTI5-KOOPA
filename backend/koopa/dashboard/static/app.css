@@ -1,6 +1,6 @@
 /* KOOPA dashboard, restyled to the SnowUI Dashboard Design System (Figma GEq5o5GE5RfYiWkltc6pSr).
  * Three-column shell (212px sidebar, fluid content, 280px right rail), white frame, #f9f9fa blocks,
- * 20px radius, Inter, pastel stat tiles. Light (default) and dark (#333 frame) colourways. */
+ * 20px radius, Inter, pastel stat tiles. Light (default) and dark (near-black frame) colourways. */
 @import url("./tokens.css");
 @import url("./base.css");
 
@@ -214,12 +214,6 @@ label.check { display: inline-flex; align-items: center; gap: 8px; color: var(--
 /* ---------- tables ---------- */
 .tbl-wrap {
   overflow-x: auto; margin-inline: -24px;
-  /* edge shadows appear only when there is more table to scroll to */
-  background:
-    linear-gradient(to right, var(--color-block) 30%, transparent) left / 40px 100% no-repeat local,
-    linear-gradient(to left, var(--color-block) 30%, transparent) right / 40px 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, var(--black-20), transparent) left / 14px 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%, var(--black-20), transparent) right / 14px 100% no-repeat scroll;
 }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: 12px; line-height: 16px; color: var(--color-muted); font-weight: 400; padding: 8px 16px; border-bottom: 1px solid var(--color-rule); white-space: nowrap; }

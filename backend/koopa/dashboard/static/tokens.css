@@ -1,6 +1,6 @@
 /* KOOPA design tokens: SnowUI Dashboard Design System (Figma GEq5o5GE5RfYiWkltc6pSr).
    White frame, #f9f9fa blocks, 10% hairlines, Inter, pastel stat tiles, radius 20.
-   One token set, two colourways: light (default) and dark (#333 frame, 4% white blocks). */
+   One token set, two colourways: light (default) and dark (near-black frame, 4% white blocks). */
 :root {
   color-scheme: light;
   --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 28px; --space-2xl: 40px; --space-3xl: 64px; --space-4xl: 96px;
@@ -42,10 +42,10 @@
   --tracking-display: -0.01em; --display-weight: 600;
 }
 
-/* dark colourway: #333 frame, 4% white blocks, 15% white hairlines, same pastel tiles */
+/* dark colourway: near-black frame, 4% white blocks, 15% white hairlines, same pastel tiles */
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-paper: #333333; --color-paper-2: #3d3d3d; --color-paper-3: #444444;
+  --color-paper: #0a0a0a; --color-paper-2: #141414; --color-paper-3: #1c1c1c;
   --color-block: #ffffff0a;
   --color-ink: #ffffff; --color-ink-2: #e6e6e6; --color-muted: #b0b0b0;
   --color-rule: #ffffff26; --color-rule-2: #ffffff33; --color-hover: #ffffff1a;
