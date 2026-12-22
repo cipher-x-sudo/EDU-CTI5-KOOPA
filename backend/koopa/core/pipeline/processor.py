@@ -296,6 +296,9 @@ async def process_event(
         set_={
             "occurrences": Finding.occurrences + 1,
             "last_seen": func.greatest(Finding.last_seen, ex.last_seen),
+            # titles are not user-editable; the collector's latest wording wins
+            "title": ex.title,
+            "description": ex.description,
             "evidence": Finding.evidence.op("||")(ex.evidence),
             "risk_score": case((ai_set, Finding.risk_score), else_=ex.risk_score),
             "severity": case((ai_set, Finding.severity), else_=ex.severity),

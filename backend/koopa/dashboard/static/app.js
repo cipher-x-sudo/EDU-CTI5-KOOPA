@@ -976,11 +976,27 @@ function inspectionHtml(ins) {
     ${typeof ins.screenshot === "string" && ins.screenshot.startsWith("data:image/") ? `<img src="${esc(ins.screenshot)}" alt="Screenshot of ${esc(ins.final_url || ins.url || "the page")} taken in the sandbox" style="max-width:100%;border:1px solid var(--line, #8884);border-radius:6px;margin-top:6px">` : ""}`;
 }
 
+// identity.hudsonrock aggregate: who is infected, and which of the tenant's sites they log in to.
+function hudsonrockHtml(hr) {
+  if (!hr) return "";
+  const n = (v) => Number(v || 0).toLocaleString();
+  const urls = hr.url_examples?.employees_urls || [];
+  return `<h3>Infected devices (Hudson Rock)</h3>
+    <dl class="kv"><dt>Employees</dt><dd><b>${n(hr.employees)}</b> <span class="muted">their saved logins can reach your systems</span></dd>
+      <dt>Vendors</dt><dd><b>${n(hr.third_party)}</b></dd>
+      <dt>Customers</dt><dd>${n(hr.users)} <span class="muted">customers' own PCs; normal for a big consumer site</span></dd>
+      ${urls.length ? `<dt>Employee logins to</dt><dd class="mono">${urls.map(esc).join("<br>")}</dd>` : ""}
+      ${(hr.stealer_families || []).length ? `<dt>Malware</dt><dd>${hr.stealer_families.map((s) => `<span class="tag">${esc(s)}</span>`).join("")}</dd>` : ""}
+      ${hr.last_employee_compromised ? `<dt>Last employee infection</dt><dd>${fmtDate(hr.last_employee_compromised)}</dd>` : ""}</dl>`;
+}
+
 async function showFinding(id) {
   const body = openDrawer("Finding", `${skel()}`);
   const [f, cases] = await Promise.all([api(`/v1/findings/${id}`), safe(() => api("/v1/cases?limit=100"), { items: [] })]);
   const m = f.match || {};
   const rf = f.risk_factors || {};
+  // Takedowns and SIEM rules need an external domain/IP/hash; identity findings have none.
+  const external = f.module !== "identity";
   body.innerHTML = `
     <div class="row" style="margin-bottom:10px">${sevPill(f.severity)} ${stPill(f.status)} <span class="muted small">${label(f.module)}, ${label(f.category)}</span></div>
     <h2>${esc(f.title)}</h2>
@@ -992,13 +1008,14 @@ async function showFinding(id) {
     <h3>Why it matched</h3>
     <dl class="kv"><dt>Match type</dt><dd>${label(m.kind) || "—"} ${m.score != null ? `<span class="muted">(${Math.round(m.score * 100)}%)</span>` : ""}</dd>
       <dt>Your asset</dt><dd>${esc(m.asset_value || "—")} <span class="muted">${label(m.asset_type)}</span></dd>
-      <dt>Observed</dt><dd class="mono">${esc(m.observable || "—")}</dd>
+      ${m.observable ? `<dt>Observed</dt><dd class="mono">${esc(m.observable)}</dd>` : ""}
       <dt>First seen</dt><dd>${fmtDate(f.first_seen)}</dd><dt>Last seen</dt><dd>${fmtDate(f.last_seen)}</dd></dl>
     <h3>Risk factors</h3>
     <dl class="kv">${["likelihood", "impact", "criticality", "match_score", "category_base", "event_confidence"].filter((k) => rf[k] != null).map((k) => `<dt>${label(k)}</dt><dd>${esc(rf[k])}</dd>`).join("")}
       ${rf.signals && Object.keys(rf.signals).length ? `<dt>Signals</dt><dd>${Object.entries(rf.signals).map(([k, v]) => `<span class="tag">${label(k)} +${v}</span>`).join("")}</dd>` : ""}
       ${f.evidence?.triage ? `<dt>Reputation</dt><dd>${esc(f.evidence.triage.verdict)} <span class="muted">(${esc(f.evidence.triage.score)}, ${fmtDate(f.evidence.triage.checked_at)})</span></dd>` : ""}</dl>
     ${inspectionHtml(f.evidence?.inspection)}
+    ${hudsonrockHtml(f.evidence?.hudsonrock)}
     <h3>Linked entities</h3>
     ${(f.entities || []).length ? `<table><tbody>${f.entities.map((e) => `<tr><td><span class="tag">${esc(e.type)}</span></td><td class="mono">${esc(e.value)}</td><td class="muted small">${e.sightings} sightings</td></tr>`).join("")}</tbody></table>` : `<div class="muted">None</div>`}
     <h3>Actions</h3>
@@ -1008,9 +1025,9 @@ async function showFinding(id) {
       <button id="fsave">Save</button>
     </div>
     <div class="row" style="margin-top:12px">
-      <button class="ghost" id="frules">Generate detection rules</button>
+      ${external ? `<button class="ghost" id="frules">Generate detection rules</button>` : ""}
       <button class="ghost" id="fstix">Export STIX 2.1</button>
-      <button id="ftd">Request takedown</button>
+      ${external ? `<button id="ftd">Request takedown</button>` : ""}
     </div>
     <div id="fout" style="margin-top:14px"></div>`;
   $("#fsave", body).onclick = async (e) => {
@@ -1023,11 +1040,13 @@ async function showFinding(id) {
       else showFinding(id);
     } catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
   };
-  $("#frules", body).onclick = async (e) => {
+  if (external) $("#frules", body).onclick = async (e) => {
     busy(e.target, true);
     try {
       const r = await api("/v1/detection/rules/generate", { method: "POST", body: { finding_ids: [id] } });
-      $("#fout", body).innerHTML = `<div class="banner ok">${r.rules.length} rules generated and stored (${[...new Set(r.rules.map((x) => x.format))].join(", ")}).</div>` + rulesList(r.rules);
+      $("#fout", body).innerHTML = r.rules.length
+        ? `<div class="banner ok">${r.rules.length} rules generated and stored (${[...new Set(r.rules.map((x) => x.format))].join(", ")}).</div>` + rulesList(r.rules)
+        : `<div class="banner">No domains, IPs or hashes in this finding to build rules from.</div>`;
       bindRuleView($("#fout", body), r.rules);
     } catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
   };
@@ -1036,7 +1055,7 @@ async function showFinding(id) {
     try { download(`koopa-finding-${id}.stix.json`, await api(`/v1/analyst/stix?finding_id=${id}`)); }
     catch (err) { toast(err.message, true); } finally { busy(e.target, false); }
   };
-  $("#ftd", body).onclick = async (e) => {
+  if (external) $("#ftd", body).onclick = async (e) => {
     busy(e.target, true);
     try {
       const td = await api("/v1/takedowns", {
