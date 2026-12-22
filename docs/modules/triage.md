@@ -30,7 +30,7 @@ and their results show in each finding's drawer. The scam-message checker is API
 
 Factors are additive weights capped at 100; verdict: `malicious` ≥ 60, `suspicious` ≥ 25,
 else `clean`. Examples: Safe Browsing match +40, VirusTotal malicious +35, URLhaus/ThreatFox/
-Feodo/PhaaS listed +30, AbuseIPDB ≥75 +25, typosquat +12..20, new domain (<30d) +15,
+Feodo/PhaaS listed +30, IntelOwl malicious +35 (suspicious +15), AbuseIPDB ≥75 +25, typosquat +12..20, new domain (<30d) +15,
 fast-flux DNS +10, IDN homograph +15, email DMARC fail +15, brand spoof +25, reply-to
 mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 
@@ -40,6 +40,16 @@ mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 `KOOPA_GOOGLE_SAFE_BROWSING_KEY`, `KOOPA_ABUSEIPDB_API_KEY`, `KOOPA_URLSCAN_API_KEY`,
 `KOOPA_HIBP_API_KEY`, `KOOPA_LEAKIX_API_KEY`, `KOOPA_GOOGLE_CSE_KEY` +
 `KOOPA_GOOGLE_CSE_CX` / `KOOPA_APIFY_TOKEN` (dorks collector), `KOOPA_SCREENSHOT_URL`.
+
+## IntelOwl (optional, self-hosted)
+
+[IntelOwl](https://github.com/intelowlproject/IntelOwl) (AGPL-3.0) runs many analyzers in one
+job. Set `KOOPA_INTELOWL_URL` (e.g. `http://intelowl:80`) and `KOOPA_INTELOWL_API_KEY` (an
+IntelOwl API token); `KOOPA_INTELOWL_PLAYBOOK` picks the playbook (default
+`FREE_TO_USE_ANALYZERS`). URL, email, IP and hash triage submit the domain/IP/hash, wait up to
+90 s for the job, and count analyzers whose data-model `evaluation` is `malicious` or
+`suspicious`. The result links to the job in IntelOwl. Put the analyzers' own API keys in
+IntelOwl, not KOOPA.
 
 ## Related collectors
 

@@ -69,6 +69,20 @@ class TriageSettings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("obscura_token", "KOOPA_OBSCURA_TOKEN"),
     )
+    # Self-hosted IntelOwl: runs a playbook of analyzers on the domain/IP and reports back.
+    intelowl_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("intelowl_url", "KOOPA_INTELOWL_URL"),
+    )
+    intelowl_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("intelowl_api_key", "KOOPA_INTELOWL_API_KEY"),
+    )
+    intelowl_playbook: str = Field(
+        default="FREE_TO_USE_ANALYZERS",
+        validation_alias=AliasChoices("intelowl_playbook", "KOOPA_INTELOWL_PLAYBOOK"),
+    )
+    intelowl_wait: float = 90.0  # seconds to wait for the job before giving up
     http_timeout: float = 15.0
     cache_dir: str = Field(default_factory=lambda: str(Path.home() / ".cache" / "koopa" / "triage"))
 
@@ -93,6 +107,7 @@ class TriageSettings(BaseSettings):
             "apify": bool(self.key("apify_token")),
             "screenshot": bool(self.screenshot_url.strip()),
             "sandbox": bool(self.obscura_url.strip() and self.key("obscura_token")),
+            "intelowl": bool(self.intelowl_url.strip() and self.key("intelowl_api_key")),
         }
 
 

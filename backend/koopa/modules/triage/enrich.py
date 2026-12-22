@@ -2,6 +2,7 @@
 
 Keyless: RDAP domain age, DNS (fast-flux), Shodan InternetDB, URLScan search, PhaaS tracker feed.
 Keyed: VirusTotal, Google Safe Browsing, AbuseIPDB, abuse.ch URLhaus/ThreatFox/Feodo, LeakIX, HIBP.
+Self-hosted: IntelOwl (one job runs a playbook of many analyzers).
 """
 
 from __future__ import annotations
@@ -432,6 +433,70 @@ async def abuseipdb_lookup(
         return SourceResult("abuseipdb", "ok" if score > 0 else "no_result", data)
     except Exception as exc:
         return _err("abuseipdb", exc)
+    finally:
+        if own:
+            await client.aclose()
+
+
+INTELOWL_DONE = {"reported_without_fails", "reported_with_fails", "failed", "killed"}
+
+
+async def intelowl_lookup(
+    value: str,
+    classification: str,
+    *,
+    settings: TriageSettings,
+    poll: float = 3.0,
+    client: httpx.AsyncClient | None = None,
+) -> SourceResult:
+    """Run the configured IntelOwl playbook on an ip/domain/url and collect analyzer verdicts."""
+    base, key = settings.intelowl_url.strip().rstrip("/"), settings.key("intelowl_api_key")
+    if not (base and key):
+        return _na("intelowl")
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=settings.http_timeout)
+    headers = {"Authorization": f"Token {key}", "User-Agent": UA}
+    try:
+        resp = await client.post(
+            f"{base}/api/analyze_observable",
+            json={
+                "observable_name": value,
+                "observable_classification": classification,
+                "playbook_requested": settings.intelowl_playbook,
+            },
+            headers=headers,
+        )
+        if resp.status_code in (401, 403):
+            return SourceResult("intelowl", "error", error="API key rejected")
+        if resp.status_code >= 400:
+            return SourceResult("intelowl", "error", error=f"HTTP {resp.status_code}")
+        job_id = resp.json()["job_id"]
+        deadline = time.monotonic() + settings.intelowl_wait
+        while True:
+            job = (await client.get(f"{base}/api/jobs/{job_id}", headers=headers)).json()
+            if job.get("status") in INTELOWL_DONE:
+                break
+            if time.monotonic() > deadline:
+                return SourceResult("intelowl", "error", error=f"job {job_id} still running")
+            await asyncio.sleep(poll)
+        # shortcut: verdicts come only from analyzers that fill IntelOwl's data model
+        # (evaluation field); read raw reports per analyzer if too few do.
+        verdicts: dict[str, list[str]] = {"malicious": [], "suspicious": []}
+        reports = job.get("analyzer_reports") or []
+        for r in reports:
+            ev = str((r.get("data_model") or {}).get("evaluation") or "").lower()
+            if ev in verdicts:
+                verdicts[ev].append(str(r.get("name")))
+        data = {
+            "job_id": job_id,
+            "job_url": f"{base}/jobs/{job_id}",
+            "analyzers": len(reports),
+            **verdicts,
+        }
+        hit = verdicts["malicious"] or verdicts["suspicious"]
+        return SourceResult("intelowl", "ok" if hit else "no_result", data)
+    except Exception as exc:
+        return _err("intelowl", exc)
     finally:
         if own:
             await client.aclose()

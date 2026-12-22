@@ -180,7 +180,7 @@ async def triage_ioc(
         }
 
     if kind == "ip":
-        vt, aip, shodan, feodo, tf = await asyncio.gather(
+        vt, aip, shodan, feodo, tf, iowl = await asyncio.gather(
             enrich.virustotal_lookup(
                 refanged, "ip", key=settings.key("virustotal_api_key"), timeout=timeout
             ),
@@ -192,8 +192,9 @@ async def triage_ioc(
             enrich.threatfox_lookup(
                 refanged, key=settings.key("abusech_auth_key"), timeout=timeout
             ),
+            enrich.intelowl_lookup(refanged, "ip", settings=settings),
         )
-        sources = {r.source: r.as_dict() for r in (vt, aip, shodan, feodo, tf)}
+        sources = {r.source: r.as_dict() for r in (vt, aip, shodan, feodo, tf, iowl)}
         if vt.status == "ok":
             add("virustotal_malicious", 35 if vt.data.get("malicious") else 15, vt.data)
         if aip.status == "ok":
@@ -208,20 +209,24 @@ async def triage_ioc(
         if tf.status == "ok":
             add("threatfox_match", 30, tf.data.get("matches", [])[:2])
     elif kind == "hash":
-        vt, tf = await asyncio.gather(
+        vt, tf, iowl = await asyncio.gather(
             enrich.virustotal_lookup(
                 refanged, "file", key=settings.key("virustotal_api_key"), timeout=timeout
             ),
             enrich.threatfox_lookup(
                 refanged, key=settings.key("abusech_auth_key"), timeout=timeout
             ),
+            enrich.intelowl_lookup(refanged, "hash", settings=settings),
         )
-        sources = {vt.source: vt.as_dict(), tf.source: tf.as_dict()}
+        sources = {r.source: r.as_dict() for r in (vt, tf, iowl)}
         if vt.status == "ok":
             add("virustotal_malicious", 40 if vt.data.get("malicious") else 15, vt.data)
         if tf.status == "ok":
             add("threatfox_match", 30, tf.data.get("matches", [])[:2])
-    else:  # email
+    if kind in ("ip", "hash") and iowl.status == "ok":
+        bad = bool(iowl.data.get("malicious"))
+        add("intelowl_malicious" if bad else "intelowl_suspicious", 35 if bad else 15, iowl.data)
+    if kind == "email":
         hibp, hr = await asyncio.gather(
             enrich.hibp_lookup(refanged, key=settings.key("hibp_api_key"), timeout=timeout),
             enrich.hudsonrock_email_lookup(refanged, timeout=timeout),

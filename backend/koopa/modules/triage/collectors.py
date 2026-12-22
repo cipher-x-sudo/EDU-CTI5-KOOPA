@@ -62,6 +62,8 @@ REPUTATION_SIGNALS = frozenset(
         "abuseipdb_high",
         "abuseipdb_medium",
         "feodo_listed",
+        "intelowl_malicious",
+        "intelowl_suspicious",
         "new_domain",
         "recent_domain",
         "fast_flux_dns",

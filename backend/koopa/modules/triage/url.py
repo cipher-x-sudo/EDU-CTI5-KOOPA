@@ -108,6 +108,9 @@ async def triage_url(
                 host, key=settings.key("urlscan_api_key"), timeout=timeout
             ),
             "phaas_tracker": enrich.phaas_lookup(host, settings=settings, timeout=timeout),
+            "intelowl": enrich.intelowl_lookup(
+                host if host_ip else reg, "ip" if host_ip else "domain", settings=settings
+            ),
         }
         if host_ip:
             tasks["abuseipdb"] = enrich.abuseipdb_lookup(
@@ -206,6 +209,12 @@ async def triage_url(
     fd = s("feodo")
     if fd.status == "ok":
         add("feodo_listed", 30, fd.data)
+    io = s("intelowl")
+    if io.status == "ok":
+        if io.data.get("malicious"):
+            add("intelowl_malicious", 35, io.data)
+        else:
+            add("intelowl_suspicious", 15, io.data)
     lx = s("leakix")
     if lx.status == "ok":
         add("leakix_events", 12, lx.data)
