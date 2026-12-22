@@ -1,6 +1,7 @@
 import json
 
 import httpx
+import pytest
 
 from koopa.modules.triage import enrich
 from koopa.modules.triage.collectors import reputation_verdict
@@ -59,6 +60,28 @@ async def test_intelowl_polls_job_and_collects_verdicts():
     assert res.data["malicious"] == ["URLhaus"] and res.data["suspicious"] == ["OTXQuery"]
     assert res.data["analyzers"] == 4
     assert res.data["job_url"] == "http://intelowl.test/jobs/7"
+    assert res.data["verdict"] == "suspicious"  # one malicious analyzer alone is not enough
+
+
+@pytest.mark.parametrize(
+    ("names", "status", "verdict"),
+    [(("A", "B"), "ok", "malicious"), (("Phishstats",), "no_result", "suspicious")],
+)
+async def test_intelowl_needs_two_analyzers(names, status, verdict):
+    reports = [{"name": n, "data_model": {"evaluation": "malicious"}} for n in names]
+
+    def handler(request):
+        if request.method == "POST":
+            return httpx.Response(200, json={"job_id": 3})
+        return httpx.Response(
+            200, json={"status": "reported_without_fails", "analyzer_reports": reports}
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        res = await enrich.intelowl_lookup(
+            "evil.example", "domain", settings=_settings(), client=client
+        )
+    assert (res.status, res.data["verdict"]) == (status, verdict)
 
 
 async def test_intelowl_clean_job_is_no_result_and_bad_key_is_error():

@@ -224,7 +224,7 @@ async def triage_ioc(
         if tf.status == "ok":
             add("threatfox_match", 30, tf.data.get("matches", [])[:2])
     if kind in ("ip", "hash") and iowl.status == "ok":
-        bad = bool(iowl.data.get("malicious"))
+        bad = iowl.data.get("verdict") == "malicious"
         add("intelowl_malicious" if bad else "intelowl_suspicious", 35 if bad else 15, iowl.data)
     if kind == "email":
         hibp, hr = await asyncio.gather(

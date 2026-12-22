@@ -487,13 +487,16 @@ async def intelowl_lookup(
             ev = str((r.get("data_model") or {}).get("evaluation") or "").lower()
             if ev in verdicts:
                 verdicts[ev].append(str(r.get("name")))
+        # One analyzer alone is not enough: Phishstats calls 8.8.8.8 and example.com malicious
+        # because phishing once touched them. A signal needs two analyzers to flag it.
+        hit = len(verdicts["malicious"]) + len(verdicts["suspicious"]) >= 2
         data = {
             "job_id": job_id,
             "job_url": f"{base}/jobs/{job_id}",
             "analyzers": len(reports),
+            "verdict": "malicious" if len(verdicts["malicious"]) >= 2 else "suspicious",
             **verdicts,
         }
-        hit = verdicts["malicious"] or verdicts["suspicious"]
         return SourceResult("intelowl", "ok" if hit else "no_result", data)
     except Exception as exc:
         return _err("intelowl", exc)

@@ -211,7 +211,7 @@ async def triage_url(
         add("feodo_listed", 30, fd.data)
     io = s("intelowl")
     if io.status == "ok":
-        if io.data.get("malicious"):
+        if io.data.get("verdict") == "malicious":
             add("intelowl_malicious", 35, io.data)
         else:
             add("intelowl_suspicious", 15, io.data)
