@@ -11,7 +11,7 @@ name: koopa
 include:
   - path: deploy/misp/docker-compose.yml
     env_file: deploy/misp/.env
-  - path: deploy/opencti/docker-compose.yml
+  - path: [deploy/opencti/docker-compose.yml, deploy/opencti/connectors.yml]
     env_file: deploy/opencti/.env
 
 x-backend-env: &backend-env

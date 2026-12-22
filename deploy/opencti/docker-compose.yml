@@ -112,35 +112,8 @@ services:
     depends_on:
       opencti: {condition: service_healthy}
 
-  # Pulls KOOPA's TAXII collections. The discovery URL is KOOPA_PUBLIC_URL + /taxii2/;
-  # TAXII Basic auth takes any username and a KOOPA API key (viewer role is enough).
-  connector-koopa-taxii:
-    image: opencti/connector-taxii2:7.261215.0
-    restart: unless-stopped
-    environment:
-      - OPENCTI_URL=http://opencti:8080
-      - OPENCTI_TOKEN=${OPENCTI_ADMIN_TOKEN}
-      - CONNECTOR_ID=${CONNECTOR_KOOPA_TAXII_ID}
-      - CONNECTOR_NAME=KOOPA TAXII
-      - CONNECTOR_SCOPE=ipv4-addr,ipv6-addr,domain-name,url,email-addr,file,indicator,identity,report
-      - CONNECTOR_LOG_LEVEL=info
-      - CONNECTOR_DURATION_PERIOD=PT15M
-      - TAXII2_DISCOVERY_URL=${KOOPA_TAXII_DISCOVERY_URL}
-      - TAXII2_USERNAME=koopa
-      - TAXII2_PASSWORD=${KOOPA_TAXII_API_KEY}
-      - TAXII2_V21=true
-      - TAXII2_VERIFY_SSL=false
-      - TAXII2_COLLECTIONS=*.*
-      - TAXII2_INITIAL_HISTORY=720
-      - TAXII2_CREATE_INDICATORS=true
-      - TAXII2_CREATE_OBSERVABLES=true
-      - TAXII2_ADD_CUSTOM_LABEL=true
-      - TAXII2_CUSTOM_LABEL=koopa
-      - TAXII2_CREATE_AUTHOR=true
-      - TAXII2_AUTHOR_NAME=KOOPA
-      - TAXII2_AUTHOR_DESCRIPTION=KOOPA external threat exposure platform
-    depends_on:
-      opencti: {condition: service_healthy}
+  # KOOPA TAXII connectors (one per workspace) are in connectors.yml, written by
+  # scripts/opencti_connectors.py.
 
 volumes:
   esdata: {name: koopa-opencti_esdata}
