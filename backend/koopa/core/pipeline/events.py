@@ -48,6 +48,9 @@ class RawEvent(BaseModel):
         default=True, description="drop the event unless it matches a tenant asset"
     )
     observed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    source_url: str | None = Field(
+        default=None, max_length=2000, description="page or record the collector read this from"
+    )
 
     @field_validator("observed_at")
     @classmethod

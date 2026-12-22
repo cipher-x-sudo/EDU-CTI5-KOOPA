@@ -210,6 +210,7 @@ def build_event(row: DarkwebMention) -> RawEvent:
         asset_id=row.matched_asset_id,
         require_match=False,
         observed_at=row.observed_at,
+        source_url=row.leak_url,
     )
 
 

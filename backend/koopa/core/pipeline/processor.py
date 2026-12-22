@@ -49,6 +49,29 @@ class _Obs:
     attributes: dict[str, Any]
 
 
+# Evidence keys collectors already use for "the page this came from", most specific first.
+_URL_KEYS = ("source_url", "url", "link", "leak_url", "claim_url", "post_url", "page_url")
+
+
+def provenance(event: RawEvent, primary: _Obs, seen: Any) -> dict[str, Any]:
+    """Where a finding came from: collector, when, and the page or record it was read from."""
+    url = event.source_url or next(
+        (
+            v
+            for k in _URL_KEYS
+            if isinstance(v := event.evidence.get(k), str) and v.startswith(("http://", "https://"))
+        ),
+        None,
+    )
+    if not url and primary.type == EntityType.URL:
+        url = primary.value
+    return {
+        "collector": event.source,
+        "observed_at": seen.isoformat(),
+        **({"source_url": url} if url else {}),
+    }
+
+
 async def load_matcher(session: AsyncSession) -> AssetMatcher:
     rows = (await session.execute(select(Asset))).scalars().all()
     refs = [AssetRef(a.id, a.type, a.value, a.criticality, a.attributes or {}) for a in rows]
@@ -102,7 +125,7 @@ def _normalise(event: RawEvent) -> tuple[list[_Obs], list[tuple[int, int, str, f
 
 def _best_match(event: RawEvent, obs: list[_Obs], matcher: AssetMatcher) -> Match | None:
     if event.asset_id and event.asset_id in matcher.assets:
-        return Match(matcher.assets[event.asset_id], "collector", 1.0, {})
+        return Match(matcher.assets[event.asset_id], "collector", 1.0, {"observable": obs[0].value})
     best: Match | None = None
     for o in obs:
         m = matcher.match(o.type, o.value, o.attributes)
@@ -283,7 +306,7 @@ async def process_event(
         asset_id=asset_id,
         primary_entity_id=entity_ids[0],
         match=match.as_dict() if match else {},
-        evidence=event.evidence,
+        evidence={**event.evidence, "provenance": provenance(event, primary, seen)},
         risk_factors=risk_factors,
         first_seen=seen,
         last_seen=seen,

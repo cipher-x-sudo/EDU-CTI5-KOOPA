@@ -990,11 +990,64 @@ function hudsonrockHtml(hr) {
       ${hr.last_employee_compromised ? `<dt>Last employee infection</dt><dd>${fmtDate(hr.last_employee_compromised)}</dd>` : ""}</dl>`;
 }
 
+// Where a finding came from, in words an analyst can check: the feed or tool behind each collector.
+const SOURCE_NAMES = {
+  "darkweb.ransomware-feed": "Ransomware leak-site trackers (ransomware.live, RansomLook, DLS monitor)",
+  "ransomware.live": "ransomware.live leak-site tracker", ransomlook: "RansomLook leak-site tracker",
+  "dls-monitor": "DLS monitor leak-site tracker", ransomwatch: "ransomwatch leak-site tracker",
+  "darkweb.onion-watch": "Ransomware leak sites read directly over Tor",
+  "darkweb.onion-search": "Onion search engines (Ahmia, Torch, Tor66 and others) over Tor",
+  "darkweb.telegram": "Telegram chats you watch", "darkweb.keyword-feed": "Imported dark web keyword file",
+  "exposure.ct-stream": "Certificate Transparency logs (new TLS certificates)",
+  "exposure.typosquat": "Look-alike domain generator + DNS checks", "exposure.nrd": "Newly registered domains list",
+  "exposure.phish-feeds": "Public phishing feeds (OpenPhish, PhishTank, URLhaus…)",
+  "exposure.page-check": "KOOPA fetched and compared the page", "exposure.news": "News search (Google News + your feeds)",
+  "exposure.dorks": "Web search dorks (Google / Apify)", "exposure.social-impersonation": "Social network account search",
+  "exposure.fake-apps": "App store search (Google Play)",
+  "fraud.phaas": "Phishing-as-a-service tracker feed", "fraud.telegram": "Telegram scam channels",
+  "fraud.reports-file": "Imported fraud reports file",
+  "identity.hudsonrock": "Hudson Rock infostealer database", "identity.stealer-import": "Imported stealer logs",
+  "identity.secret-leaks": "GitHub code search", "identity.hibp": "Have I Been Pwned",
+  "surface.subdomains": "Subdomain discovery", "surface.http-probe": "KOOPA probed the web server",
+  "surface.tls-cert": "TLS certificate check", "surface.vuln-scan": "Vulnerability scan",
+  "surface.email-security": "Email DNS records (SPF / DMARC)",
+  "ai_threats.model-watch": "Hugging Face model scan", "ai_threats.package-watch": "PyPI / npm package scan",
+  "triage.auto": "Reputation lookups (VirusTotal, URLhaus, IntelOwl…)", "triage.inspect": "Sandbox browser + AI",
+};
+const sourceName = (c) => esc(SOURCE_NAMES[c] || c || "unknown");
+
+function matchWhy(m) {
+  const d = (k) => `<b>${esc(m[k])}</b>`;
+  const why = {
+    collector: "The collector looked up this asset of yours directly",
+    official: "It is your own asset",
+    "tld-swap": `Same name as ${d("official_domain")} on a different ending (TLD)`,
+    homoglyph: `Uses look-alike characters to imitate ${d("official_domain")}`,
+    combosquat: `Contains your brand ${d("brand_term")} plus other words`,
+    keyword: `Mentions your keyword ${d("keyword")}`,
+    "lookalike-email-domain": "Email domain imitates yours",
+    "in-range": `Inside your network ${d("network")}`,
+    "lookalike-number": `Phone number close to your official ${d("official_number")}`,
+    "repackaged-app": `Repackaged copy of your app ${d("official_package")}`,
+    impersonation: `Account name uses your brand ${d("brand_term")}`,
+  }[m.kind];
+  return why || (m.official_domain ? `Imitates ${d("official_domain")}` : label(m.kind) || "—");
+}
+
+// Collector name → latest time any linked entity was seen by it.
+function seenBy(entities) {
+  const last = {};
+  for (const e of entities || []) for (const [c, t] of Object.entries(e.sources || {})) if (!last[c] || t > last[c]) last[c] = t;
+  return Object.entries(last).sort((a, b) => (a[1] < b[1] ? 1 : -1));
+}
+
 async function showFinding(id) {
   const body = openDrawer("Finding", `${skel()}`);
   const [f, cases] = await Promise.all([api(`/v1/findings/${id}`), safe(() => api("/v1/cases?limit=100"), { items: [] })]);
   const m = f.match || {};
   const rf = f.risk_factors || {};
+  const prov = f.evidence?.provenance || {};
+  const seen = seenBy(f.entities);
   // Takedowns and SIEM rules need an external domain/IP/hash; identity findings have none.
   const external = f.module !== "identity";
   body.innerHTML = `
@@ -1005,11 +1058,15 @@ async function showFinding(id) {
       <div class="card kpi"><span class="label">Confidence</span><span class="value">${Math.round((f.confidence || 0) * 100)}%</span></div>
       <div class="card kpi"><span class="label">Seen</span><span class="value">${f.occurrences}×</span></div>
     </div>
+    <h3>Where it came from</h3>
+    <dl class="kv"><dt>Source</dt><dd>${sourceName(prov.collector || seen[0]?.[0])}${prov.collector ? ` <span class="muted small mono">${esc(prov.collector)}</span>` : ""}</dd>
+      ${prov.source_url ? `<dt>Found at</dt><dd class="mono small" style="word-break:break-all">${!/^https?:\/\//i.test(prov.source_url) || /\.onion([/:]|$)/i.test(prov.source_url) ? `${esc(prov.source_url)}${/\.onion/i.test(prov.source_url) ? ` <span class="muted">(Tor only)</span>` : ""}` : `<a href="${esc(prov.source_url)}" target="_blank" rel="noopener noreferrer">${esc(prov.source_url)}</a>`}</dd>` : ""}
+      ${seen.length ? `<dt>Seen by</dt><dd>${seen.map(([c, t]) => `${sourceName(c)} <span class="muted small">${fmtDate(t)}</span>`).join("<br>")}</dd>` : ""}
+      <dt>First seen</dt><dd>${fmtDate(f.first_seen)}</dd><dt>Last seen</dt><dd>${fmtDate(f.last_seen)} <span class="muted">(${f.occurrences}× in total)</span></dd></dl>
     <h3>Why it matched</h3>
-    <dl class="kv"><dt>Match type</dt><dd>${label(m.kind) || "—"} ${m.score != null ? `<span class="muted">(${Math.round(m.score * 100)}%)</span>` : ""}</dd>
-      <dt>Your asset</dt><dd>${esc(m.asset_value || "—")} <span class="muted">${label(m.asset_type)}</span></dd>
-      ${m.observable ? `<dt>Observed</dt><dd class="mono">${esc(m.observable)}</dd>` : ""}
-      <dt>First seen</dt><dd>${fmtDate(f.first_seen)}</dd><dt>Last seen</dt><dd>${fmtDate(f.last_seen)}</dd></dl>
+    <dl class="kv"><dt>Your asset</dt><dd>${esc(m.asset_value || "—")} <span class="muted">${label(m.asset_type)}</span></dd>
+      <dt>Because</dt><dd>${matchWhy(m)} ${m.score != null ? `<span class="muted">(${Math.round(m.score * 100)}% sure)</span>` : ""}</dd>
+      ${m.observable ? `<dt>Observed</dt><dd class="mono">${esc(m.observable)}</dd>` : ""}</dl>
     <h3>Risk factors</h3>
     <dl class="kv">${["likelihood", "impact", "criticality", "match_score", "category_base", "event_confidence"].filter((k) => rf[k] != null).map((k) => `<dt>${label(k)}</dt><dd>${esc(rf[k])}</dd>`).join("")}
       ${rf.signals && Object.keys(rf.signals).length ? `<dt>Signals</dt><dd>${Object.entries(rf.signals).map(([k, v]) => `<span class="tag">${label(k)} +${v}</span>`).join("")}</dd>` : ""}
