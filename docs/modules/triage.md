@@ -30,7 +30,7 @@ and their results show in each finding's drawer. The scam-message checker is API
 
 Factors are additive weights capped at 100; verdict: `malicious` ≥ 60, `suspicious` ≥ 25,
 else `clean`. Examples: Safe Browsing match +40, VirusTotal malicious +35, URLhaus/ThreatFox/
-Feodo/PhaaS listed +30, IntelOwl +35 when two analyzers say malicious, else +15 when two flag it at all, AbuseIPDB ≥75 +25, typosquat +12..20, new domain (<30d) +15,
+Feodo/PhaaS listed +30, IntelOwl +35 when two analyzers say malicious, else +15 when two flag it at all (same for Cortex), AbuseIPDB ≥75 +25, typosquat +12..20, new domain (<30d) +15,
 fast-flux DNS +10, IDN homograph +15, email DMARC fail +15, brand spoof +25, reply-to
 mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 
@@ -55,6 +55,20 @@ IntelOwl API token); `KOOPA_INTELOWL_PLAYBOOK` picks the playbook (default
 150 s for the job, and count analyzers whose data-model `evaluation` is `malicious` or
 `suspicious`. A single flagging analyzer does not score (Phishstats alone flags 8.8.8.8 and example.com); it still shows in the result. The result links to the job in IntelOwl. Put the analyzers' own API keys in
 IntelOwl, not KOOPA.
+
+## Cortex (optional, self-hosted)
+
+[Cortex](https://github.com/TheHive-Project/Cortex) (AGPL-3.0) is TheHive Project's analyzer
+engine. `docker compose up -d` starts `cortex` (image `thehiveproject/cortex:4.2.0-2`) with its
+own Elasticsearch 7 (`cortex-elasticsearch`). Analyzers run in Cortex's own Docker daemon
+(`--start-docker`), so the container is privileged; it does not get the host Docker socket.
+UI: `http://localhost:19001` (`KOOPA_CORTEX_HOST_PORT`). First run: open the UI, update the
+database, create the superadmin, an organisation and an org-admin user, enable the analyzers
+you want (put their API keys in Cortex), then create an API key for that user and set
+`KOOPA_CORTEX_API_KEY`. KOOPA reaches it at `http://cortex:9001` (`KOOPA_CORTEX_URL`).
+URL, IP and hash triage run up to `KOOPA_CORTEX_MAX_ANALYZERS` (15) enabled analyzers for the
+data type, wait up to `KOOPA_CORTEX_WAIT` (120 s), and read each report's taxonomy levels;
+like IntelOwl, it scores only when two analyzers flag the value.
 
 ## Related collectors
 

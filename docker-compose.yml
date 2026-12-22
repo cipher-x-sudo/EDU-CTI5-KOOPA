@@ -1,5 +1,5 @@
 # KOOPA stack: one command starts KOOPA and every tool it uses, already wired together
-# (Tor, Lacus, Obscura sandbox, MobSF, IntelOwl, MISP, OpenCTI).
+# (Tor, Lacus, Obscura sandbox, MobSF, IntelOwl, Cortex, MISP, OpenCTI).
 #   git submodule update --init      # IntelOwl + Lacus sources (integrations/)
 #   docker compose up -d
 #   docker compose exec api koopa create-tenant --name "Acme" --slug acme
@@ -45,6 +45,8 @@ x-backend-env: &backend-env
   KOOPA_INTELOWL_URL: ${KOOPA_INTELOWL_URL:-http://intelowl-nginx}
   KOOPA_INTELOWL_API_KEY: ${KOOPA_INTELOWL_API_KEY:-}
   KOOPA_INTELOWL_PLAYBOOK: ${KOOPA_INTELOWL_PLAYBOOK:-FREE_TO_USE_ANALYZERS}
+  KOOPA_CORTEX_URL: ${KOOPA_CORTEX_URL:-http://cortex:9001}
+  KOOPA_CORTEX_API_KEY: ${KOOPA_CORTEX_API_KEY:-}
   # Dark web onion collectors go through the tor service (Snowflake bridges).
   KOOPA_DARKWEB_TOR_ENABLED: ${KOOPA_DARKWEB_TOR_ENABLED:-true}
   KOOPA_DARKWEB_TOR_SOCKS: ${KOOPA_DARKWEB_TOR_SOCKS:-socks5h://tor:9050}
@@ -341,6 +343,40 @@ services:
       intelowl-daphne: {condition: service_healthy}
 
 
+  # ---------------------------------------------------------------- Cortex (AGPL-3.0)
+  # TheHive Project's analyzer engine (github.com/TheHive-Project/Cortex). Cortex 4 needs
+  # Elasticsearch 7. Analyzers run as containers in Cortex's own Docker daemon
+  # (--start-docker, so privileged) rather than through the host's Docker socket, which
+  # would hand Cortex every KOOPA container. UI: http://localhost:${KOOPA_CORTEX_HOST_PORT}.
+  cortex-elasticsearch:
+    image: elasticsearch:7.17.28
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      http.host: 0.0.0.0
+      script.allowed_types: inline
+      thread_pool.search.queue_size: "100000"
+      thread_pool.write.queue_size: "10000"
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes: [cortex_esdata:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:9200/_cluster/health?wait_for_status=yellow >/dev/null || exit 1"]
+      interval: 10s
+      retries: 30
+
+  cortex:
+    image: thehiveproject/cortex:4.2.0-2
+    restart: unless-stopped
+    privileged: true  # runs its own dockerd for analyzers (--start-docker)
+    command: ["--start-docker", "--es-uri", "http://cortex-elasticsearch:9200", "--job-directory", "/tmp/cortex-jobs"]
+    volumes:
+      - cortex_docker:/var/lib/docker  # analyzer images pulled by Cortex's dockerd
+      - cortex_jobs:/tmp/cortex-jobs
+    ports: ["${KOOPA_CORTEX_HOST_PORT:-19001}:9001"]
+    depends_on:
+      cortex-elasticsearch: {condition: service_healthy}
+
 networks:
   default:
   intelowl:
@@ -356,3 +392,6 @@ volumes:
   intelowl_shared_files: {name: intelowl_shared_files}
   intelowl_static_content: {name: intelowl_static_content}
   intelowl_nginx_logs: {name: intelowl_nginx_logs}
+  cortex_esdata:
+  cortex_docker:
+  cortex_jobs:

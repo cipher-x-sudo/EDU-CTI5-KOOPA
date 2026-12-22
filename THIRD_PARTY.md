@@ -13,6 +13,7 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | [dnstwist](https://github.com/elceef/dnstwist) (ideas only, no code copied) | Apache-2.0 | Exposure: choice of domain permutation types |
 | MurmurHash3 by Austin Appleby (reimplemented in `backend/koopa/modules/exposure/hashing.py`) | Public domain | Exposure: Shodan-compatible favicon hash |
 | [IntelOwl](https://github.com/intelowlproject/IntelOwl) v6.8.0 (git submodule `integrations/intelowl`, unmodified, run as its own containers) | AGPL-3.0 | Triage: optional analyzer playbooks behind `intelowl_lookup` |
+| [Cortex](https://github.com/TheHive-Project/Cortex) 4.2.0 (official image, unmodified, run as its own container) | AGPL-3.0 | Triage: optional analyzers behind `cortex_lookup` |
 | [Lacus](https://github.com/ail-project/lacus) (git submodule `integrations/lacus`, unmodified, run as its own container, compose profile `lacus`) | BSD-3-Clause | Dark web: `darkweb.capture` opens .onion pages over Tor |
 | [Telethon](https://github.com/LonamiWebs/Telethon) | MIT | Fraud: reading public Telegram channels and groups for scam campaigns (extra `fraud`, optional, imported lazily) |
 | [maigret](https://github.com/soxoj/maigret) | MIT | Exposure: `exposure.social-impersonation` external CLI lookup of brand-named accounts (extra `exposure`) |

@@ -64,6 +64,8 @@ REPUTATION_SIGNALS = frozenset(
         "feodo_listed",
         "intelowl_malicious",
         "intelowl_suspicious",
+        "cortex_malicious",
+        "cortex_suspicious",
         "new_domain",
         "recent_domain",
         "fast_flux_dns",

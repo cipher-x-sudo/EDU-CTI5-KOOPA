@@ -83,6 +83,17 @@ class TriageSettings(BaseSettings):
         validation_alias=AliasChoices("intelowl_playbook", "KOOPA_INTELOWL_PLAYBOOK"),
     )
     intelowl_wait: float = 150.0  # seconds to wait for the job; domain jobs take 60-80 s
+    # Self-hosted Cortex (TheHive Project): runs the analyzers its org enabled for the type.
+    cortex_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("cortex_url", "KOOPA_CORTEX_URL"),
+    )
+    cortex_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("cortex_api_key", "KOOPA_CORTEX_API_KEY"),
+    )
+    cortex_wait: float = 120.0  # seconds each analyzer job may take
+    cortex_max_analyzers: int = 15
     http_timeout: float = 15.0
     cache_dir: str = Field(default_factory=lambda: str(Path.home() / ".cache" / "koopa" / "triage"))
 
@@ -108,6 +119,7 @@ class TriageSettings(BaseSettings):
             "screenshot": bool(self.screenshot_url.strip()),
             "sandbox": bool(self.obscura_url.strip() and self.key("obscura_token")),
             "intelowl": bool(self.intelowl_url.strip() and self.key("intelowl_api_key")),
+            "cortex": bool(self.cortex_url.strip() and self.key("cortex_api_key")),
         }
 
 

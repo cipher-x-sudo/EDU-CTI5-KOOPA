@@ -111,6 +111,9 @@ async def triage_url(
             "intelowl": enrich.intelowl_lookup(
                 host if host_ip else reg, "ip" if host_ip else "domain", settings=settings
             ),
+            "cortex": enrich.cortex_lookup(
+                host if host_ip else reg, "ip" if host_ip else "domain", settings=settings
+            ),
         }
         if host_ip:
             tasks["abuseipdb"] = enrich.abuseipdb_lookup(
@@ -215,6 +218,10 @@ async def triage_url(
             add("intelowl_malicious", 35, io.data)
         else:
             add("intelowl_suspicious", 15, io.data)
+    cx = s("cortex")
+    if cx.status == "ok":
+        bad = cx.data.get("verdict") == "malicious"
+        add("cortex_malicious" if bad else "cortex_suspicious", 35 if bad else 15, cx.data)
     lx = s("leakix")
     if lx.status == "ok":
         add("leakix_events", 12, lx.data)

@@ -523,6 +523,78 @@ async def intelowl_lookup(
             await client.aclose()
 
 
+CORTEX_LEVELS = {"malicious", "suspicious"}
+
+
+async def cortex_lookup(
+    value: str,
+    data_type: str,
+    *,
+    settings: TriageSettings,
+    client: httpx.AsyncClient | None = None,
+) -> SourceResult:
+    """Run every Cortex analyzer the org enabled for ``data_type`` (ip/domain/url/hash).
+
+    Same rule as IntelOwl: a signal needs two analyzers whose taxonomies say malicious or
+    suspicious; one alone is shown but does not score.
+    """
+    base, key = settings.cortex_url.strip().rstrip("/"), settings.key("cortex_api_key")
+    if not (base and key):
+        return _na("cortex")
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=settings.cortex_wait + settings.http_timeout)
+    headers = {"Authorization": f"Bearer {key}", "User-Agent": UA}
+    try:
+        resp = await client.get(f"{base}/api/analyzer/type/{data_type}", headers=headers)
+        if resp.status_code in (401, 403):
+            return SourceResult("cortex", "error", error="API key rejected")
+        if resp.status_code >= 400:
+            return SourceResult("cortex", "error", error=f"HTTP {resp.status_code}")
+        analyzers = resp.json()[: settings.cortex_max_analyzers]
+        if not analyzers:
+            return SourceResult("cortex", "no_result", {"analyzers": 0})
+
+        async def run(a: dict[str, Any]) -> tuple[str, str]:
+            name = str(a.get("name") or a.get("id"))
+            try:
+                job = await client.post(
+                    f"{base}/api/analyzer/{a['id']}/run",
+                    json={"data": value, "dataType": data_type, "tlp": 2, "message": "KOOPA"},
+                    headers=headers,
+                )
+                job.raise_for_status()
+                rep = await client.get(
+                    f"{base}/api/job/{job.json()['id']}/waitreport",
+                    params={"atMost": f"{int(settings.cortex_wait)}seconds"},
+                    headers=headers,
+                )
+                tax = ((rep.json().get("report") or {}).get("summary") or {}).get("taxonomies")
+                levels = {str(t.get("level", "")).lower() for t in tax or []}
+                top = "malicious" if "malicious" in levels else "suspicious"
+                return name, top if levels & CORTEX_LEVELS else "clean"
+            except Exception:  # noqa: BLE001 - one broken analyzer must not hide the rest
+                return name, "error"
+
+        results = await asyncio.gather(*(run(a) for a in analyzers))
+        verdicts: dict[str, list[str]] = {"malicious": [], "suspicious": []}
+        for name, v in results:
+            if v in verdicts:
+                verdicts[v].append(name)
+        hit = len(verdicts["malicious"]) + len(verdicts["suspicious"]) >= 2
+        data = {
+            "analyzers": len(analyzers),
+            "failed": [n for n, v in results if v == "error"],
+            "verdict": "malicious" if len(verdicts["malicious"]) >= 2 else "suspicious",
+            **verdicts,
+        }
+        return SourceResult("cortex", "ok" if hit else "no_result", data)
+    except Exception as exc:
+        return _err("cortex", exc)
+    finally:
+        if own:
+            await client.aclose()
+
+
 async def urlhaus_lookup(
     host: str,
     *,
