@@ -99,15 +99,8 @@ def parse_victim_record(item: dict[str, Any], *, source: str, snippet_max: int) 
         claim_url=str(url) if url else None,
         activity=str(item["activity"]) if item.get("activity") else None,
         source=source,
-        raw={
-            k: v
-            for k, v in item.items()
-            if k
-            not in (
-                "screenshot",
-                "infostealer",  # never store stealer dumps / personal detail blobs
-            )
-        },
+        # never keep stealer dumps / personal detail blobs; the leak-post screenshot URL stays
+        raw={k: v for k, v in item.items() if k != "infostealer"},
     )
 
 

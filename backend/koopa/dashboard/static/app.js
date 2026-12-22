@@ -962,18 +962,23 @@ function inspectionHtml(ins) {
   if (!ins) return "";
   const ai = ins.ai;
   const RISK_SEV = { critical: "critical", high: "high", medium: "medium", low: "low", none: "info" };
-  const status = { ok: "Opened", blocked: "Blocked by bot protection (Cloudflare/captcha)", unreachable: "Site unreachable" }[ins.status] || ins.status;
-  return `<h3>Sandbox inspection</h3>
+  const post = ins.source === "leak-post"; // darkweb.inspect: tracker's screenshot of a leak-site post
+  const status = post
+    ? { ok: "Screenshot from ransomware.live", no_screenshot: "No screenshot published for this post", unreachable: "Screenshot download failed" }[ins.status] || ins.status
+    : { ok: "Opened", blocked: "Blocked by bot protection (Cloudflare/captcha)", unreachable: "Site unreachable" }[ins.status] || ins.status;
+  return `<h3>${post ? "Leak-site post" : "Sandbox inspection"}</h3>
     <dl class="kv"><dt>Result</dt><dd>${esc(status)} <span class="muted">${fmtDate(ins.checked_at)}</span></dd>
-      ${ins.final_url ? `<dt>Landed on</dt><dd class="mono">${esc(ins.final_url)}</dd>` : ""}
+      ${ins.final_url ? `<dt>${post ? "Post" : "Landed on"}</dt><dd class="mono">${esc(ins.final_url)}</dd>` : ""}
       ${ins.title ? `<dt>Title</dt><dd>${esc(ins.title)}</dd>` : ""}
       ${ai ? `<dt>AI verdict</dt><dd>${sevPill(RISK_SEV[ai.risk] || "low")} <span class="tag">${label(ai.kind)}</span>${ai.impersonates_brand ? ` <span class="tag">impersonates ${esc(ai.brand || "brand")}</span>` : ""} <span class="muted">${Math.round((ai.confidence || 0) * 100)}%</span></dd>
+        ${post ? `<dt>Names you</dt><dd>${ai.names_victim ? "Yes" : "No"}${ai.data_published ? " · data already published" : ""}</dd>` : ""}
+        ${(ai.data_types || []).length ? `<dt>Data claimed</dt><dd>${ai.data_types.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}${ai.data_volume ? ` <span class="muted">${esc(ai.data_volume)}</span>` : ""}</dd>` : ""}
         <dt>Summary</dt><dd>${esc(ai.summary)}</dd>
         ${(ai.reasons || []).length ? `<dt>Reasons</dt><dd><ul style="margin:0;padding-left:18px">${ai.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></dd>` : ""}` : ""}
       ${(ins.data_requested || []).length ? `<dt>Asks for</dt><dd>${ins.data_requested.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}</dd>` : ""}
       ${(ins.exfil_hosts || []).length ? `<dt>Sends data to</dt><dd class="mono">${ins.exfil_hosts.map(esc).join(", ")}</dd>` : ""}
       ${ins.error || ins.ai_error ? `<dt>Error</dt><dd class="muted small">${esc(ins.error || ins.ai_error)}</dd>` : ""}</dl>
-    ${typeof ins.screenshot === "string" && ins.screenshot.startsWith("data:image/") ? `<img src="${esc(ins.screenshot)}" alt="Screenshot of ${esc(ins.final_url || ins.url || "the page")} taken in the sandbox" style="max-width:100%;border:1px solid var(--line, #8884);border-radius:6px;margin-top:6px">` : ""}`;
+    ${typeof ins.screenshot === "string" && ins.screenshot.startsWith("data:image/") ? `<img src="${esc(ins.screenshot)}" alt="Screenshot of ${esc(ins.final_url || ins.url || "the page")} ${post ? "published by the tracker" : "taken in the sandbox"}" style="max-width:100%;border:1px solid var(--line, #8884);border-radius:6px;margin-top:6px">` : ""}`;
 }
 
 // identity.hudsonrock aggregate: who is infected, and which of the tenant's sites they log in to.
@@ -996,6 +1001,7 @@ const SOURCE_NAMES = {
   "ransomware.live": "ransomware.live leak-site tracker", ransomlook: "RansomLook leak-site tracker",
   "dls-monitor": "DLS monitor leak-site tracker", ransomwatch: "ransomwatch leak-site tracker",
   "darkweb.onion-watch": "Ransomware leak sites read directly over Tor",
+  "darkweb.inspect": "Leak-post screenshot from ransomware.live, rated by the AI",
   "darkweb.onion-search": "Onion search engines (Ahmia, Torch, Tor66 and others) over Tor",
   "darkweb.telegram": "Telegram chats you watch", "darkweb.keyword-feed": "Imported dark web keyword file",
   "exposure.ct-stream": "Certificate Transparency logs (new TLS certificates)",

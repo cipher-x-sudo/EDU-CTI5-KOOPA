@@ -3,30 +3,40 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import logging
 import random
 import re
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
+from sqlalchemy import select
+from sqlalchemy.orm.attributes import flag_modified
+
+from koopa.bus import publish_finding_change
 from koopa.collectors import CollectorContext, NotConfigured, SourceFailed, register
+from koopa.core.models import Finding
 from koopa.core.models.enums import EntityType, Module
 from koopa.core.pipeline.events import ObservableIn, RawEvent
 from koopa.core.pipeline.matcher import AssetMatcher, AssetRef
 from koopa.core.pipeline.processor import load_matcher
 from koopa.db import tenant_session
-from koopa.modules.darkweb import service
+from koopa.modules.darkweb import leakpost, service
 from koopa.modules.darkweb.feed import (
     DlsMonitorClient,
     HTTPRansomLook,
+    HTTPRansomwareLive,
     LegacyRansomwatchClient,
     dedupe_victims,
     make_feed,
 )
 from koopa.modules.darkweb.import_parse import parse_import_bytes
+from koopa.modules.darkweb.models import DarkwebMention
 from koopa.modules.darkweb.onion import (
     fetch_leak_sites,
     load_leak_sites,
@@ -34,6 +44,7 @@ from koopa.modules.darkweb.onion import (
     parse_index_html,
 )
 from koopa.modules.darkweb.settings import effective_config, telegram_creds
+from koopa.usage import MeteredProvider
 
 log = logging.getLogger("koopa.darkweb.collectors")
 
@@ -423,3 +434,160 @@ class OnionSearchCollector:
                     confidence=0.5,
                     asset_id=aid,
                 )
+
+
+@register
+class LeakPostInspectCollector:
+    """darkweb.inspect: download the tracker's screenshot of each matched leak post, show it
+    in the finding drawer and let the AI rate it; the AI risk sets the finding's score.
+
+    Mentions without a stored ``screenshot_url`` (older rows, RansomLook/DLS rows) are
+    looked up on ransomware.live by victim name. Emits no new findings.
+    """
+
+    name = "darkweb.inspect"
+    module = Module.DARKWEB
+    schedule = "20 */6 * * *"
+
+    def __init__(self, provider=None, http=None, feed=None) -> None:
+        self.provider = provider
+        self.http = http
+        self.feed = feed
+        self.stats: dict[str, int] = {"checked": 0, "no_screenshot": 0, "failed": 0, "raised": 0}
+
+    async def _screenshot_url(
+        self, evidence: dict[str, Any], victim: str, group: str
+    ) -> str | None:
+        url = evidence.get("screenshot_url")
+        if leakpost.allowed_url(url):
+            return url
+        if not victim:
+            return None
+        for r in await self.feed.search(victim, limit=20):
+            same_group = not group or r.group.casefold() == group.casefold()
+            if r.victim.casefold() == victim.casefold() and same_group:
+                shot = r.raw.get("screenshot")
+                if leakpost.allowed_url(shot):
+                    return shot
+        return None
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        from koopa.modules.triage.collectors import OPEN, _default_provider, apply_ai_verdict
+
+        cfg = ctx.config or {}
+        settings = effective_config(cfg)
+        self.feed = self.feed or HTTPRansomwareLive(settings)
+        provider = self.provider if self.provider is not None else _default_provider()
+        if provider is not None:
+            provider = MeteredProvider(provider, ctx.tenant_id)
+        limit = int(cfg.get("max_mentions", 10))
+        recheck = datetime.now(UTC) - timedelta(days=float(cfg.get("recheck_days", 7)))
+        M = DarkwebMention
+        async with tenant_session(ctx.tenant_id) as s:
+            rows = (
+                await s.execute(
+                    select(Finding.id, Finding.evidence)
+                    .where(
+                        Finding.module == Module.DARKWEB.value,
+                        Finding.status.in_(OPEN),
+                        Finding.evidence.has_key("mention_id"),
+                    )
+                    .order_by(Finding.risk_score.desc(), Finding.last_seen.desc())
+                )
+            ).all()
+            todo = []
+            for fid, fev in rows:
+                checked = ((fev or {}).get("inspection") or {}).get("checked_at")
+                if checked and datetime.fromisoformat(checked) > recheck:
+                    continue
+                with contextlib.suppress(ValueError):
+                    m = await s.get(M, uuid.UUID(fev["mention_id"]))
+                    if m is not None:
+                        todo.append(
+                            (
+                                m.id,
+                                fid,
+                                m.victim_name,
+                                m.victim_domain,
+                                m.group_name,
+                                m.snippet,
+                                m.leak_url,
+                                dict(m.evidence or {}),
+                                m.matched_asset_id,
+                                m.observed_at,
+                            )
+                        )
+                if len(todo) >= limit:
+                    break
+        assets = {str(a.get("id")): a.get("value", "") for a in ctx.assets}
+        escalated = []
+        own_http = self.http is None
+        http = self.http or httpx.AsyncClient(
+            timeout=settings.http_timeout, headers={"User-Agent": settings.user_agent}
+        )
+        try:
+            for mid, fid, victim, vdomain, group, snippet, leak_url, mev, aid, seen in todo:
+                record: dict[str, Any] = {
+                    "source": "leak-post",
+                    "checked_at": datetime.now(UTC).isoformat(),
+                    "title": f"{group or 'Leak site'} post: {victim or vdomain}",
+                    "final_url": leak_url,
+                }
+                shot = None
+                try:
+                    shot = await self._screenshot_url(mev or {}, victim, group)
+                    if shot is None:
+                        record["status"] = "no_screenshot"
+                        self.stats["no_screenshot"] += 1
+                    else:
+                        image, ctype = await leakpost.fetch_image(shot, client=http)
+                        record |= {
+                            "status": "ok",
+                            "url": shot,
+                            "screenshot": f"data:{ctype};base64,"
+                            + base64.b64encode(image).decode(),
+                        }
+                        self.stats["checked"] += 1
+                        if provider is not None:
+                            meta = {
+                                "customer": assets.get(str(aid), ""),
+                                "victim_name": victim,
+                                "victim_domain": vdomain,
+                                "group": group,
+                                "tracker_description": snippet,
+                                "listed_at": seen.isoformat() if seen else None,
+                            }
+                            try:
+                                record["ai"] = await leakpost.rate(image, ctype, meta, provider)
+                            except Exception as exc:  # noqa: BLE001
+                                log.warning("leak-post rating failed for %s", mid, exc_info=True)
+                                record["ai_error"] = str(exc)[:300]
+                except Exception as exc:  # noqa: BLE001 - one bad post must not stop the run
+                    self.stats["failed"] += 1
+                    record |= {"status": "unreachable", "error": str(exc)[:300]}
+                async with tenant_session(ctx.tenant_id) as s:
+                    f = await s.get(Finding, fid)
+                    m = await s.get(DarkwebMention, mid)
+                    if f is None:
+                        continue
+                    f.evidence = {**(f.evidence or {}), "inspection": record}
+                    flag_modified(f, "evidence")
+                    if record.get("ai") and apply_ai_verdict(f, record["ai"]):
+                        escalated.append(fid)
+                        self.stats["raised"] += 1
+                    if m is not None:
+                        m.finding_id = fid
+                    if m is not None and shot:
+                        extra = {"screenshot_url": shot}
+                        if record.get("ai"):
+                            extra["ai_risk"] = record["ai"]["risk"]
+                        m.evidence = {**(m.evidence or {}), **extra}
+                        flag_modified(m, "evidence")
+                    await s.commit()
+        finally:
+            if own_http:
+                await http.aclose()
+        for fid in escalated:
+            await publish_finding_change(ctx.tenant_id, fid, "escalated")
+        return
+        yield  # async generator with no new events

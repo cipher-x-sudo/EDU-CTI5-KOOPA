@@ -12,7 +12,9 @@ Telegram chatter or in analyst-imported mentions — **as early as possible, met
 - **Never** download leaked files, archives or dumps; never follow download links; never
   log in, purchase or post.
 - Tor fetching is **OFF** by default (`KOOPA_DARKWEB_TOR_ENABLED=false`).
-- No screenshots of leak pages; no personal data of victims' staff.
+- The only image kept is the tracker's own public screenshot of the leak post
+  (`darkweb.inspect`, downloaded from ransomware.live hosts only, image types only, ≤3 MB).
+  No personal data of victims' staff.
 - Live verify against ransomware.live may *search* for HBL / Habib Bank / hbl.com and
   report hit counts; it does **not** ingest real victim rows.
 
@@ -26,6 +28,7 @@ Telegram chatter or in analyst-imported mentions — **as early as possible, met
 | `darkweb.onion-search` | OnionSearch CLI (GPL-3.0, external process) over Tor SOCKS | NotConfigured unless Tor enabled and `onionsearch` is installed (`config.onionsearch_path`). Emits `darkweb-chatter` URL hits (confidence 0.5, verify relevance). Tor could not bootstrap on the test network, so this collector is unit-tested but not live-verified. |
 | `darkweb.telegram` | Telethon public channels | NotConfigured without `KOOPA_TELEGRAM_*`. |
 | `darkweb.keyword-feed` | Analyst JSON/CSV import | Same matching pipeline. |
+| `darkweb.inspect` | ransomware.live leak-post screenshot + LLM | For each open dark-web finding: downloads the post screenshot (looked up by victim name for older rows), stores it in `finding.evidence.inspection` and has the AI rate it (names the victim? data claimed? published?). The AI risk sets the score like `triage.inspect`; `none` closes it as a false positive. Needs the analyst LLM for the rating; without it only the screenshot is stored. |
 
 ## Matching / confidence
 

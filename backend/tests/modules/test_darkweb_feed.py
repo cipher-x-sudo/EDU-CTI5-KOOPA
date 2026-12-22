@@ -33,7 +33,7 @@ def test_parse_ransomware_live_fixture():
     assert rec.victim == "Synthetic Corp"
     assert rec.group == "group-a"
     assert rec.domain == "synthetic.example.invalid"
-    assert "screenshot" not in rec.raw or not rec.raw.get("screenshot")
+    assert "infostealer" not in rec.raw
 
 
 def test_snippet_truncated():

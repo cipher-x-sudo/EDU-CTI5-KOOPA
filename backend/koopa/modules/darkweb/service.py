@@ -18,6 +18,7 @@ from koopa.core.models.enums import EntityType, Module
 from koopa.core.pipeline.events import ObservableIn, RawEvent, RelationIn
 from koopa.core.pipeline.matcher import AssetMatcher
 from koopa.core.pipeline.processor import process_event
+from koopa.modules.darkweb import leakpost
 from koopa.modules.darkweb.feed import VictimRecord, truncate_snippet
 from koopa.modules.darkweb.match import VictimMatch, match_victim
 from koopa.modules.darkweb.models import DarkwebFeedState, DarkwebMention
@@ -126,6 +127,7 @@ async def store_mention(
 
     category = classify(record, match)
     fp = fingerprint(record)
+    shot = record.raw.get("screenshot")
     row_values = {
         "tenant_id": tenant_id,
         "category": category,
@@ -146,7 +148,8 @@ async def store_mention(
             "country": record.country,
             "activity": record.activity,
             "source": record.source,
-            # Never store screenshots or dump pointers
+            # The tracker's public screenshot of the leak post; never dump/download links.
+            **({"screenshot_url": shot} if leakpost.allowed_url(shot) else {}),
         },
         "matched_asset_id": match.asset.id,
         "observed_at": obs,
@@ -204,7 +207,12 @@ def build_event(row: DarkwebMention) -> RawEvent:
         relations=relations,
         title=title[:512],
         description=row.snippet or "Dark-web mention (metadata only)",
-        evidence={**row.evidence, "confidence": row.confidence, "match_kind": row.match_kind},
+        evidence={
+            **row.evidence,
+            "confidence": row.confidence,
+            "match_kind": row.match_kind,
+            "mention_id": str(row.id),  # links the finding back (darkweb.inspect)
+        },
         signals=row.signals,
         confidence=min(0.95, max(0.5, row.confidence)),
         asset_id=row.matched_asset_id,
