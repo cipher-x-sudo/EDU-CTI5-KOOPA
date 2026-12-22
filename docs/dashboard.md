@@ -17,6 +17,10 @@ Tokens and keys are kept in that browser's `localStorage`; "Sign out" removes th
 you can do follows your role in the open workspace (viewer, analyst, admin).
 
 ## Pages
+In the left menu, **Brand & Fraud** holds Brand Protection, News & Mentions and Fraud as tabs, and
+**Dark Web & Leaks** holds Dark Web and Identity (`#/brand?sub=fraud`). Old links such as `#/fraud`
+redirect there.
+
 | Page | What it shows / does |
 |---|---|
 | Overview | Open and critical findings, cases, scam numbers, ATT&CK coverage, severity and module charts, notable changes, top risks, top detection gaps |

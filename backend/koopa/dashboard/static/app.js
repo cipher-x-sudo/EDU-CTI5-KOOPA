@@ -196,16 +196,20 @@ const PAGES = [
   { id: "takedowns", title: "Takedowns", render: pageTakedowns },
   { id: "graph", title: "Campaign Graph", render: pageGraph },
   { group: "Threat Modules" },
-  { id: "exposure", title: "Brand Protection", render: pageExposure },
-  { id: "news", title: "News & Mentions", render: pageNews },
-  { id: "darkweb", title: "Dark Web", render: pageDarkWeb },
+  { id: "brand", title: "Brand & Fraud", icon: "exposure", subs: [
+    { id: "exposure", title: "Brand Protection", render: pageExposure },
+    { id: "news", title: "News & Mentions", render: pageNews },
+    { id: "fraud", title: "Fraud", render: pageFraud },
+  ] },
+  { id: "leaks", title: "Dark Web & Leaks", icon: "darkweb", subs: [
+    { id: "darkweb", title: "Dark Web", render: pageDarkWeb },
+    { id: "identity", title: "Identity", render: pageIdentity },
+  ] },
   { id: "surface", title: "Attack Surface", render: pageSurface },
-  { id: "identity", title: "Identity", render: pageIdentity },
-  { id: "fraud", title: "Fraud", render: pageFraud },
   { id: "aithreats", title: "AI Threats", render: pageAIThreats },
-  { id: "detection", title: "Detection", render: pageDetection },
-  { group: "AI" },
+  { group: "Intelligence" },
   { id: "analyst", title: "AI Analyst", render: pageAnalyst },
+  { id: "detection", title: "Detection", render: pageDetection },
   { group: "Setup" },
   { id: "workspaces", title: "Workspaces", render: pageWorkspaces },
   { id: "team", title: "Workspace & Team", render: pageTeam },
@@ -356,7 +360,7 @@ async function loadRail() {
   const pplHtml = ppl.map((p) => {
     const name = p.display || (p.person_key || "Identity").slice(0, 12);
     const initial = (name.replace(/[^A-Za-z0-9]/g, "").slice(0, 1) || "•").toUpperCase();
-    return railRow("#/identity", `<span class="rail-ava">${esc(initial)}</span>`, name);
+    return railRow("#/leaks?sub=identity", `<span class="rail-ava">${esc(initial)}</span>`, name);
   }).join("");
   rail.innerHTML = `
     <section class="rail-sec"><h2>Notifications</h2>${noteHtml ? `<ul class="rail-list">${noteHtml}</ul>` : `<p class="rail-empty">${failed(findings) ? "Findings didn't load." : "No findings yet."}</p>`}</section>
@@ -368,7 +372,7 @@ async function loadRail() {
 function start() {
   let group = "";
   const nav = PAGES.map((p) => p.group ? ((group = p.group), `<h2>${p.group}</h2>`) :
-    `<a href="#/${p.id}" data-page="${p.id}" data-group="${group}" title="${p.title}"><span class="chev" aria-hidden="true">›</span>${icon(p.id)}<span>${p.title}</span></a>`).join("");
+    `<a href="#/${p.id}" data-page="${p.id}" data-group="${group}" title="${p.title}"><span class="chev" aria-hidden="true">›</span>${icon(p.icon || p.id)}<span>${p.title}</span></a>`).join("");
   $("#root").innerHTML = `
     <a class="skip" href="#" id="skip">Skip to content</a>
     <div class="shell">
@@ -479,6 +483,9 @@ function markFreshKpis(el, pageId) {
 async function route() {
   prevLoad = lastLoad; lastLoad = Date.now();
   const id = (location.hash.replace(/^#\//, "").split("?")[0]) || "overview";
+  // Old bookmarks of pages that became sub-tabs (#/fraud) go to their merged page.
+  const parent = PAGES.find((p) => p.subs?.some((s) => s.id === id));
+  if (parent) { const q = location.hash.split("?")[1]; return location.replace(`#/${parent.id}?sub=${id}${q ? "&" + q : ""}`); }
   const page = PAGES.find((p) => p.id === id) || PAGES[1];
   let current;
   $$(".nav a").forEach((a) => { const on = a.dataset.page === page.id; if (on) { a.setAttribute("aria-current", "page"); current = a; } else a.removeAttribute("aria-current"); });
@@ -489,7 +496,7 @@ async function route() {
   el.innerHTML = pageSkel();
   closeDrawer(true);
   try {
-    await page.render(el);
+    await (page.subs ? renderSubs(page, el) : page.render(el));
     labelFields(el);
     markFreshKpis(el, page.id);
     animateCounts(el);
@@ -502,12 +509,26 @@ async function route() {
   }
 }
 
+// A merged menu entry: the old pages as tabs above, the chosen one (?sub=) rendered below.
+async function renderSubs(page, el) {
+  const want = new URLSearchParams(location.hash.split("?")[1] || "").get("sub");
+  const cur = page.subs.find((s) => s.id === want) || page.subs[0];
+  el.innerHTML = `<div class="tabs" role="tablist" aria-label="${esc(page.title)}">${page.subs.map((s) =>
+    `<button type="button" role="tab" data-sub="${s.id}" aria-selected="${s === cur}" class="${s === cur ? "on" : ""}">${esc(s.title)}</button>`).join("")}</div><div></div>`;
+  $$("[data-sub]", el).forEach((b) => { b.onclick = () => { location.hash = `#/${page.id}?sub=${b.dataset.sub}`; }; });
+  document.title = `${cur.title} - KOOPA`;
+  const body = el.lastElementChild;
+  // Keep the tabs when one sub-page fails, so the others stay reachable.
+  try { await cur.render(body); } catch (e) { if (e.status === 401) throw e; body.innerHTML = `<div class="card">${failHtml(e)}</div>`; }
+}
+
 function bindPalette() {
   const dlg = $("#palette"), q = $("#pq"), list = $("#pl");
   let items = [], sel = 0;
   const draw = () => {
     const t = q.value.trim().toLowerCase();
-    items = PAGES.filter((p) => p.id && (!t || p.title.toLowerCase().includes(t))).map((p) => ({ text: p.title, hint: "Page", go: `#/${p.id}` }));
+    items = PAGES.flatMap((p) => p.subs ? p.subs.map((s) => ({ ...s, go: `#/${p.id}?sub=${s.id}` })) : p.id ? [{ ...p, go: `#/${p.id}` }] : [])
+      .filter((p) => !t || p.title.toLowerCase().includes(t)).map((p) => ({ text: p.title, hint: "Page", go: p.go }));
     if (t) items.push({ text: `Search findings for "${q.value.trim()}"`, hint: "Findings", go: `#/findings?q=${encodeURIComponent(q.value.trim())}` });
     sel = Math.min(sel, items.length - 1);
     list.innerHTML = items.map((x, i) => `<li role="option" aria-selected="${i === sel}" data-i="${i}">${esc(x.text)}<small>${x.hint}</small></li>`).join("");
@@ -773,7 +794,7 @@ async function pageOverview(el) {
     <section class="tiles" aria-label="Findings by module">${failed(brief) ? `<div class="card wide">${failHtml(brief)}</div>` : tiles || `<div class="card wide">${emptyHtml("No findings by module in the last 30 days.")}</div>`}</section>
     <section class="card"><header class="card-head"><h2>Work queue</h2><a href="#/findings">Open findings</a></header>${failed(all) ? failHtml(all) : `<div class="queue-board">${queue}</div>`}</section>
     <div class="grid g2">
-      <section class="card"><header class="card-head"><h2>Scam numbers</h2><a href="#/fraud">Fraud</a></header>${failed(numbers) ? failHtml(numbers) : numbersTable(numbers.items)}</section>
+      <section class="card"><header class="card-head"><h2>Scam numbers</h2><a href="#/brand?sub=fraud">Fraud</a></header>${failed(numbers) ? failHtml(numbers) : numbersTable(numbers.items)}</section>
       <section class="card"><header class="card-head"><h2>Takedowns</h2><a href="#/takedowns">All takedowns</a></header>${failed(tds) ? failHtml(tds) : (tds.items || []).length ? `<div class="tbl-wrap"><table><thead><tr><th>Reference</th><th>Target</th><th>Status</th></tr></thead><tbody>${tds.items.map((x) =>
         `<tr><td class="mono small">${esc(x.reference)}</td><td class="mono small"><div class="trunc">${esc(x.target)}</div></td><td>${stPill(x.status)}</td></tr>`).join("")}</tbody></table></div>` : emptyHtml("No takedowns filed yet. Open a finding and choose Request takedown.")}</section>
     </div>
