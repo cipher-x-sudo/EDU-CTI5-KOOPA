@@ -44,7 +44,8 @@ mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 ## IntelOwl (optional, self-hosted)
 
 [IntelOwl](https://github.com/intelowlproject/IntelOwl) (AGPL-3.0) runs many analyzers in one
-job. Set `KOOPA_INTELOWL_URL` (e.g. `http://intelowl:80`) and `KOOPA_INTELOWL_API_KEY` (an
+job. It lives in this repo as the git submodule `integrations/intelowl` (pinned release); start it
+with `make intelowl-up` (`git submodule update --init` first on a fresh clone). Set `KOOPA_INTELOWL_URL` (e.g. `http://intelowl:80`) and `KOOPA_INTELOWL_API_KEY` (an
 IntelOwl API token); `KOOPA_INTELOWL_PLAYBOOK` picks the playbook (default
 `FREE_TO_USE_ANALYZERS`). URL, email, IP and hash triage submit the domain/IP/hash, wait up to
 150 s for the job, and count analyzers whose data-model `evaluation` is `malicious` or

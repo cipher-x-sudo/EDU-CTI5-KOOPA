@@ -12,6 +12,7 @@ Open-source components bundled into or adapted by KOOPA, with their licenses.
 | dHash perceptual hashing (idea from [imagehash](https://github.com/JohannesBuchner/imagehash), no code copied) | BSD-2-Clause | Exposure: `similar-favicon` comparison in `page-check` |
 | [dnstwist](https://github.com/elceef/dnstwist) (ideas only, no code copied) | Apache-2.0 | Exposure: choice of domain permutation types |
 | MurmurHash3 by Austin Appleby (reimplemented in `backend/koopa/modules/exposure/hashing.py`) | Public domain | Exposure: Shodan-compatible favicon hash |
+| [IntelOwl](https://github.com/intelowlproject/IntelOwl) v6.8.0 (git submodule `integrations/intelowl`, unmodified, run as its own containers) | AGPL-3.0 | Triage: optional analyzer playbooks behind `intelowl_lookup` |
 | [Telethon](https://github.com/LonamiWebs/Telethon) | MIT | Fraud: reading public Telegram channels and groups for scam campaigns (extra `fraud`, optional, imported lazily) |
 | [maigret](https://github.com/soxoj/maigret) | MIT | Exposure: `exposure.social-impersonation` external CLI lookup of brand-named accounts (extra `exposure`) |
 | [google-play-scraper](https://github.com/JoMingyu/google-play-scraper) | MIT | Exposure: `exposure.fake-apps` Google Play app search (extra `exposure`) |

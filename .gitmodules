@@ -1,0 +1,3 @@
+[submodule "integrations/intelowl"]
+	path = integrations/intelowl
+	url = https://github.com/intelowlproject/IntelOwl.git
