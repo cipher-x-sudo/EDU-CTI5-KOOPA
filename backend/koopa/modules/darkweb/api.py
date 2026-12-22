@@ -112,6 +112,8 @@ async def list_mentions(
         .scalars()
         .all()
     )
+    await service.link_findings(session, list(rows))
+    await session.commit()
     return {"total": total, "items": [service.mention_out(r) for r in rows]}
 
 
@@ -124,6 +126,8 @@ async def get_mention(
     row = await session.get(DarkwebMention, mention_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "mention not found")
+    await service.link_findings(session, [row])
+    await session.commit()
     return service.mention_out(row)
 
 

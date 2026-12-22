@@ -1704,8 +1704,8 @@ async function pageDarkWeb(el) {
     if (cat) qs.set("category", cat);
     const page = cat ? await api(`/v1/darkweb/mentions?${qs}`) : mentions;
     $("#dwmentions").innerHTML = page.items.length ? `<table><thead><tr><th>Category</th><th>Victim</th><th>Group</th><th>Confidence</th><th>Source</th><th>When</th></tr></thead><tbody>
-      ${page.items.map((m) => `<tr>
-        <td><span class="tag">${label(m.category)}</span>${m.suspicious ? ' <span class="pill sev-medium">suspicious</span>' : ""}</td>
+      ${page.items.map((m) => `<tr${m.finding_id ? ` data-finding="${esc(m.finding_id)}" tabindex="0" style="cursor:pointer" title="Open the finding"` : ""}>
+        <td><span class="tag">${label(m.category)}</span>${m.suspicious ? ' <span class="pill sev-medium">suspicious</span>' : ""}${m.screenshot ? ' <span class="tag">screenshot</span>' : ""}${m.ai_risk ? ` <span class="muted small">AI: ${esc(m.ai_risk)}</span>` : ""}</td>
         <td>${esc(m.victim)}${m.domain ? `<div class="muted small mono">${esc(m.domain)}</div>` : ""}
           <div class="muted small trunc">${esc(m.snippet || "")}</div></td>
         <td>${esc(m.group)}</td>
@@ -1713,6 +1713,10 @@ async function pageDarkWeb(el) {
         <td><span class="tag">${esc(m.source)}</span></td>
         <td class="muted small">${ago(m.observed_at)}</td>
       </tr>`).join("")}</tbody></table>` : emptyHtml("No mentions yet. Run the collectors or import a keyword feed.", COLLECTORS);
+    $$("tr[data-finding]", $("#dwmentions")).forEach((tr) => {
+      tr.onclick = () => showFinding(tr.dataset.finding);
+      tr.onkeydown = (e) => { if (e.key === "Enter") tr.click(); };
+    });
   };
   $("#dwcat").onchange = () => load();
   $("#dwsearch").onsubmit = async (e) => {

@@ -62,6 +62,9 @@ async def test_status_and_import(client):
     page = (await client.get("/v1/darkweb/mentions")).json()
     assert page["total"] >= 1
     assert all("dump" not in str(i).lower() for i in page["items"])
+    assert all(i["finding_id"] for i in page["items"])  # linked via the finding's mention_id
+    one = (await client.get(f"/v1/darkweb/mentions/{page['items'][0]['id']}")).json()
+    assert one["finding_id"] == page["items"][0]["finding_id"]
     cats = {i["category"] for i in page["items"]}
     assert "vendor-breach" in cats
 

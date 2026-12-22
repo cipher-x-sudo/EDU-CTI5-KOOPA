@@ -403,37 +403,56 @@ class OnionSearchCollector:
             self.source_error = "; ".join(self.notes)[:500] or "onionsearch failed"
             raise SourceFailed(self.source_error)
         self.source_ok = True
-        for term, asset_id, hits in results:
-            aid = None
-            if asset_id:
-                with contextlib.suppress(ValueError):
-                    aid = uuid.UUID(asset_id)
-            seen_links: set[str] = set()
-            for hit in hits:
-                if hit.link in seen_links:
-                    continue
-                seen_links.add(hit.link)
-                self.stats["hits"] += 1
-                yield RawEvent(
-                    source=self.name,
-                    module=Module.DARKWEB,
-                    category="darkweb-chatter",
-                    title=f"Onion search hit for '{term}': {hit.link[:120]}",
-                    description=(
-                        f"OnionSearch engine {hit.engine} returned {hit.link} for query '{term}'; "
-                        "verify relevance."
-                    ),
-                    observables=[ObservableIn(type=EntityType.URL, value=hit.link)],
-                    evidence={
-                        "engine": hit.engine,
-                        "link": hit.link,
-                        "domain": hit.domain,
-                        "query": term,
-                        "snippet": getattr(hit, "snippet", ""),
-                    },
-                    confidence=0.5,
-                    asset_id=aid,
-                )
+        events: list[RawEvent] = []
+        async with tenant_session(ctx.tenant_id) as session:
+            for term, asset_id, hits in results:
+                aid = None
+                if asset_id:
+                    with contextlib.suppress(ValueError):
+                        aid = uuid.UUID(asset_id)
+                seen_links: set[str] = set()
+                for hit in hits:
+                    if hit.link in seen_links:
+                        continue
+                    seen_links.add(hit.link)
+                    self.stats["hits"] += 1
+                    snippet = getattr(hit, "snippet", "")
+                    mid = await service.store_search_hit(
+                        session,
+                        ctx.tenant_id,
+                        term=term,
+                        link=hit.link,
+                        engine=hit.engine,
+                        snippet=snippet,
+                        asset_id=aid,
+                    )
+                    events.append(self._event(term, hit, snippet, aid, mid))
+            await session.commit()
+        for ev in events:
+            yield ev
+
+    def _event(self, term, hit, snippet, aid, mid) -> RawEvent:
+        return RawEvent(
+            source=self.name,
+            module=Module.DARKWEB,
+            category="darkweb-chatter",
+            title=f"Onion search hit for '{term}': {hit.link[:120]}",
+            description=(
+                f"OnionSearch engine {hit.engine} returned {hit.link} for query '{term}'; "
+                "verify relevance."
+            ),
+            observables=[ObservableIn(type=EntityType.URL, value=hit.link)],
+            evidence={
+                "engine": hit.engine,
+                "link": hit.link,
+                "domain": hit.domain,
+                "query": term,
+                "snippet": snippet,
+                "mention_id": str(mid),
+            },
+            confidence=0.5,
+            asset_id=aid,
+        )
 
 
 @register
@@ -491,6 +510,8 @@ class LeakPostInspectCollector:
                         Finding.module == Module.DARKWEB.value,
                         Finding.status.in_(OPEN),
                         Finding.evidence.has_key("mention_id"),
+                        # onion-search hits have no tracker screenshot; Lacus captures those
+                        Finding.category != "darkweb-chatter",
                     )
                     .order_by(Finding.risk_score.desc(), Finding.last_seen.desc())
                 )

@@ -3,12 +3,16 @@
 import uuid
 
 import pytest
+from sqlalchemy import select
 
 from koopa.collectors import CollectorContext, NotConfigured, SourceFailed
 from koopa.collectors.readiness import collector_need
 from koopa.core.models.enums import EntityType
+from koopa.db import tenant_session
 from koopa.modules.darkweb.collectors import OnionSearchCollector
+from koopa.modules.darkweb.models import DarkwebMention
 from koopa.modules.darkweb.onionsearch import OnionHit, parse_onionsearch_csv
+from koopa.scheduler.service import tenant_assets_snapshot
 
 BRAND_ID = str(uuid.uuid4())
 ASSETS = [
@@ -49,10 +53,17 @@ class FakeRunner:
         return self.hits
 
 
-async def test_collector_emits_darkweb_chatter():
+async def test_collector_emits_darkweb_chatter_and_keeps_mention(client):
+    r = await client.post(
+        "/v1/assets",
+        json={"type": "brand", "value": "JazzCash", "attributes": {"aliases": ["Jazz Cash"]}},
+    )
+    brand_id = r.json()["id"]
+    async with tenant_session(client.tenant_id) as s:
+        assets = await tenant_assets_snapshot(s)
     runner = FakeRunner([OnionHit("ahmia", "http://abc.onion/post", "abc.onion")])
     col = OnionSearchCollector(runner)
-    ctx = CollectorContext(tenant_id=uuid.uuid4(), assets=ASSETS, config={"fake": True})
+    ctx = CollectorContext(tenant_id=client.tenant_id, assets=assets, config={"fake": True})
     events = [e async for e in col.run(ctx)]
     assert runner.queries == ["JazzCash"]
     assert col.source_ok is True
@@ -61,8 +72,19 @@ async def test_collector_emits_darkweb_chatter():
     assert e.category == "darkweb-chatter"
     assert e.observables[0].type == EntityType.URL
     assert e.observables[0].value == "http://abc.onion/post"
-    assert str(e.asset_id) == BRAND_ID
+    assert str(e.asset_id) == brand_id
     assert "verify relevance" in e.description
+
+    # The hit is kept as a mention; the same link again reuses it.
+    again = [x async for x in OnionSearchCollector(runner).run(ctx)]
+    assert again[0].evidence["mention_id"] == e.evidence["mention_id"]
+    async with tenant_session(client.tenant_id) as s:
+        [m] = (await s.execute(select(DarkwebMention))).scalars().all()
+    assert (m.source, m.leak_url, str(m.matched_asset_id)) == (
+        "onion-search",
+        "http://abc.onion/post",
+        brand_id,
+    )
 
 
 async def test_collector_requires_tor_without_fake():

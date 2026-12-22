@@ -14,6 +14,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.bus import commit_and_publish_changes
+from koopa.core.models import Finding
 from koopa.core.models.enums import EntityType, Module
 from koopa.core.pipeline.events import ObservableIn, RawEvent, RelationIn
 from koopa.core.pipeline.matcher import AssetMatcher
@@ -168,6 +169,53 @@ async def store_mention(
     return row, "created", match
 
 
+async def store_search_hit(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    term: str,
+    link: str,
+    engine: str,
+    snippet: str,
+    asset_id: uuid.UUID | None,
+) -> uuid.UUID:
+    """Keep an onion-search hit as a ``darkweb-chatter`` mention; returns its id (new or old)."""
+    fp = hashlib.sha256(f"onion-search|{link}".encode()).hexdigest()
+    row_id = (
+        await session.execute(
+            insert(DarkwebMention)
+            .values(
+                tenant_id=tenant_id,
+                category="darkweb-chatter",
+                source="onion-search",
+                fingerprint=fp,
+                title=f"Onion search hit for '{term}'"[:512],
+                snippet=truncate_snippet(snippet or "", get_darkweb_settings().snippet_max_chars),
+                leak_url=link[:2048],
+                confidence=0.5,
+                match_kind="keyword",
+                signals={},
+                evidence={"engine": engine, "query": term},
+                matched_asset_id=asset_id,
+                observed_at=datetime.now(UTC),
+            )
+            .on_conflict_do_nothing(
+                index_elements=[DarkwebMention.tenant_id, DarkwebMention.fingerprint]
+            )
+            .returning(DarkwebMention.id)
+        )
+    ).scalar_one_or_none()
+    if row_id is None:
+        row_id = (
+            await session.execute(
+                select(DarkwebMention.id).where(
+                    DarkwebMention.tenant_id == tenant_id, DarkwebMention.fingerprint == fp
+                )
+            )
+        ).scalar_one()
+    return row_id
+
+
 def build_event(row: DarkwebMention) -> RawEvent:
     observables: list[ObservableIn] = []
     relations: list[RelationIn] = []
@@ -316,6 +364,18 @@ async def set_high_water(
     await session.execute(stmt)
 
 
+async def link_findings(session: AsyncSession, rows: list[DarkwebMention]) -> None:
+    """Fill ``finding_id`` from findings tagged with the mention id (set by the pipeline)."""
+    missing = {str(r.id): r for r in rows if r.finding_id is None}
+    if not missing:
+        return
+    tag = Finding.evidence["mention_id"].astext
+    for fid, mid in (
+        await session.execute(select(Finding.id, tag).where(tag.in_(list(missing))))
+    ).all():
+        missing[mid].finding_id = fid
+
+
 def mention_out(row: DarkwebMention) -> dict[str, Any]:
     return {
         "id": str(row.id),
@@ -333,6 +393,8 @@ def mention_out(row: DarkwebMention) -> dict[str, Any]:
         "signals": row.signals,
         "matched_asset_id": str(row.matched_asset_id) if row.matched_asset_id else None,
         "finding_id": str(row.finding_id) if row.finding_id else None,
+        "screenshot": bool((row.evidence or {}).get("screenshot_url")),
+        "ai_risk": (row.evidence or {}).get("ai_risk"),
         "observed_at": row.observed_at.isoformat() if row.observed_at else None,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "remediation": REMEDIATION.get(row.category),
