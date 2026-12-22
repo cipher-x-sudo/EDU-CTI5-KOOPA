@@ -70,6 +70,11 @@ RLS: the API key’s tenant only sees its own findings.
 
 ### Connect from MISP
 
+- The bundled MISP (`deploy/misp`, started by the main `docker compose up -d`, UI on
+  port 18480) is the default target: `KOOPA_SHARING_MISP_URL=http://misp` and
+  `KOOPA_SHARING_MISP_API_KEY` (its `ADMIN_KEY`). Workspaces without their own MISP URL push
+  there; the server key is never sent to any other URL. The bundled OpenCTI
+  (`deploy/opencti`, UI on port 18090) pulls KOOPA's TAXII feed.
 - Prefer **download** (`/v1/sharing/misp/event`) and import, or enable push
   (`KOOPA_SHARING_MISP_PUSH_ENABLED=true` + Sharing settings).
 - TAXII: use a TAXII 2.1 client pointed at `/taxii2/` with the same API key.

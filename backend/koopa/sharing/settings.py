@@ -28,6 +28,11 @@ class SharingSettings(BaseSettings):
     # Scheduler re-pushes the daily MISP event this often (same event is updated, not duplicated).
     misp_push_interval_seconds: float = 900.0
     taxii_page_size: int = 100
+    # Server-wide MISP (the compose misp-core service); workspaces without their own
+    # MISP URL push here. The key is only ever sent to this URL.
+    misp_url: str = ""
+    misp_api_key: str = ""
+    misp_verify_ssl: bool = True
 
 
 @lru_cache
@@ -43,8 +48,8 @@ def tenant_sharing(settings: dict[str, Any] | None) -> dict[str, Any]:
         tlp = TLP.AMBER.value
     return {
         "default_tlp": tlp,
-        "misp_url": raw.get("misp_url") or "",
-        "misp_verify_ssl": bool(raw.get("misp_verify_ssl", True)),
+        "misp_url": raw.get("misp_url") or get_sharing_settings().misp_url,
+        "misp_verify_ssl": bool(raw.get("misp_verify_ssl", get_sharing_settings().misp_verify_ssl)),
         # API key lives encrypted under tenants.settings['sharing_secrets']
         "misp_push_enabled": bool(
             raw.get("misp_push_enabled", get_sharing_settings().misp_push_enabled)

@@ -1,22 +1,21 @@
-# OpenCTI pulling KOOPA's TAXII 2.1 feed (separate stack).
+# OpenCTI pulling KOOPA's TAXII 2.1 feed; part of the main stack (included by
+# ../../docker-compose.yml). Services are prefixed opencti- so they don't clash with KOOPA's.
 # Trimmed from OpenCTI-Platform/docker (repo has no license file; OpenCTI itself is Apache-2.0):
 # core services, one worker and the
 # TAXII2 connector only.
-#   cd deploy/opencti && cp .env.example .env   (fill the secrets)  && docker compose up -d
+#   First time: cp deploy/opencti/.env.example deploy/opencti/.env and fill the secrets.
 # UI: http://localhost:18090 (set OPENCTI_BASE_URL for LAN access)
-name: koopa-opencti
-
 services:
-  redis:
+  opencti-redis:
     image: redis:8.10.1
     restart: unless-stopped
-    volumes: [redisdata:/data]
+    volumes: [opencti_redisdata:/data]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       retries: 10
 
-  elasticsearch:
+  opencti-elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:8.19.21
     restart: unless-stopped
     volumes: [esdata:/usr/share/elasticsearch/data]
@@ -34,7 +33,7 @@ services:
       interval: 5s
       retries: 60
 
-  minio:
+  opencti-minio:
     image: pgsty/silo:RELEASE.2026-12-16T00-00-00Z  # MinIO fork; minio/minio left Docker Hub (upstream OpenCTI uses it too)
     restart: unless-stopped
     command: server /data
@@ -47,7 +46,7 @@ services:
       interval: 10s
       retries: 10
 
-  rabbitmq:
+  opencti-rabbitmq:
     image: rabbitmq:4.3-management
     restart: unless-stopped
     environment:
@@ -76,16 +75,16 @@ services:
       - APP__ADMIN__TOKEN=${OPENCTI_ADMIN_TOKEN}
       - APP__ENCRYPTION_KEY=${OPENCTI_ENCRYPTION_KEY}
       - APP__HEALTH_ACCESS_KEY=${OPENCTI_HEALTHCHECK_ACCESS_KEY}
-      - REDIS__HOSTNAME=redis
+      - REDIS__HOSTNAME=opencti-redis
       - REDIS__PORT=6379
-      - ELASTICSEARCH__URL=http://elasticsearch:9200
+      - ELASTICSEARCH__URL=http://opencti-elasticsearch:9200
       - ELASTICSEARCH__NUMBER_OF_REPLICAS=0
-      - MINIO__ENDPOINT=minio
+      - MINIO__ENDPOINT=opencti-minio
       - MINIO__PORT=9000
       - MINIO__USE_SSL=false
       - MINIO__ACCESS_KEY=${MINIO_ROOT_USER}
       - MINIO__SECRET_KEY=${MINIO_ROOT_PASSWORD}
-      - RABBITMQ__HOSTNAME=rabbitmq
+      - RABBITMQ__HOSTNAME=opencti-rabbitmq
       - RABBITMQ__PORT=5672
       - RABBITMQ__PORT_MANAGEMENT=15672
       - RABBITMQ__MANAGEMENT_SSL=false
@@ -95,16 +94,16 @@ services:
       - SMTP__PORT=25
       - PROVIDERS__LOCAL__STRATEGY=LocalStrategy
     depends_on:
-      redis: {condition: service_healthy}
-      elasticsearch: {condition: service_healthy}
-      minio: {condition: service_healthy}
-      rabbitmq: {condition: service_healthy}
+      opencti-redis: {condition: service_healthy}
+      opencti-elasticsearch: {condition: service_healthy}
+      opencti-minio: {condition: service_healthy}
+      opencti-rabbitmq: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8080/health?health_access_key=${OPENCTI_HEALTHCHECK_ACCESS_KEY}"]
       interval: 10s
       retries: 60
 
-  worker:
+  opencti-worker:
     image: opencti/worker:7.261215.0
     restart: unless-stopped
     environment:
@@ -144,7 +143,7 @@ services:
       opencti: {condition: service_healthy}
 
 volumes:
-  esdata:
-  s3data:
-  redisdata:
-  amqpdata:
+  esdata: {name: koopa-opencti_esdata}
+  s3data: {name: koopa-opencti_s3data}
+  opencti_redisdata: {name: koopa-opencti_redisdata}
+  amqpdata: {name: koopa-opencti_amqpdata}

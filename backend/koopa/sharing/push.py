@@ -125,6 +125,17 @@ def decrypt_misp_key(token: str) -> str:
     return decrypt_secret(token)
 
 
+def misp_api_key(tenant_settings: dict[str, Any] | None, misp_url: str) -> str | None:
+    """The workspace's own key, else the server key when pushing to the server's MISP."""
+    token = ((tenant_settings or {}).get("sharing_secrets") or {}).get("misp_api_key")
+    if token:
+        return decrypt_misp_key(token)
+    server = get_sharing_settings()
+    if server.misp_api_key and misp_url and misp_url == server.misp_url:
+        return server.misp_api_key
+    return None
+
+
 async def push_misp_event(
     *,
     misp_url: str,

@@ -1,9 +1,18 @@
-# KOOPA development stack.
+# KOOPA stack: one command starts KOOPA and every tool it uses, already wired together
+# (Tor, Lacus, Obscura sandbox, MobSF, IntelOwl, MISP, OpenCTI).
+#   git submodule update --init      # IntelOwl + Lacus sources (integrations/)
 #   docker compose up -d
 #   docker compose exec api koopa create-tenant --name "Acme" --slug acme
 #   docker compose exec api koopa create-api-key --tenant acme
 # API: http://localhost:8000/docs
 name: koopa
+
+# MISP and OpenCTI keep their own folders (secrets in each folder's .env).
+include:
+  - path: deploy/misp/docker-compose.yml
+    env_file: deploy/misp/.env
+  - path: deploy/opencti/docker-compose.yml
+    env_file: deploy/opencti/.env
 
 x-backend-env: &backend-env
   KOOPA_DATABASE_URL: postgresql+asyncpg://koopa_app:koopa_app@postgres:5432/koopa
@@ -12,8 +21,11 @@ x-backend-env: &backend-env
   KOOPA_SECRET_KEY: ${KOOPA_SECRET_KEY:-dev-only-change-me-koopa-secret-key}
   KOOPA_PUBLIC_URL: ${KOOPA_PUBLIC_URL:-http://localhost:${KOOPA_API_HOST_PORT:-8000}}
   KOOPA_ALERTS_ALLOW_HTTP: ${KOOPA_ALERTS_ALLOW_HTTP:-true}
-  KOOPA_ALERTS_DEV_ALLOW_HOSTS: ${KOOPA_ALERTS_DEV_ALLOW_HOSTS:-webhook-receiver}
-  KOOPA_SHARING_MISP_PUSH_ENABLED: ${KOOPA_SHARING_MISP_PUSH_ENABLED:-false}
+  KOOPA_ALERTS_DEV_ALLOW_HOSTS: ${KOOPA_ALERTS_DEV_ALLOW_HOSTS:-webhook-receiver,misp}
+  KOOPA_SHARING_MISP_PUSH_ENABLED: ${KOOPA_SHARING_MISP_PUSH_ENABLED:-true}
+  # The bundled MISP (deploy/misp); workspaces that set their own MISP URL use their own key.
+  KOOPA_SHARING_MISP_URL: ${KOOPA_SHARING_MISP_URL:-http://misp}
+  KOOPA_SHARING_MISP_API_KEY: ${KOOPA_SHARING_MISP_API_KEY:-}
   KOOPA_CT_CERTSTREAM_URL: ${KOOPA_CT_CERTSTREAM_URL:-ws://certstream:8080/}
   KOOPA_MOBSF_URL: ${KOOPA_MOBSF_URL:-http://mobsf:8000}
   KOOPA_MOBSF_API_KEY: ${KOOPA_MOBSF_API_KEY:-koopa-mobsf-key}
@@ -30,13 +42,13 @@ x-backend-env: &backend-env
   KOOPA_GOOGLE_CSE_KEY: ${KOOPA_GOOGLE_CSE_KEY:-}
   KOOPA_GOOGLE_CSE_CX: ${KOOPA_GOOGLE_CSE_CX:-}
   KOOPA_APIFY_TOKEN: ${KOOPA_APIFY_TOKEN:-}
-  KOOPA_INTELOWL_URL: ${KOOPA_INTELOWL_URL:-}
+  KOOPA_INTELOWL_URL: ${KOOPA_INTELOWL_URL:-http://intelowl-nginx}
   KOOPA_INTELOWL_API_KEY: ${KOOPA_INTELOWL_API_KEY:-}
   KOOPA_INTELOWL_PLAYBOOK: ${KOOPA_INTELOWL_PLAYBOOK:-FREE_TO_USE_ANALYZERS}
   # Dark web onion collectors go through the tor service (Snowflake bridges).
-  KOOPA_DARKWEB_TOR_ENABLED: ${KOOPA_DARKWEB_TOR_ENABLED:-false}
+  KOOPA_DARKWEB_TOR_ENABLED: ${KOOPA_DARKWEB_TOR_ENABLED:-true}
   KOOPA_DARKWEB_TOR_SOCKS: ${KOOPA_DARKWEB_TOR_SOCKS:-socks5h://tor:9050}
-  KOOPA_DARKWEB_LACUS_URL: ${KOOPA_DARKWEB_LACUS_URL:-}
+  KOOPA_DARKWEB_LACUS_URL: ${KOOPA_DARKWEB_LACUS_URL:-http://lacus:7100}
   # Obscura sandbox browser for triage.inspect (token must be >= 32 chars)
   KOOPA_OBSCURA_URL: ${KOOPA_OBSCURA_URL:-http://obscura:9222}
   KOOPA_OBSCURA_TOKEN: ${KOOPA_OBSCURA_TOKEN:-}
@@ -57,6 +69,7 @@ x-backend-env: &backend-env
 services:
   postgres:
     build: ./deploy/postgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: koopa
       POSTGRES_USER: koopa
@@ -71,6 +84,7 @@ services:
 
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes"]
     volumes: [redisdata:/data]
     ports: ["6379:6379"]
@@ -88,6 +102,7 @@ services:
 
   api:
     build: ./backend
+    restart: unless-stopped
     environment:
       <<: *backend-env
       # Set true only with --profile lab so http-probe can hit lab-target (RFC1918).
@@ -109,16 +124,17 @@ services:
     build: ./deploy/screenshotter
     profiles: ["browser"]
 
-  # Optional APK static analysis (GPL-3.0, separate service; start with --profile mobsf).
+  # APK static analysis (GPL-3.0, separate service).
   mobsf:
     image: opensecurity/mobile-security-framework-mobsf:v4.7.1
-    profiles: ["mobsf"]
+    restart: unless-stopped
     environment:
       MOBSF_API_KEY: ${KOOPA_MOBSF_API_KEY:-koopa-mobsf-key}
     ports: ["${KOOPA_MOBSF_HOST_PORT:-18081}:8000"]
 
   worker:
     build: ./backend
+    restart: unless-stopped
     environment: *backend-env
     command: ["koopa", "worker"]
     deploy:
@@ -129,6 +145,7 @@ services:
 
   scheduler:
     build: ./backend
+    restart: unless-stopped
     environment:
       <<: *backend-env
       KOOPA_SCHEDULER_ENABLED: "true"
@@ -140,6 +157,7 @@ services:
 
   notifier:
     build: ./backend
+    restart: unless-stopped
     environment: *backend-env
     command: ["koopa", "notifier"]
     depends_on:
@@ -161,7 +179,7 @@ services:
     # Headless browser (CDP) that triage.inspect opens suspect sites in; Apache-2.0,
     # github.com/h4ckf0r0day/obscura. No host ports; blocks private IPs by itself.
     image: h4ckf0r0day/obscura:0.2.9
-    profiles: ["sandbox"]  # needs KOOPA_OBSCURA_TOKEN; exits without one
+    # Needs KOOPA_OBSCURA_TOKEN (>= 32 chars) in .env; without one it exits.
     command: ["serve", "--port", "9222", "--host", "0.0.0.0", "--stealth"]
     environment:
       OBSCURA_CDP_TOKEN: ${KOOPA_OBSCURA_TOKEN:-}
@@ -172,7 +190,6 @@ services:
     # BSD-3, github.com/ail-project/lacus (submodule integrations/lacus). Heavy image
     # (Playwright + Valkey); ~2 GB RAM per capture. No host ports.
     build: ./integrations/lacus
-    profiles: ["lacus"]
     # Same as the image's entrypoint.sh, which a Windows checkout gives CRLF line endings.
     entrypoint:
       - /bin/bash
@@ -186,6 +203,7 @@ services:
 
   webhook-receiver:
     build: ./deploy/webhook-receiver
+    restart: unless-stopped
     environment:
       PORT: "8080"
       KOOPA_WEBHOOK_SIGNING_SECRET: ${KOOPA_WEBHOOK_SIGNING_SECRET:-e2e-signing-secret}
@@ -218,8 +236,123 @@ services:
     volumes: [miniodata:/data]
     ports: ["9000:9000", "9001:9001"]
 
+  # ---------------------------------------------------------------- IntelOwl (AGPL-3.0)
+  # Submodule integrations/intelowl, v6.8.0, unmodified; same services as its
+  # docker/default.yml + postgres/redis/nginx overrides. IntelOwl expects hosts named
+  # postgres/redis/uwsgi/daphne, which clash with KOOPA's own postgres/redis, so its
+  # services live on a private "intelowl" network under those aliases. Only nginx also
+  # joins KOOPA's network (KOOPA reaches it at http://intelowl-nginx) and port 80 (web UI).
+  # Secrets: integrations/intelowl/docker/env_file_app and env_file_postgres (copied from
+  # their *_template files; see docs/modules/triage.md).
+  intelowl-postgres:
+    image: library/postgres:16-alpine
+    restart: unless-stopped
+    volumes: [intelowl_postgres_data:/var/lib/postgresql/data/]
+    env_file: [{path: ./integrations/intelowl/docker/env_file_postgres, required: false}]
+    networks: {intelowl: {aliases: [postgres]}}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 2s
+      retries: 6
+
+  intelowl-redis:
+    image: library/redis:6.2.7-alpine
+    restart: unless-stopped
+    volumes: [intelowl_generic_logs:/var/log/intel_owl]
+    networks: {intelowl: {aliases: [redis]}}
+    healthcheck:
+      test: test $$(redis-cli -h '127.0.0.1' ping) = 'PONG'
+
+  intelowl-uwsgi:
+    <<: &intelowl-app
+      image: intelowlproject/intelowl:v6.8.0
+      restart: unless-stopped
+      env_file: [{path: ./integrations/intelowl/docker/env_file_app, required: false}]
+      environment:
+        BROKER_URL: redis://redis:6379/1
+        WEBSOCKETS_URL: redis://redis:6379/0
+      volumes:
+        - ./integrations/intelowl/configuration:/opt/deploy/intel_owl/configuration
+        - intelowl_generic_logs:/var/log/intel_owl
+        - intelowl_shared_files:/opt/deploy/files_required
+    volumes:
+      - ./integrations/intelowl/configuration/intel_owl.ini:/etc/uwsgi/sites/intel_owl.ini
+      - ./integrations/intelowl/configuration:/opt/deploy/intel_owl/configuration
+      - intelowl_generic_logs:/var/log/intel_owl
+      - intelowl_static_content:/opt/deploy/intel_owl/static
+      - intelowl_shared_files:/opt/deploy/files_required
+    entrypoint: [./docker/entrypoints/uwsgi.sh]
+    networks: {intelowl: {aliases: [uwsgi]}}
+    depends_on:
+      intelowl-postgres: {condition: service_healthy}
+      intelowl-redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8001 || exit 1"]
+      interval: 5s
+      timeout: 2s
+      start_period: 300s
+      retries: 2
+
+  intelowl-daphne:
+    <<: *intelowl-app
+    volumes:
+      - intelowl_generic_logs:/var/log/intel_owl
+      - intelowl_shared_files:/opt/deploy/files_required
+    entrypoint: [./docker/entrypoints/daphne.sh]
+    networks: {intelowl: {aliases: [daphne]}}
+    depends_on:
+      intelowl-uwsgi: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8011 || exit 1"]
+      interval: 5s
+      timeout: 2s
+      retries: 6
+
+  intelowl-celery-beat:
+    <<: *intelowl-app
+    entrypoint: [./docker/entrypoints/celery_beat.sh]
+    networks: [intelowl]
+    depends_on:
+      intelowl-uwsgi: {condition: service_healthy}
+
+  intelowl-celery-worker:
+    <<: *intelowl-app
+    stop_grace_period: 3m
+    entrypoint: [./docker/entrypoints/celery_default.sh]
+    networks: [intelowl]
+    depends_on:
+      intelowl-uwsgi: {condition: service_healthy}
+
+  intelowl-nginx:
+    image: intelowlproject/intelowl_nginx:v6.8.0
+    restart: unless-stopped
+    volumes:
+      - ./integrations/intelowl/configuration/nginx/websocket.conf:/etc/nginx/websocket.conf
+      - ./integrations/intelowl/configuration/nginx/errors.conf:/etc/nginx/errors.conf
+      - ./integrations/intelowl/configuration/nginx/http.conf:/etc/nginx/conf.d/default.conf
+      - ./integrations/intelowl/configuration/nginx/locations.conf:/etc/nginx/locations.conf
+      - intelowl_nginx_logs:/var/log/nginx
+      - intelowl_static_content:/var/www/static
+    networks: [default, intelowl]
+    ports: ["${KOOPA_INTELOWL_HOST_PORT:-80}:80"]
+    depends_on:
+      intelowl-uwsgi: {condition: service_healthy}
+      intelowl-daphne: {condition: service_healthy}
+
+
+networks:
+  default:
+  intelowl:
+
 volumes:
   pgdata:
   redisdata:
   osdata:
   miniodata:
+  # Named like the old standalone IntelOwl project so its data (users, keys, playbooks) stays.
+  intelowl_postgres_data: {name: intelowl_postgres_data}
+  intelowl_generic_logs: {name: intelowl_generic_logs}
+  intelowl_shared_files: {name: intelowl_shared_files}
+  intelowl_static_content: {name: intelowl_static_content}
+  intelowl_nginx_logs: {name: intelowl_nginx_logs}

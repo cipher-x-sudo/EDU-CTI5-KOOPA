@@ -44,8 +44,12 @@ mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 ## IntelOwl (optional, self-hosted)
 
 [IntelOwl](https://github.com/intelowlproject/IntelOwl) (AGPL-3.0) runs many analyzers in one
-job. It lives in this repo as the git submodule `integrations/intelowl` (pinned release); start it
-with `make intelowl-up` (`git submodule update --init` first on a fresh clone). Set `KOOPA_INTELOWL_URL` (e.g. `http://intelowl:80`) and `KOOPA_INTELOWL_API_KEY` (an
+job. It lives in this repo as the git submodule `integrations/intelowl` (pinned release); its services are part of the main `docker-compose.yml` (`intelowl-*`, own private network,
+existing `intelowl_*` volumes), so `docker compose up -d` starts it and KOOPA reaches it at
+`http://intelowl-nginx` (the default `KOOPA_INTELOWL_URL`); its web UI is on port 80. Run
+`git submodule update --init` first on a fresh clone and copy
+`integrations/intelowl/docker/env_file_app_template` / `env_file_postgres_template` to
+`env_file_app` / `env_file_postgres` with your secrets. Set `KOOPA_INTELOWL_API_KEY` (an
 IntelOwl API token); `KOOPA_INTELOWL_PLAYBOOK` picks the playbook (default
 `FREE_TO_USE_ANALYZERS`). URL, email, IP and hash triage submit the domain/IP/hash, wait up to
 150 s for the job, and count analyzers whose data-model `evaluation` is `malicious` or
@@ -71,7 +75,7 @@ Every 2 hours (`15 */2 * * *`, up to `max_findings: 8`, recheck after `recheck_d
 takes the same open domain/URL findings as `triage.auto` (lookalike, phishing, parked,
 fake-scheme, dork-hit; public platforms skipped) and opens each one in the
 [Obscura](https://github.com/h4ckf0r0day/obscura) headless browser (`obscura` service,
-`--profile sandbox`, no host ports, private IPs blocked by Obscura and by KOOPA's public-host
+started with the stack once `KOOPA_OBSCURA_TOKEN` is set, no host ports, private IPs blocked by Obscura and by KOOPA's public-host
 check). Bare domains try `https://` first, then `http://`.
 
 For each page it records the landing URL, title, visible text, form fields, outbound hosts and

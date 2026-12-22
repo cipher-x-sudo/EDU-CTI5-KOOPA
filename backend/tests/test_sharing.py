@@ -514,3 +514,19 @@ async def test_scheduled_misp_push_only_opted_in_tenants(client, other_client, m
     assert len(mine) == 1 and mine[0]["api_key"] == "k" * 40
     assert any(b.finding.title == "Lookalike" for b in mine[0]["bundles"])
     assert counts["pushed"] >= 1
+
+
+def test_server_misp_key_only_goes_to_server_misp(monkeypatch):
+    from koopa.sharing.push import encrypt_misp_key, misp_api_key
+    from koopa.sharing.settings import get_sharing_settings
+
+    monkeypatch.setenv("KOOPA_SHARING_MISP_URL", "https://misp-core")
+    monkeypatch.setenv("KOOPA_SHARING_MISP_API_KEY", "server-key")
+    get_sharing_settings.cache_clear()
+    try:
+        assert misp_api_key({}, "https://misp-core") == "server-key"
+        assert misp_api_key({}, "https://evil.example") is None
+        own = {"sharing_secrets": {"misp_api_key": encrypt_misp_key("tenant-key")}}
+        assert misp_api_key(own, "https://evil.example") == "tenant-key"
+    finally:
+        get_sharing_settings.cache_clear()

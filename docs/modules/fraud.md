@@ -123,7 +123,7 @@ curl -H "X-API-Key: $KEY" localhost:8000/v1/fraud/numbers
 curl -H "X-API-Key: $KEY" --data-binary @app.apk "localhost:8000/v1/fraud/apk/scan?filename=app.apk"
 ```
 
-MobSF (GPL-3.0) is an optional separate service (`docker compose --profile mobsf up -d mobsf`).
+MobSF (GPL-3.0) is a separate service that starts with the stack (`mobsf`).
 KOOPA only calls its REST API (`/api/v1/upload` then `/api/v1/scan`); live-tested with the
 Fossify Calculator APK (app `Calculator`, package `org.fossify.math`, security score 38).
 

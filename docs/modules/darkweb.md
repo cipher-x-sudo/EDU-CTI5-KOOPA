@@ -31,7 +31,7 @@ Telegram chatter or in analyst-imported mentions — **as early as possible, met
 | `darkweb.telegram` | Telethon public channels | NotConfigured without `KOOPA_TELEGRAM_*`. |
 | `darkweb.keyword-feed` | Analyst JSON/CSV import | Same matching pipeline. |
 | `darkweb.inspect` | ransomware.live leak-post screenshot + LLM | For each open dark-web finding: downloads the post screenshot (looked up by victim name for older rows), stores it in `finding.evidence.inspection` and has the AI rate it (names the victim? data claimed? published?). The AI risk sets the score like `triage.inspect`; `none` closes it as a false positive. Needs the analyst LLM for the rating; without it only the screenshot is stored. |
-| `darkweb.capture` | [Lacus](https://github.com/ail-project/lacus) over the compose Tor service | Opens each matched .onion link (onion-search hits, leak posts without a tracker screenshot) in Lacus, stores the screenshot and page text in `finding.evidence.inspection` and has the AI rate it the same way. NotConfigured without `KOOPA_DARKWEB_LACUS_URL`. Start Lacus with `docker compose --profile lacus up -d lacus` (heavy image, ~2 GB RAM per capture). |
+| `darkweb.capture` | [Lacus](https://github.com/ail-project/lacus) over the compose Tor service | Opens each matched .onion link (onion-search hits, leak posts without a tracker screenshot) in Lacus, stores the screenshot and page text in `finding.evidence.inspection` and has the AI rate it the same way. NotConfigured without `KOOPA_DARKWEB_LACUS_URL`. Lacus starts with the stack (heavy image, ~2 GB RAM per capture); the default `KOOPA_DARKWEB_LACUS_URL` is `http://lacus:7100`. |
 
 ## Matching / confidence
 

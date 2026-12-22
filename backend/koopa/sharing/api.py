@@ -20,7 +20,7 @@ from koopa.db import admin_session
 from koopa.security import Principal
 from koopa.sharing.iocs import extract_iocs, iocs_csv
 from koopa.sharing.misp import attribute_counts, build_misp_event
-from koopa.sharing.push import decrypt_misp_key, encrypt_misp_key, push_misp_event
+from koopa.sharing.push import encrypt_misp_key, misp_api_key, push_misp_event
 from koopa.sharing.query import CollectionKind, load_findings
 from koopa.sharing.settings import (
     EXPORTABLE_TLP,
@@ -326,14 +326,13 @@ async def misp_push(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "MISP push not enabled for this tenant")
     if not sharing["misp_url"]:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "MISP URL not configured")
-    secrets = dict((tenant.settings or {}).get("sharing_secrets") or {})
-    token = secrets.get("misp_api_key")
-    if not token:
+    key = misp_api_key(tenant.settings, sharing["misp_url"])
+    if not key:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "MISP API key not configured")
     try:
         result = await push_misp_event(
             misp_url=sharing["misp_url"],
-            api_key=decrypt_misp_key(token),
+            api_key=key,
             bundles=bundles,
             tenant_id=principal.tenant_id,
             tenant_name=tenant.name,

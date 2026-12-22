@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from koopa.core.models import Tenant
 from koopa.db import admin_session, tenant_session
-from koopa.sharing.push import decrypt_misp_key, push_misp_event
+from koopa.sharing.push import misp_api_key, push_misp_event
 from koopa.sharing.query import load_findings
 from koopa.sharing.settings import get_sharing_settings, tenant_sharing
 
@@ -24,8 +24,8 @@ async def push_misp_all_tenants(push=push_misp_event) -> dict[str, int]:
         tenants = (await s.execute(select(Tenant))).scalars().all()
     for tenant in tenants:
         sharing = tenant_sharing(tenant.settings)
-        token = ((tenant.settings or {}).get("sharing_secrets") or {}).get("misp_api_key")
-        if not (sharing["misp_push_enabled"] and sharing["misp_url"] and token):
+        key = misp_api_key(tenant.settings, sharing["misp_url"])
+        if not (sharing["misp_push_enabled"] and sharing["misp_url"] and key):
             continue
         try:
             async with tenant_session(tenant.id) as session:
@@ -37,7 +37,7 @@ async def push_misp_all_tenants(push=push_misp_event) -> dict[str, int]:
             # HTTP outside the tenant transaction.
             result = await push(
                 misp_url=sharing["misp_url"],
-                api_key=decrypt_misp_key(token),
+                api_key=key,
                 bundles=bundles,
                 tenant_id=tenant.id,
                 tenant_name=tenant.name,

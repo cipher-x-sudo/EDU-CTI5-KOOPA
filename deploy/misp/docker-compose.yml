@@ -1,12 +1,11 @@
-# MISP for receiving KOOPA's sharing pushes (separate stack, joins KOOPA's network).
+# MISP for receiving KOOPA's sharing pushes; part of the main stack (included by
+# ../../docker-compose.yml), so `docker compose up -d` at the repo root starts it.
 # Trimmed from MISP/misp-docker (GPL-3.0, compatible with AGPL-3.0); the web front is a small
 # local nginx build (./nginx) instead of misp-docker's source-cloning one.
-#   cd deploy/misp && cp .env.example .env   (fill the secrets)  && docker compose up -d --build
+#   First time: cp deploy/misp/.env.example deploy/misp/.env and fill the secrets.
 # UI: http://localhost:18480 (set MISP_BASE_URL for LAN access). KOOPA reaches it as http://misp (allowlisted host). Lab only: plain HTTP.
-name: koopa-misp
-
 services:
-  db:
+  misp-db:
     image: mariadb:10.11
     restart: unless-stopped
     environment:
@@ -23,7 +22,7 @@ services:
       retries: 20
       start_period: 30s
 
-  redis:
+  misp-redis:
     image: valkey/valkey:7.2
     restart: unless-stopped
     command: valkey-server --requirepass "${REDIS_PASSWORD}"
@@ -45,8 +44,8 @@ services:
     image: ghcr.io/misp/misp-docker/misp-core:v2.5.54
     restart: unless-stopped
     depends_on:
-      db: {condition: service_healthy}
-      redis: {condition: service_healthy}
+      misp-db: {condition: service_healthy}
+      misp-redis: {condition: service_healthy}
       misp-modules: {condition: service_healthy}
     volumes:
       - misp_configs:/var/www/MISP/app/Config/
@@ -62,11 +61,11 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       SALT: ${SALT}
       DISABLE_PRINTING_PLAINTEXT_CREDENTIALS: "true"
-      MYSQL_HOST: db
+      MYSQL_HOST: misp-db
       MYSQL_USER: misp
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_DATABASE: misp
-      REDIS_HOST: redis
+      REDIS_HOST: misp-redis
       REDIS_PASSWORD: ${REDIS_PASSWORD}
 
   misp-web:
@@ -76,18 +75,12 @@ services:
       misp-core: {condition: service_healthy}
     ports: ["18480:80"]
     networks:
-      default: {}
-      koopa:
+      default:
         aliases: [misp]
 
 volumes:
-  mysql_data:
-  misp_configs:
-  misp_logs:
-  misp_files:
-  misp_gnupg:
-
-networks:
-  koopa:
-    name: koopa_default
-    external: true
+  mysql_data: {name: koopa-misp_mysql_data}
+  misp_configs: {name: koopa-misp_misp_configs}
+  misp_logs: {name: koopa-misp_misp_logs}
+  misp_files: {name: koopa-misp_misp_files}
+  misp_gnupg: {name: koopa-misp_misp_gnupg}
