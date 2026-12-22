@@ -441,6 +441,23 @@ async def abuseipdb_lookup(
 INTELOWL_DONE = {"reported_without_fails", "reported_with_fails", "failed", "killed"}
 
 
+def _intelowl_raw_eval(name: str, report: dict[str, Any]) -> str:
+    """Verdict for analyzers that leave IntelOwl's data-model evaluation empty."""
+    if name == "Pulsedive":
+        risk = str(report.get("risk") or "").lower()
+        return (
+            "malicious"
+            if risk in ("high", "critical")
+            else "suspicious"
+            if risk == "medium"
+            else ""
+        )
+    if name == "HybridAnalysis_Get_Observable":
+        found = {str(r.get("verdict") or "").lower() for r in report.get("reports") or []}
+        return next((v for v in ("malicious", "suspicious") if v in found), "")
+    return ""  # OTX only lists pulses; even harmless test files have some, so it does not score
+
+
 async def intelowl_lookup(
     value: str,
     classification: str,
@@ -479,12 +496,13 @@ async def intelowl_lookup(
             if time.monotonic() > deadline:
                 return SourceResult("intelowl", "error", error=f"job {job_id} still running")
             await asyncio.sleep(poll)
-        # shortcut: verdicts come only from analyzers that fill IntelOwl's data model
-        # (evaluation field); read raw reports per analyzer if too few do.
+        # shortcut: verdicts come from IntelOwl's data model plus raw reports of Pulsedive and
+        # Hybrid Analysis; add a reader to _intelowl_raw_eval for other analyzers you key.
         verdicts: dict[str, list[str]] = {"malicious": [], "suspicious": []}
         reports = job.get("analyzer_reports") or []
         for r in reports:
             ev = str((r.get("data_model") or {}).get("evaluation") or "").lower()
+            ev = ev or _intelowl_raw_eval(str(r.get("name")), r.get("report") or {})
             if ev in verdicts:
                 verdicts[ev].append(str(r.get("name")))
         # One analyzer alone is not enough: Phishstats calls 8.8.8.8 and example.com malicious

@@ -82,7 +82,7 @@ class TriageSettings(BaseSettings):
         default="FREE_TO_USE_ANALYZERS",
         validation_alias=AliasChoices("intelowl_playbook", "KOOPA_INTELOWL_PLAYBOOK"),
     )
-    intelowl_wait: float = 90.0  # seconds to wait for the job before giving up
+    intelowl_wait: float = 150.0  # seconds to wait for the job; domain jobs take 60-80 s
     http_timeout: float = 15.0
     cache_dir: str = Field(default_factory=lambda: str(Path.home() / ".cache" / "koopa" / "triage"))
 

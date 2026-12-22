@@ -121,3 +121,41 @@ def test_intelowl_signals_count_toward_reputation_verdict():
         [{"signal": "intelowl_malicious", "weight": 35}, {"signal": "urlhaus_listed", "weight": 30}]
     )
     assert (verdict, score) == ("malicious", 65)
+
+
+@pytest.mark.parametrize(
+    ("name", "report", "expected"),
+    [
+        ("Pulsedive", {"risk": "critical"}, "malicious"),
+        ("Pulsedive", {"risk": "medium"}, "suspicious"),
+        ("Pulsedive", {"risk": "low"}, ""),
+        (
+            "HybridAnalysis_Get_Observable",
+            {"reports": [{"verdict": None}, {"verdict": "malicious"}]},
+            "malicious",
+        ),
+        ("HybridAnalysis_Get_Observable", {"reports": [{"verdict": "no specific threat"}]}, ""),
+        ("OTXQuery", {"pulses": [{"name": "x"}]}, ""),
+    ],
+)
+def test_intelowl_raw_report_verdicts(name, report, expected):
+    assert enrich._intelowl_raw_eval(name, report) == expected
+
+
+async def test_intelowl_raw_reports_count_when_data_model_is_empty():
+    reports = [
+        {"name": "Pulsedive", "data_model": None, "report": {"risk": "critical"}},
+        {"name": "Crowdsec", "data_model": {"evaluation": "malicious"}, "report": {}},
+    ]
+
+    def handler(request):
+        if request.method == "POST":
+            return httpx.Response(200, json={"job_id": 9})
+        return httpx.Response(
+            200, json={"status": "reported_without_fails", "analyzer_reports": reports}
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        res = await enrich.intelowl_lookup("1.2.3.4", "ip", settings=_settings(), client=client)
+    assert res.status == "ok" and res.data["verdict"] == "malicious"
+    assert res.data["malicious"] == ["Pulsedive", "Crowdsec"]

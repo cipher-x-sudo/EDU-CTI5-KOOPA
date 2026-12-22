@@ -47,7 +47,7 @@ mismatch +15, malicious embedded URL +40, risky attachment +15 each.
 job. Set `KOOPA_INTELOWL_URL` (e.g. `http://intelowl:80`) and `KOOPA_INTELOWL_API_KEY` (an
 IntelOwl API token); `KOOPA_INTELOWL_PLAYBOOK` picks the playbook (default
 `FREE_TO_USE_ANALYZERS`). URL, email, IP and hash triage submit the domain/IP/hash, wait up to
-90 s for the job, and count analyzers whose data-model `evaluation` is `malicious` or
+150 s for the job, and count analyzers whose data-model `evaluation` is `malicious` or
 `suspicious`. A single flagging analyzer does not score (Phishstats alone flags 8.8.8.8 and example.com); it still shows in the result. The result links to the job in IntelOwl. Put the analyzers' own API keys in
 IntelOwl, not KOOPA.
 
