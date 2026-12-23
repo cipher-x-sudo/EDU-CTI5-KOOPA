@@ -1389,3 +1389,132 @@ class NrdCollector:
                     asset_id=aid,
                 )
                 break
+
+
+# ---------------------------------------------------------------- news review
+
+
+def _brand_profile(assets: list[dict[str, Any]]) -> dict[str, Any]:
+    brand = next((a for a in assets if a.get("type") == "brand"), None) or {}
+    attrs = brand.get("attributes") or {}
+    return {
+        "name": brand.get("value") or "",
+        "aliases": attrs.get("aliases") or [],
+        "keywords": attrs.get("keywords") or [],
+        "sectors": attrs.get("sectors") or [x for x in [attrs.get("sector")] if x],
+        "countries": attrs.get("countries") or [x for x in [attrs.get("country")] if x],
+        "official_domains": [a["value"] for a in assets if a.get("type") == "domain"],
+    }
+
+
+@register
+class NewsReviewCollector:
+    """exposure.news-review: open each new news mention (Lacus, when configured), keep its
+    screenshot and text, and have the AI decide whether it is about the brand and how risky
+    it is. The AI risk sets the finding's score; ``none`` closes it as a false positive.
+    Each mention is reviewed once. Emits no new findings.
+    """
+
+    name = "exposure.news-review"
+    module = Module.BRAND
+    schedule = "40 */2 * * *"
+
+    def __init__(self, client: Any = None, provider: Any = None) -> None:
+        self.client = client
+        self.provider = provider
+        self.stats: dict[str, int] = {"reviewed": 0, "captured": 0, "closed": 0, "raised": 0}
+
+    async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
+        import base64
+
+        from sqlalchemy.orm.attributes import flag_modified
+
+        from koopa.bus import publish_finding_change
+        from koopa.modules.analyst.fetch import html_to_text
+        from koopa.modules.darkweb.settings import get_darkweb_settings
+        from koopa.modules.exposure import newsreview
+        from koopa.modules.triage.collectors import OPEN, _default_provider, apply_ai_verdict
+        from koopa.usage import MeteredProvider
+
+        cfg = ctx.config or {}
+        provider = self.provider if self.provider is not None else _default_provider()
+        if provider is None:
+            raise NotConfigured("exposure.news-review needs the AI analyst (LLM) configured")
+        provider = MeteredProvider(provider, ctx.tenant_id)
+        if self.client is None and get_darkweb_settings().lacus_url.strip():
+            from koopa.modules.darkweb.lacus import LacusClient
+
+            self.client = LacusClient(
+                get_darkweb_settings().lacus_url, timeout=float(cfg.get("page_wait", 90))
+            )
+        async with tenant_session(ctx.tenant_id) as s:
+            rows = (
+                await s.execute(
+                    select(Finding.id, Finding.title, Finding.description, Finding.evidence)
+                    .where(Finding.category == "news-mention", Finding.status.in_(OPEN))
+                    .order_by(Finding.risk_score.desc(), Finding.last_seen.desc())
+                )
+            ).all()
+        todo = [r for r in rows if not (r.evidence or {}).get("inspection")]
+        todo = todo[: int(cfg.get("max_articles", 10))]
+        profile = _brand_profile(ctx.assets)
+        escalated = []
+        for fid, title, description, evidence in todo:
+            ev = evidence or {}
+            url = str(ev.get("url") or "")
+            headline = title.removeprefix("News mention: ")
+            record: dict[str, Any] = {
+                "source": "news-review",
+                "checked_at": datetime.now(UTC).isoformat(),
+                "url": url,
+                "title": headline,
+            }
+            meta: dict[str, Any] = {
+                "customer": profile,
+                "matched_keyword": ev.get("query"),
+                "headline": headline,
+                "snippet": description,
+                "publisher": ev.get("source"),
+                "published": ev.get("published"),
+            }
+            image = None
+            if self.client is not None and url:
+                try:
+                    cap = await self.client.capture(url)
+                    text, page_title = html_to_text(cap.html or "")
+                    record |= {"status": "ok", "final_url": cap.final_url or url}
+                    if page_title:
+                        record["title"] = page_title
+                    meta["article_text"] = text[:4000]
+                    if cap.png:
+                        image = cap.png
+                        record["screenshot"] = (
+                            "data:image/png;base64," + base64.b64encode(cap.png).decode()
+                        )
+                    self.stats["captured"] += 1
+                except Exception as exc:  # noqa: BLE001 - rate the headline instead
+                    record |= {"status": "unreachable", "error": str(exc)[:300]}
+            else:
+                record["status"] = "headline_only"
+            try:
+                record["ai"] = await newsreview.rate(meta, provider, image=image)
+                self.stats["reviewed"] += 1
+            except Exception as exc:  # noqa: BLE001 - one bad answer must not stop the run
+                log.warning("news review failed for %s", url, exc_info=True)
+                record["ai_error"] = str(exc)[:300]
+            async with tenant_session(ctx.tenant_id) as s:
+                f = await s.get(Finding, fid)
+                if f is None:
+                    continue
+                f.evidence = {**(f.evidence or {}), "inspection": record}
+                flag_modified(f, "evidence")
+                if record.get("ai") and apply_ai_verdict(f, record["ai"]):
+                    escalated.append(fid)
+                    self.stats["raised"] += 1
+                if f.status == FindingStatus.FALSE_POSITIVE.value:
+                    self.stats["closed"] += 1
+                await s.commit()
+        for fid in escalated:
+            await publish_finding_change(ctx.tenant_id, fid, "escalated")
+        return
+        yield  # async generator with no new events

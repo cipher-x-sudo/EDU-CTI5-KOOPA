@@ -970,13 +970,15 @@ function inspectionHtml(ins) {
   const post = ins.source === "leak-post"; // darkweb.inspect: tracker's screenshot of a leak-site post
   const status = post
     ? { ok: "Screenshot from ransomware.live", no_screenshot: "No screenshot published for this post", unreachable: "Screenshot download failed" }[ins.status] || ins.status
-    : { ok: "Opened", blocked: "Blocked by bot protection (Cloudflare/captcha)", unreachable: "Site unreachable" }[ins.status] || ins.status;
+    : { ok: "Opened", blocked: "Blocked by bot protection (Cloudflare/captcha)", unreachable: "Site unreachable", headline_only: "Article not opened; AI read the headline and snippet" }[ins.status] || ins.status;
   const onion = ins.source === "onion-capture"; // darkweb.capture: Lacus opened the .onion over Tor
-  return `<h3>${post ? "Leak-site post" : onion ? "Onion page (opened over Tor)" : "Sandbox inspection"}</h3>
+  const news = ins.source === "news-review"; // exposure.news-review: AI read the article
+  return `<h3>${post ? "Leak-site post" : onion ? "Onion page (opened over Tor)" : news ? "News article (AI review)" : "Sandbox inspection"}</h3>
     <dl class="kv"><dt>Result</dt><dd>${esc(status)} <span class="muted">${fmtDate(ins.checked_at)}</span></dd>
       ${ins.final_url ? `<dt>${post ? "Post" : "Landed on"}</dt><dd class="mono">${esc(ins.final_url)}</dd>` : ""}
       ${ins.title ? `<dt>Title</dt><dd>${esc(ins.title)}</dd>` : ""}
       ${ai ? `<dt>AI verdict</dt><dd>${sevPill(RISK_SEV[ai.risk] || "low")} <span class="tag">${label(ai.kind)}</span>${ai.impersonates_brand ? ` <span class="tag">impersonates ${esc(ai.brand || "brand")}</span>` : ""} <span class="muted">${Math.round((ai.confidence || 0) * 100)}%</span></dd>
+        ${news ? `<dt>About you</dt><dd>${ai.about_brand ? "Yes" : "No, unrelated"}</dd>` : ""}
         ${post || onion ? `<dt>Names you</dt><dd>${ai.names_victim ? "Yes" : "No"}${ai.data_published ? " · data already published" : ""}</dd>` : ""}
         ${(ai.data_types || []).length ? `<dt>Data claimed</dt><dd>${ai.data_types.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}${ai.data_volume ? ` <span class="muted">${esc(ai.data_volume)}</span>` : ""}</dd>` : ""}
         <dt>Summary</dt><dd>${esc(ai.summary)}</dd>
@@ -984,7 +986,7 @@ function inspectionHtml(ins) {
       ${(ins.data_requested || []).length ? `<dt>Asks for</dt><dd>${ins.data_requested.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}</dd>` : ""}
       ${(ins.exfil_hosts || []).length ? `<dt>Sends data to</dt><dd class="mono">${ins.exfil_hosts.map(esc).join(", ")}</dd>` : ""}
       ${ins.error || ins.ai_error ? `<dt>Error</dt><dd class="muted small">${esc(ins.error || ins.ai_error)}</dd>` : ""}</dl>
-    ${typeof ins.screenshot === "string" && ins.screenshot.startsWith("data:image/") ? `<img src="${esc(ins.screenshot)}" alt="Screenshot of ${esc(ins.final_url || ins.url || "the page")} ${post ? "published by the tracker" : onion ? "captured over Tor" : "taken in the sandbox"}" style="max-width:100%;border:1px solid var(--line, #8884);border-radius:6px;margin-top:6px">` : ""}`;
+    ${typeof ins.screenshot === "string" && ins.screenshot.startsWith("data:image/") ? `<img src="${esc(ins.screenshot)}" alt="Screenshot of ${esc(ins.final_url || ins.url || "the page")} ${post ? "published by the tracker" : onion ? "captured over Tor" : news ? "of the news article" : "taken in the sandbox"}" style="max-width:100%;border:1px solid var(--line, #8884);border-radius:6px;margin-top:6px">` : ""}`;
 }
 
 // identity.hudsonrock aggregate: who is infected, and which of the tenant's sites they log in to.
