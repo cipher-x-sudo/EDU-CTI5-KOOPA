@@ -5,7 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.api.deps import get_session, require
-from koopa.api.schemas import AssetIn, AssetOut, Page
+from koopa.api.schemas import AssetIn, AssetOut, AssetPatch, Page
 from koopa.core.models import Asset
 from koopa.core.models.enums import AssetType, Role
 from koopa.modules.surface.authz import strip_scan_authorization
@@ -82,6 +82,44 @@ async def list_assets(
     total = await session.scalar(select(func.count()).select_from(q.subquery()))
     rows = await session.execute(q.order_by(Asset.created_at).limit(limit).offset(offset))
     return {"items": rows.scalars().all(), "total": total, "limit": limit, "offset": offset}
+
+
+@router.patch("/{asset_id}", response_model=AssetOut)
+async def update_asset(
+    asset_id: uuid.UUID,
+    body: AssetPatch,
+    _: Principal = Depends(require(Role.ADMIN)),
+    session: AsyncSession = Depends(get_session),
+) -> Asset:
+    """Edit value, attributes or criticality. Scan consent is kept only if the value stays."""
+    asset = await session.get(Asset, asset_id)
+    if asset is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "asset not found")
+    value = body.value.strip() if body.value is not None else asset.value
+    if not value:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "value is empty")
+    attrs = dict(asset.attributes or {})
+    if body.attributes is not None:
+        # Replace the editable attributes; scan consent only changes via surface authorize.
+        consent = {k: v for k, v in attrs.items() if k not in strip_scan_authorization(attrs)}
+        attrs = {**strip_scan_authorization(body.attributes), **consent}
+    if value != asset.value:
+        clash = await session.scalar(
+            select(Asset.id).where(
+                Asset.tenant_id == asset.tenant_id,
+                Asset.type == asset.type,
+                Asset.value == value,
+            )
+        )
+        if clash is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "an asset with this value already exists")
+        attrs = strip_scan_authorization(attrs)  # consent was given for the old value
+        asset.value = value
+    asset.attributes = attrs
+    if body.criticality is not None:
+        asset.criticality = body.criticality
+    await session.flush()
+    return asset
 
 
 @router.delete("/{asset_id}", status_code=status.HTTP_204_NO_CONTENT)

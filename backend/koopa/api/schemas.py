@@ -20,6 +20,12 @@ class AssetIn(BaseModel):
     criticality: int = Field(default=3, ge=1, le=5)
 
 
+class AssetPatch(BaseModel):
+    value: str | None = Field(default=None, min_length=1, max_length=512)
+    attributes: dict[str, Any] | None = None  # replaces the asset's attributes
+    criticality: int | None = Field(default=None, ge=1, le=5)
+
+
 class AssetOut(ORM):
     id: uuid.UUID
     type: str

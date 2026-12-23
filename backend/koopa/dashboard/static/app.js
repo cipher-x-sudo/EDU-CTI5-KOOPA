@@ -1252,8 +1252,10 @@ async function pageAssets(el) {
         <td class="small">${scan ? (on ? '<span class="pill sev-low">authorized</span>' : '<span class="pill sev-info">not authorized</span>') : "—"}
           ${scan ? `<div class="row" style="margin-top:4px;gap:4px"><button class="small" data-auth="${esc(a.id)}">Authorize</button><button class="small danger" data-revoke="${esc(a.id)}">Revoke</button></div>` : ""}</td>
         <td class="muted small">${fmtDate(a.created_at)}</td>
-        <td><button class="danger small" data-del="${esc(a.id)}">Delete</button></td></tr>`;
+        <td><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="small" data-edit="${esc(a.id)}">Edit</button><button class="danger small" data-del="${esc(a.id)}">Delete</button></div></td></tr>`;
       }).join("")}</tbody></table>` : emptyHtml("No assets yet. Add your main domain and brand name first.");
+    const byId = Object.fromEntries(page.items.map((a) => [a.id, a]));
+    $$("[data-edit]", el).forEach((b) => b.onclick = () => editAssetRow(b.closest("tr"), byId[b.dataset.edit], load));
     $$("[data-del]", el).forEach((b) => b.onclick = async () => {
       if (!confirm("Delete this asset? KOOPA will stop matching against it.")) return;
       try { await api(`/v1/assets/${b.dataset.del}`, { method: "DELETE" }); toast("Asset deleted"); load(); } catch (err) { toast(err.message, true); }
@@ -1294,6 +1296,44 @@ async function pageAssets(el) {
     } catch (err) { toast(err.message, true); }
   };
   await load();
+}
+
+// Inline edit of one asset row: value, criticality and attributes as "key: a, b" lines.
+const LIST_ATTRS = new Set(["aliases", "keywords", "domains", "terms"]);
+function editAssetRow(tr, a, reload) {
+  const attrs = Object.entries(a.attributes || {}).filter(([k]) => !k.startsWith("scan_"));
+  if (a.type === "brand") ["aliases", "keywords"].forEach((k) => { if (!(k in (a.attributes || {}))) attrs.push([k, []]); });
+  const text = attrs.map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : v}`).join("\n");
+  tr.innerHTML = `<td colspan="7"><form class="row asset-edit" style="align-items:flex-end;gap:10px">
+    <div><label>Type</label><div><span class="tag">${label(a.type)}</span></div></div>
+    <div class="grow"><label>Value</label><input name="value" required value="${esc(a.value)}" style="width:100%"></div>
+    <div><label>Criticality (1–5)</label><input name="criticality" type="number" min="1" max="5" value="${a.criticality}" style="width:90px"></div>
+    <div class="grow" style="flex-basis:100%"><label>Details (one per line, key: value; lists comma separated)</label>
+      <textarea name="attrs" rows="${Math.max(2, attrs.length)}" style="width:100%" placeholder="keywords: acme scam, acme fake app">${esc(text)}</textarea></div>
+    <div class="row" style="gap:6px"><button type="submit">Save</button><button type="button" class="ghost" data-cancel>Cancel</button></div>
+  </form>${a.attributes?.scan_authorized ? '<p class="small muted">Changing the value removes its scan authorization.</p>' : ""}</td>`;
+  $("[data-cancel]", tr).onclick = reload;
+  $("form", tr).onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const attributes = {};
+    for (const line of f.attrs.value.split("\n")) {
+      const i = line.indexOf(":");
+      if (i < 1) continue;
+      const k = line.slice(0, i).trim(), raw = line.slice(i + 1).trim();
+      const old = (a.attributes || {})[k];
+      if (Array.isArray(old) || LIST_ATTRS.has(k)) attributes[k] = raw.split(",").map((x) => x.trim()).filter(Boolean);
+      else if (typeof old === "boolean" || raw === "true" || raw === "false") attributes[k] = raw === "true";
+      else if (old && typeof old === "object") { try { attributes[k] = JSON.parse(raw); } catch { toast(`${k}: not valid JSON`, true); return; } }
+      else if (typeof old === "number" && raw !== "" && !isNaN(Number(raw))) attributes[k] = Number(raw);
+      else if (raw) attributes[k] = raw;
+    }
+    try {
+      await api(`/v1/assets/${a.id}`, { method: "PATCH", body: { value: f.value.value.trim(), criticality: Number(f.criticality.value), attributes } });
+      toast("Asset saved"); reload();
+    } catch (err) { toast(err.message, true); }
+  };
+  $("input[name=value]", tr).focus();
 }
 
 // ------------------------------------------------------------------ Attack Surface
@@ -1598,7 +1638,7 @@ async function pagePatterns(el) {
 // ------------------------------------------------------------------ Brand Setup
 
 async function pageSetup(el) {
-  el.innerHTML = header("Brand Setup", "Feed your brand once; assets are saved and every ready module can run") + `
+  el.innerHTML = header("Brand Setup", "Your brand and what KOOPA watches for it. Edit and save again any time") + `
     <div class="grid g2">
       <div class="card"><h2>1. Brand</h2>
         <label for="suBrand">Brand name</label><input id="suBrand" placeholder="e.g. Acme Bank">
@@ -1622,13 +1662,37 @@ async function pageSetup(el) {
       <div id="suOut" style="margin-top:12px"></div>
     </div>`;
   const lines = (id) => ($(id).value || "").split(/[\n,]+/).map((x) => x.trim()).filter(Boolean);
+  // Pre-fill from saved assets so this page edits them instead of only adding.
+  const saved = (await safe(() => api("/v1/assets?limit=1000"), { items: [] })).items || [];
+  const of = (t) => saved.filter((a) => a.type === t);
+  const savedBrand = of("brand")[0];
+  const fill = (id, v) => { $(id).value = v; };
+  if (savedBrand) {
+    fill("#suBrand", savedBrand.value);
+    fill("#suAliases", (savedBrand.attributes?.aliases || []).join(", "));
+    fill("#suKeywords", (savedBrand.attributes?.keywords || []).join(", "));
+  }
+  fill("#suDomains", of("domain").map((a) => a.value).join("\n"));
+  fill("#suEmailDomains", of("email_domain").map((a) => a.value).join("\n"));
+  fill("#suSocial", of("social_account").map((a) => `${a.attributes?.platform || "web"}:${a.value}`).join("\n"));
+  fill("#suApps", of("mobile_app").map((a) => a.value).join("\n"));
+  fill("#suPhones", of("phone_number").map((a) => a.value).join("\n"));
+  fill("#suPeople", of("person").map((a) => a.value).join("\n"));
+  fill("#suVendors", of("vendor").map((a) => a.value + (a.attributes?.domains?.[0] ? ` | ${a.attributes.domains[0]}` : "")).join("\n"));
+  if (of("brand").length > 1) $("#suOut").innerHTML = `<div class="banner">This workspace has ${of("brand").length} brands; this page edits "${esc(savedBrand.value)}". Edit the others in Assets.</div>`;
   $("#suSave").onclick = async (e) => {
     const btn = e.target; busy(btn, true);
     const out = [];
     try {
       const brand = $("#suBrand").value.trim();
       if (!brand) throw new Error("Brand name is required");
-      const tasks = [["brand", brand, { aliases: lines("#suAliases"), keywords: lines("#suKeywords") }]];
+      const brandAttrs = { aliases: lines("#suAliases"), keywords: lines("#suKeywords") };
+      const tasks = [];
+      if (savedBrand && savedBrand.value !== brand) {
+        // Renamed: update the same brand asset rather than adding a second brand.
+        const r = await attempt(() => api(`/v1/assets/${savedBrand.id}`, { method: "PATCH", body: { value: brand, attributes: { ...savedBrand.attributes, ...brandAttrs } } }));
+        if (failed(r)) out.push(`✗ brand ${brand}: ${r.message}`);
+      } else tasks.push(["brand", brand, brandAttrs]);
       lines("#suDomains").forEach((d) => tasks.push(["domain", d, {}]));
       lines("#suEmailDomains").forEach((d) => tasks.push(["email_domain", d, {}]));
       lines("#suSocial").forEach((row) => { const [p, h] = row.split(":").map((x) => (x || "").trim()); if (p && h) tasks.push(["social_account", h, { platform: p }]); });
@@ -1636,12 +1700,23 @@ async function pageSetup(el) {
       lines("#suPhones").forEach((p) => tasks.push(["phone_number", p, {}]));
       lines("#suPeople").forEach((p) => tasks.push(["person", p, {}]));
       lines("#suVendors").forEach((row) => { const [n, d] = row.split("|").map((x) => (x || "").trim()); if (n) tasks.push(["vendor", n, d ? { domains: [d] } : {}]); });
+      // Lines removed from the form: delete those assets (after confirming).
+      const keep = new Set(tasks.map(([t, v]) => `${t}|${v}`));
+      const managed = ["domain", "email_domain", "social_account", "mobile_app", "phone_number", "person", "vendor"];
+      const gone = saved.filter((a) => managed.includes(a.type) && !keep.has(`${a.type}|${a.value}`));
+      if (gone.length && !confirm(`Remove ${gone.length} asset(s) you deleted from this form?\n\n${gone.map((a) => `${label(a.type)}: ${a.value}`).join("\n")}`)) throw new Error("Not saved");
       let created = 0;
       for (const [type, value, attrs] of tasks) {
-        const r = await attempt(() => api("/v1/assets", { method: "POST", body: { type, value, attributes: attrs, criticality: 5 } }));
+        const prev = saved.find((a) => a.type === type && a.value === value);
+        const crit = prev ? prev.criticality : 5;
+        const r = await attempt(() => api("/v1/assets", { method: "POST", body: { type, value, attributes: attrs, criticality: crit } }));
         if (failed(r)) out.push(`✗ ${type} ${value}: ${r.message}`); else created += 1;
       }
-      out.unshift(`Saved ${created} asset(s).`);
+      for (const a of gone) {
+        const r = await attempt(() => api(`/v1/assets/${a.id}`, { method: "DELETE" }));
+        if (failed(r)) out.push(`✗ remove ${a.value}: ${r.message}`);
+      }
+      out.unshift(`Saved ${created} asset(s)${gone.length ? `, removed ${gone.length}` : ""}.`);
       if ($("#suRunAll").checked) {
         const q = await attempt(() => api("/v1/collectors/run-all", { method: "POST" }));
         out.push(failed(q) ? `Collectors: ${q.message}` : `Queued ${(q || []).length} collector(s).`);
