@@ -93,6 +93,35 @@ async def test_collector_emits_matching_news_only():
     assert e.evidence["risk_keywords"] == ["fake", "phishing"]
 
 
+async def test_short_alias_needs_brand_context():
+    """'BoA' alone matched Boa Vista airports and BOA bike shoes for Bank of America."""
+    boa = [
+        {
+            "id": BRAND_ID,
+            "type": "brand",
+            "value": "Bank of America",
+            "attributes": {"aliases": ["BoA"], "sectors": ["banking"], "keywords": ["Merrill"]},
+        }
+    ]
+    fetcher = FakeFetcher(
+        [
+            NewsItem(title="Boa Vista Rabil (BVC) live departures", link="https://n.example/1"),
+            NewsItem(title="Specialized recon 3.0 dual boa eu 42", link="https://n.example/2"),
+            NewsItem(title="BoA bank warns of phishing texts", link="https://n.example/3"),
+            NewsItem(title="Bank of America earnings beat", link="https://n.example/4"),
+            NewsItem(title="Besiktas BOA vs Elitzur Ramle", link="https://n.example/5"),
+            NewsItem(title="Fed caps BoA surcharge", link="https://n.example/6"),
+        ]
+    )
+    col = NewsCollector(fetcher)
+    events = [e async for e in col.run(CollectorContext(tenant_id=uuid.uuid4(), assets=boa))]
+    assert sorted(e.evidence["url"] for e in events) == [
+        "https://n.example/3",
+        "https://n.example/4",
+        "https://n.example/6",
+    ]
+
+
 async def test_collector_fails_when_feed_fails():
     col = NewsCollector(FakeFetcher(error="HTTP 503"))
     ctx = CollectorContext(tenant_id=uuid.uuid4(), assets=ASSETS)
@@ -100,3 +129,13 @@ async def test_collector_fails_when_feed_fails():
         async for _ in col.run(ctx):
             pass
     assert col.source_ok is False
+
+
+def test_short_alias_hit():
+    from koopa.modules.exposure.collectors import short_alias_hit
+
+    ctx = ["bank", "bank of america"]
+    assert short_alias_hit("JPMorgan, BofA to help finance chip project", "BofA", ctx)
+    assert not short_alias_hit("NASCAR driver Chase Elliott warned", "Chase", ctx)
+    assert short_alias_hit("Chase bank outage hits app", "Chase", ctx)
+    assert not short_alias_hit("Boa Vista airport departures", "BoA", ctx)

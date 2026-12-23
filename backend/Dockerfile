@@ -36,14 +36,20 @@ ENV KOOPA_SURFACE_SUBFINDER_PATH=/opt/koopa/bin/subfinder \
     KOOPA_SURFACE_NUCLEI_PATH=/opt/koopa/bin/nuclei \
     HOME=/home/koopa
 
-COPY pyproject.toml README.md alembic.ini ./
-COPY koopa ./koopa
-COPY migrations ./migrations
+# Dependencies first, from pyproject.toml alone (with an empty package), so a code change
+# reuses this layer and only the quick --no-deps install below runs again.
 # Cache wheels across builds: unset PIP_NO_CACHE_DIR and pin the cache dir (HOME points at /home/koopa).
-RUN --mount=type=cache,target=/root/.cache/pip env -u PIP_NO_CACHE_DIR PIP_CACHE_DIR=/root/.cache/pip PIP_DEFAULT_TIMEOUT=60 PIP_RETRIES=10 pip install ".[exposure,fraud,analyst,detection,ai_threats,darkweb,surface]" \
+COPY pyproject.toml README.md ./
+RUN --mount=type=cache,target=/root/.cache/pip mkdir -p koopa && touch koopa/__init__.py \
+    && env -u PIP_NO_CACHE_DIR PIP_CACHE_DIR=/root/.cache/pip PIP_DEFAULT_TIMEOUT=60 PIP_RETRIES=10 pip install ".[exposure,fraud,analyst,detection,ai_threats,darkweb,surface]" \
     && useradd --system --uid 10001 --home-dir /home/koopa --create-home koopa \
     && mkdir -p /home/koopa/.config /home/koopa/.cache \
     && chown -R koopa:koopa /home/koopa /opt/koopa
+
+COPY alembic.ini ./
+COPY migrations ./migrations
+COPY koopa ./koopa
+RUN --mount=type=cache,target=/root/.cache/pip env -u PIP_NO_CACHE_DIR PIP_CACHE_DIR=/root/.cache/pip pip install --no-deps --force-reinstall .
 USER koopa
 
 EXPOSE 8000

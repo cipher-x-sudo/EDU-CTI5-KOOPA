@@ -875,6 +875,30 @@ class FakeAppsCollector:
 # ---------------------------------------------------------------- news mentions
 
 
+def news_context(term: str, name: str, attrs: dict[str, Any]) -> list[str]:
+    """Words that must also appear next to a short, ambiguous alias (casefolded)."""
+    words = [name, *(attrs.get("keywords") or [])]
+    words += [x for x in attrs.get("aliases") or [] if len(x) > len(term)]
+    for sector in [attrs.get("sector"), *(attrs.get("sectors") or [])]:
+        if sector:
+            words.append(str(sector))
+            if "bank" in str(sector).casefold():
+                words.append("bank")  # "banking" sector: "bank" alone is enough context
+    return sorted({w.casefold().strip() for w in words if w and w.strip()})
+
+
+def short_alias_hit(text: str, term: str, ctx_terms: list[str]) -> bool:
+    """Is a short alias (BoA, BofA, HBL, Chase) really about the brand?
+
+    Written exactly as the brand writes an acronym (2+ capitals: "BofA", "HBL") is enough;
+    "Boa Vista", "BOA bike shoes" or the word "chase" need the brand's context too.
+    """
+    if sum(c.isupper() for c in term) >= 2 and re.search(rf"\b{re.escape(term)}\b", text):
+        return True
+    low = text.casefold()
+    return any(c in low for c in ctx_terms)
+
+
 @register
 class NewsCollector:
     """Brand news mentions via RSS (Google News RSS per brand term; feedparser).
@@ -904,23 +928,25 @@ class NewsCollector:
             limit=int(cfg.get("news_limit", 20)),
         )
         max_queries = int(cfg.get("news_max_queries", 3))
-        queries: list[tuple[str, str]] = []
+        queries: list[tuple[str, str, list[str]]] = []
         seen_terms: set[str] = set()
         for a in ctx.assets:
             if a.get("type") != "brand":
                 continue
             attrs = a.get("attributes") or {}
-            for term in [str(a.get("value") or ""), *(attrs.get("aliases") or [])]:
+            name = " ".join(str(a.get("value") or "").split())
+            for term in [name, *(attrs.get("aliases") or [])]:
                 t = " ".join(term.split()).strip()
                 key = re.sub(r"[^a-z0-9]+", "", t.casefold())
                 if len(key) >= 3 and key not in seen_terms:
                     seen_terms.add(key)
-                    queries.append((t, str(a.get("id") or "")))
-        targets: list[tuple[str, str | None, str]] = []
-        for term, aid in queries[:max_queries]:
-            targets.append((google_news_url(term), term, aid))
+                    ctx_terms = news_context(t, name, attrs) if len(key) <= 5 else []
+                    queries.append((t, str(a.get("id") or ""), ctx_terms))
+        targets: list[tuple[str, str | None, str, list[str]]] = []
+        for term, aid, ctx_terms in queries[:max_queries]:
+            targets.append((google_news_url(term), term, aid, ctx_terms))
         for url in [str(u) for u in (cfg.get("news_feeds") or []) if u]:
-            targets.append((url, None, ""))
+            targets.append((url, None, "", []))
         if not targets:
             self.notes.append("no brand assets or feeds; nothing to check")
             self.source_ok = True
@@ -929,7 +955,7 @@ class NewsCollector:
         ok = 0
         failures = 0
         seen: set[str] = set()
-        for url, term, asset_id in targets:
+        for url, term, asset_id, ctx_terms in targets:
             self.stats["queries"] += 1
             items = await fetcher.fetch(url)
             err = getattr(fetcher, "error", None)
@@ -946,7 +972,10 @@ class NewsCollector:
             for item in items:
                 if item.link in seen:
                     continue
-                if term and not match_app_text(f"{item.title} {item.summary}", term):
+                text = f"{item.title} {item.summary}"
+                if term and not match_app_text(text, term):
+                    continue
+                if ctx_terms and not short_alias_hit(text, term or "", ctx_terms):
                     continue
                 seen.add(item.link)
                 self.stats["items"] += 1
