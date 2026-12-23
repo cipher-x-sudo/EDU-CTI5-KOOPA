@@ -24,8 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ENV = ROOT / ".env"
 URL = f"http://localhost:{os.environ.get('KOOPA_CORTEX_HOST_PORT', '19001')}"
 TYPES = {"ip", "domain", "hash"}  # what KOOPA's triage sends to Cortex
-# Keyless but useless here: a test echo, and two that expect their own local server.
-SKIP = ("DevTools_Echo_Analyzer", "Elasticsearch_Analysis", "Lookyloo_Screenshot")
+# Keyless but useless here: two test analyzers, and two that expect their own local server.
+SKIP = ("DevTools_Echo_Analyzer", "TestAnalyzer", "Elasticsearch_Analysis", "Lookyloo_Screenshot")
 
 
 def env_get(name: str) -> str:
