@@ -528,6 +528,9 @@ async def intelowl_lookup(
 
 
 CORTEX_LEVELS = {"malicious", "suspicious"}
+# Noise on domains: TorBlutmagie matches node names ("5 nodes" for example.com), TweetFeed
+# flags any domain someone tweeted (example.com). Both are fine for IPs.
+CORTEX_SKIP = {"domain": ("TorBlutmagie", "TweetFeed")}
 
 
 async def cortex_lookup(
@@ -554,7 +557,9 @@ async def cortex_lookup(
             return SourceResult("cortex", "error", error="API key rejected")
         if resp.status_code >= 400:
             return SourceResult("cortex", "error", error=f"HTTP {resp.status_code}")
-        analyzers = resp.json()[: settings.cortex_max_analyzers]
+        skip = CORTEX_SKIP.get(data_type, ())
+        analyzers = [a for a in resp.json() if not str(a.get("name", "")).startswith(skip)]
+        analyzers = analyzers[: settings.cortex_max_analyzers]
         if not analyzers:
             return SourceResult("cortex", "no_result", {"analyzers": 0})
 

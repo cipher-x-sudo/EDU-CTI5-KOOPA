@@ -69,6 +69,14 @@ async def test_cortex_needs_two_flagging_analyzers(levels, status, verdict):
     assert res.data["failed"] == [n for n, v in levels.items() if not isinstance(v, list)]
 
 
+async def test_cortex_skips_noisy_analyzers_for_domains():
+    levels = {"TorBlutmagie_1_0": ["suspicious"], "TweetFeed_1_0": ["suspicious"], "A": ["safe"]}
+    res = await enrich.cortex_lookup(
+        "evil.example", "domain", settings=_settings(), client=_cortex(levels)
+    )
+    assert (res.status, res.data["analyzers"], res.data["verdict"]) == ("no_result", 1, "clean")
+
+
 async def test_cortex_rejected_key_is_an_error():
     client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(401)))
     res = await enrich.cortex_lookup("evil.example", "domain", settings=_settings(), client=client)
