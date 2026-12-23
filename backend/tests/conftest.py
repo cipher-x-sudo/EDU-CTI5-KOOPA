@@ -72,10 +72,13 @@ def block_external_network():
 async def database():
     settings = get_settings()
     engine = create_async_engine(settings.database_admin_url)
+    # Two pytest runs on one test DB wipe each other's schema mid-run; the second waits here.
+    lock = await engine.connect()
+    await lock.execute(text("SELECT pg_advisory_lock(4242)"))
+    await lock.commit()
     async with engine.begin() as conn:
         await conn.execute(text("DROP SCHEMA public CASCADE"))
         await conn.execute(text("CREATE SCHEMA public"))
-    await engine.dispose()
     # alembic's env.py calls asyncio.run(); run it outside the test loop
     import asyncio
 
@@ -84,6 +87,8 @@ async def database():
 
     await get_redis().flushdb()
     yield
+    await lock.close()  # ends the session, which releases the lock
+    await engine.dispose()
 
 
 @pytest.fixture
