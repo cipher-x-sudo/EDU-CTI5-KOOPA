@@ -1493,7 +1493,11 @@ class NewsReviewCollector:
                         )
                     self.stats["captured"] += 1
                 except Exception as exc:  # noqa: BLE001 - rate the headline instead
-                    record |= {"status": "unreachable", "error": str(exc)[:300]}
+                    busy = type(exc).__name__ == "LacusBusy"
+                    record |= {
+                        "status": "headline_only" if busy else "unreachable",
+                        "error": str(exc)[:300],
+                    }
             else:
                 record["status"] = "headline_only"
             try:

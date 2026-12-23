@@ -18,6 +18,10 @@ DONE = 1
 UNKNOWN = -1
 
 
+class LacusBusy(Exception):
+    """Lacus did not finish in time (queue or load), which says nothing about the page."""
+
+
 class LacusError(Exception):
     pass
 
@@ -66,7 +70,7 @@ class LacusClient:
             if status == UNKNOWN:
                 raise LacusError("capture lost by Lacus")
             if time.monotonic() > deadline:
-                raise LacusError(f"capture not done after {self.timeout:.0f}s")
+                raise LacusBusy(f"capture not done after {self.timeout:.0f}s")
             await asyncio.sleep(self.poll)
         res = (await c.get(f"{self.url}/capture_result/{uuid}")).json()
         if res.get("error") and not (res.get("png") or res.get("html")):

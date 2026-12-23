@@ -665,11 +665,11 @@ class OnionCaptureCollector:
     def __init__(self, client=None, provider=None) -> None:
         self.client = client
         self.provider = provider
-        self.stats: dict[str, int] = {"captured": 0, "failed": 0, "raised": 0}
+        self.stats: dict[str, int] = {"captured": 0, "failed": 0, "raised": 0, "busy": 0}
 
     async def run(self, ctx: CollectorContext) -> AsyncIterator[RawEvent]:
         from koopa.modules.analyst.fetch import html_to_text
-        from koopa.modules.darkweb.lacus import LacusClient
+        from koopa.modules.darkweb.lacus import LacusBusy, LacusClient
 
         cfg = ctx.config or {}
         settings = effective_config(cfg)
@@ -696,7 +696,11 @@ class OnionCaptureCollector:
                 "url": m.leak_url,
             }
             try:
-                cap = await self.client.capture(m.leak_url)
+                try:
+                    cap = await self.client.capture(m.leak_url)
+                except LacusBusy:
+                    self.stats["busy"] += 1
+                    continue  # Lacus overloaded: leave it unchecked so the next run retries
                 text, title = html_to_text(cap.html or "")
                 record |= {
                     "status": "ok",

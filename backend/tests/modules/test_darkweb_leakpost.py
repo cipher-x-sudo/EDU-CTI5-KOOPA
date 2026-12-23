@@ -1,3 +1,4 @@
+
 """darkweb.inspect: tracker screenshot of the leak post -> AI rating -> finding score."""
 
 import base64
@@ -5,6 +6,7 @@ import json
 
 import httpx
 import pytest
+from sqlalchemy import select
 
 from koopa.collectors import CollectorContext
 from koopa.core.models import Finding
@@ -209,6 +211,24 @@ async def test_capture_collector_opens_onion_post_and_rates_it(client):
         assert ins["source"] == "onion-capture" and ins["title"] == "LockBit blog"
         assert "120 GB" in ins["text"] and ins["screenshot"].startswith("data:image/png")
         assert (f.risk_score, ins["ai"]["risk"]) == (90, "critical")
+
+
+async def test_capture_collector_retries_when_lacus_is_busy(client):
+    """A Lacus queue timeout says nothing about the page: leave it unchecked for next run."""
+    from koopa.modules.darkweb.lacus import LacusBusy
+
+    class BusyLacus(FakeLacus):
+        async def capture(self, url):
+            raise LacusBusy("capture not done after 240s")
+
+    item = {"victim": "Demo Bank", "group": "lockbit", "domain": "demobank.com.pk"}
+    ctx = await _demo_mention(client, {**item, "url": "http://lockbitxyz.onion/post/demo"})
+    col = OnionCaptureCollector(client=BusyLacus(), provider=FakeProvider())
+    _ = [e async for e in col.run(ctx)]
+    assert col.stats["busy"] == 1
+    async with tenant_session(client.tenant_id) as s:
+        found = (await s.execute(select(Finding))).scalars().all()
+        assert found and all("inspection" not in f.evidence for f in found)
 
 
 async def test_capture_collector_needs_lacus_url():
