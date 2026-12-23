@@ -512,7 +512,11 @@ async def intelowl_lookup(
             "job_id": job_id,
             "job_url": f"{base}/jobs/{job_id}",
             "analyzers": len(reports),
-            "verdict": "malicious" if len(verdicts["malicious"]) >= 2 else "suspicious",
+            "verdict": "malicious"
+            if len(verdicts["malicious"]) >= 2
+            else "suspicious"
+            if hit
+            else "clean",
             **verdicts,
         }
         return SourceResult("intelowl", "ok" if hit else "no_result", data)
@@ -568,7 +572,10 @@ async def cortex_lookup(
                     params={"atMost": f"{int(settings.cortex_wait)}seconds"},
                     headers=headers,
                 )
-                tax = ((rep.json().get("report") or {}).get("summary") or {}).get("taxonomies")
+                body = rep.json()
+                if body.get("status") != "Success":  # Failure, or still running after atMost
+                    return name, "error"
+                tax = ((body.get("report") or {}).get("summary") or {}).get("taxonomies")
                 levels = {str(t.get("level", "")).lower() for t in tax or []}
                 top = "malicious" if "malicious" in levels else "suspicious"
                 return name, top if levels & CORTEX_LEVELS else "clean"
@@ -584,7 +591,11 @@ async def cortex_lookup(
         data = {
             "analyzers": len(analyzers),
             "failed": [n for n, v in results if v == "error"],
-            "verdict": "malicious" if len(verdicts["malicious"]) >= 2 else "suspicious",
+            "verdict": "malicious"
+            if len(verdicts["malicious"]) >= 2
+            else "suspicious"
+            if hit
+            else "clean",
             **verdicts,
         }
         return SourceResult("cortex", "ok" if hit else "no_result", data)

@@ -65,7 +65,7 @@ async def test_intelowl_polls_job_and_collects_verdicts():
 
 @pytest.mark.parametrize(
     ("names", "status", "verdict"),
-    [(("A", "B"), "ok", "malicious"), (("Phishstats",), "no_result", "suspicious")],
+    [(("A", "B"), "ok", "malicious"), (("Phishstats",), "no_result", "clean")],
 )
 async def test_intelowl_needs_two_analyzers(names, status, verdict):
     reports = [{"name": n, "data_model": {"evaluation": "malicious"}} for n in names]

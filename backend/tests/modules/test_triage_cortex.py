@@ -16,8 +16,8 @@ def _settings(**kw):
     )
 
 
-def _cortex(levels: dict[str, list[str] | Exception]):
-    """Fake Cortex: analyzer name -> taxonomy levels its report returns (or an error)."""
+def _cortex(levels: dict[str, list[str] | Exception | str]):
+    """Fake Cortex: name -> taxonomy levels, an exception (run fails) or "failed" (job fails)."""
     names = list(levels)
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -34,6 +34,8 @@ def _cortex(levels: dict[str, list[str] | Exception]):
             return httpx.Response(200, json={"id": f"job-{name}"})
         if path.endswith("/waitreport"):
             name = path.split("/")[3].removeprefix("job-")
+            if levels[name] == "failed":
+                return httpx.Response(200, json={"status": "Failure", "errorMessage": "boom"})
             tax = [{"level": lv, "namespace": name} for lv in levels[name]]
             return httpx.Response(
                 200, json={"status": "Success", "report": {"summary": {"taxonomies": tax}}}
@@ -53,7 +55,8 @@ async def test_cortex_not_configured():
     [
         ({"A": ["malicious"], "B": ["malicious", "info"], "C": ["safe"]}, "ok", "malicious"),
         ({"A": ["suspicious"], "B": ["malicious"]}, "ok", "suspicious"),
-        ({"A": ["malicious"], "B": ["safe"], "C": RuntimeError()}, "no_result", None),
+        ({"A": ["malicious"], "B": ["safe"], "C": RuntimeError()}, "no_result", "clean"),
+        ({"A": ["malicious"], "B": "failed"}, "no_result", "clean"),
     ],
 )
 async def test_cortex_needs_two_flagging_analyzers(levels, status, verdict):
@@ -61,10 +64,9 @@ async def test_cortex_needs_two_flagging_analyzers(levels, status, verdict):
         "evil.example", "domain", settings=_settings(), client=_cortex(levels)
     )
     assert res.status == status
-    if verdict:
-        assert res.data["verdict"] == verdict
+    assert res.data["verdict"] == verdict
     assert res.data["analyzers"] == len(levels)
-    assert res.data["failed"] == [n for n, v in levels.items() if isinstance(v, Exception)]
+    assert res.data["failed"] == [n for n, v in levels.items() if not isinstance(v, list)]
 
 
 async def test_cortex_rejected_key_is_an_error():
