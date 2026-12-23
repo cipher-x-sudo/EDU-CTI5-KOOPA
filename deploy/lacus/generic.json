@@ -3,7 +3,7 @@
     "website_listen_ip": "0.0.0.0",
     "website_listen_port": 7100,
     "systemd_service_name": "lacus",
-    "concurrent_captures": 3,
+    "concurrent_captures": 1,
     "max_capture_time": 600,
     "only_global_lookups": true,
     "tor_proxy": {
