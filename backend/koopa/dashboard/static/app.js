@@ -623,7 +623,7 @@ function donut(data, colors) {
 
 const STAT_COLOR = { critical: "var(--chart-3)", high: "var(--chart-4)", medium: "var(--chart-5)", low: "var(--chart-2)", info: "var(--chart-1)" };
 const STATUS_COLOR = { new: "var(--chart-3)", triaged: "var(--chart-4)", in_progress: "var(--chart-5)", resolved: "var(--chart-6)", false_positive: "var(--chart-1)" };
-const WEEK_MS = 7 * 86400000;
+const TREND_DAYS = 30;
 function niceMax(v) {
   if (v <= 30) return Math.ceil(v / 3) * 3;
   const pow = 10 ** Math.floor(Math.log10(v));
@@ -655,8 +655,10 @@ function lineChart(labels, a, b) {
   const dA = smoothPath(ptsA), dB = smoothPath(ptsB);
   const area = `${dA} L${px(a.length - 1).toFixed(1)},${(H - B).toFixed(1)} L${L.toFixed(1)},${(H - B).toFixed(1)} Z`;
   const ticks = [0, 1 / 3, 2 / 3, 1].map((f) => `<text class="ov-tick" x="0" y="${(py(max * f) + 4).toFixed(1)}">${axisNum(max * f)}</text>`).join("");
-  const xl = labels.map((l, i) => `<text class="ov-tick" x="${px(i).toFixed(1)}" y="${H - 6}" text-anchor="${i === labels.length - 1 ? "end" : "middle"}">${esc(l)}</text>`).join("");
-  return `<svg class="ov-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Findings trend over the last 8 weeks">
+  // Show about 6 date labels, always including the last (today); the tooltip names every day.
+  const every = Math.max(1, Math.ceil(labels.length / 6));
+  const xl = labels.map((l, i) => (labels.length - 1 - i) % every ? "" : `<text class="ov-tick" x="${px(i).toFixed(1)}" y="${H - 6}" text-anchor="${i === labels.length - 1 ? "end" : "middle"}">${esc(l)}</text>`).join("");
+  return `<svg class="ov-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Findings trend over the last ${labels.length} days">
     <defs><linearGradient id="ovgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--color-ink)" stop-opacity="0.16"/><stop offset="1" stop-color="var(--color-ink)" stop-opacity="0"/></linearGradient></defs>
     ${ticks}${xl}
     <path class="ov-area" d="${area}" fill="url(#ovgrad)"/>
@@ -678,11 +680,12 @@ function vbars(data, colors) {
     <div class="vcols">${entries.map(([k, v], i) => `<div class="vcol" data-v="${esc(label(k))}: ${v}"><div class="vslot"><i style="--h:${v > 0 ? Math.max(0.03, v / top).toFixed(3) : 0};--i:${i};background:${colors[k] || "var(--chart-1)"}" title="${esc(label(k))}: ${v}"></i></div><span class="vname">${label(k)}</span></div>`).join("")}</div>
   </div>`;
 }
-function weekBuckets(items) {
-  const now = Date.now();
-  const buckets = Array.from({ length: 8 }, (_, i) => {
-    const end = now - (7 - i) * WEEK_MS;
-    return { start: end - WEEK_MS, end, all: 0, hi: 0, riskSum: 0, riskMax: 0, riskN: 0 };
+function dayBuckets(items) {
+  // One bucket per local calendar day, oldest first, today last (setDate handles DST and month ends).
+  const buckets = Array.from({ length: TREND_DAYS }, (_, i) => {
+    const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - (TREND_DAYS - 1 - i));
+    const e = new Date(s); e.setDate(e.getDate() + 1);
+    return { start: s.getTime(), end: e.getTime(), all: 0, hi: 0, riskSum: 0, riskMax: 0, riskN: 0 };
   });
   for (const f of items) {
     const t = new Date(f.first_seen).getTime();
@@ -739,7 +742,7 @@ async function pageOverview(el) {
   const sevTotal = Object.values(sevMap).reduce((a, b) => a + b, 0);
   const statusMap = FINDING_STATUSES.reduce((o, s) => { o[s] = items.filter((f) => f.status === s).length; return o; }, {});
   const statusTotal = Object.values(statusMap).reduce((a, b) => a + b, 0);
-  const { buckets, labels } = weekBuckets(items);
+  const { buckets, labels } = dayBuckets(items);
   const cumulative = (key) => { let sum = 0; return buckets.map((b) => (sum += b[key])); };
   const series = {
     weekly: { a: buckets.map((b) => b.all), b: buckets.map((b) => b.hi), la: "All findings", lb: "High & critical" },
@@ -818,7 +821,7 @@ async function pageOverview(el) {
       $$(".chart-tab", el).forEach((b) => { const on = b.dataset.ov === key; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
     };
     $$(".chart-tab", el).forEach((b) => (b.onclick = () => drawChart(b.dataset.ov)));
-    // Hover crosshair: nearest week, both series values, and a small tooltip.
+    // Hover crosshair: nearest day, both series values, and a small tooltip.
     chartBox.addEventListener("pointermove", (e) => {
       const svg = chartBox.querySelector("svg");
       const tip = chartBox.querySelector(".ov-tip");
