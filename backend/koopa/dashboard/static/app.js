@@ -636,8 +636,10 @@ function smoothPath(pts) {
   let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
   for (let i = 0; i < pts.length - 1; i++) {
     const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
-    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
-    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    // Clamp control points between the two ends so the curve never overshoots (no dip below 0).
+    const lo = Math.min(p1[1], p2[1]), hi = Math.max(p1[1], p2[1]), clampY = (y) => Math.min(hi, Math.max(lo, y));
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = clampY(p1[1] + (p2[1] - p0[1]) / 6);
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = clampY(p2[1] - (p3[1] - p1[1]) / 6);
     d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
   }
   return d;
@@ -653,7 +655,7 @@ function lineChart(labels, a, b) {
   const dA = smoothPath(ptsA), dB = smoothPath(ptsB);
   const area = `${dA} L${px(a.length - 1).toFixed(1)},${(H - B).toFixed(1)} L${L.toFixed(1)},${(H - B).toFixed(1)} Z`;
   const ticks = [0, 1 / 3, 2 / 3, 1].map((f) => `<text class="ov-tick" x="0" y="${(py(max * f) + 4).toFixed(1)}">${axisNum(max * f)}</text>`).join("");
-  const xl = labels.map((l, i) => `<text class="ov-tick" x="${px(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(l)}</text>`).join("");
+  const xl = labels.map((l, i) => `<text class="ov-tick" x="${px(i).toFixed(1)}" y="${H - 6}" text-anchor="${i === labels.length - 1 ? "end" : "middle"}">${esc(l)}</text>`).join("");
   return `<svg class="ov-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Findings trend over the last 8 weeks">
     <defs><linearGradient id="ovgrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--color-ink)" stop-opacity="0.16"/><stop offset="1" stop-color="var(--color-ink)" stop-opacity="0"/></linearGradient></defs>
     ${ticks}${xl}
