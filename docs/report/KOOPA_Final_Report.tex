@@ -1,235 +1,324 @@
 \documentclass[12pt,a4paper]{article}
+\pdfminorversion=7
 
-\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[a4paper,top=0.72in,bottom=0.72in,left=0.80in,right=0.80in,headheight=20pt]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{times}
-\usepackage[table]{xcolor}
-\usepackage{tikz}
-\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,shapes.geometric,calc}
+\usepackage{tgpagella}
+\usepackage[scale=0.92]{tgheros}
+\usepackage{microtype}
 \usepackage{graphicx}
-\usepackage{float}
-\usepackage{caption}
-\usepackage{listings}
 \usepackage{booktabs}
-\usepackage{array}
-\usepackage{colortbl}
-\usepackage{fancyhdr}
-\usepackage{titlesec}
-\usepackage{tcolorbox}
-\usepackage{enumitem}
-\usepackage{parskip}
-\usepackage{hyperref}
 \usepackage{tabularx}
 \usepackage{longtable}
-\usepackage{amssymb}
-\usepackage{amsmath}
-\usepackage{setspace}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[table]{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{caption}
+\usepackage{hyperref}
+\usepackage{lastpage}
+\usepackage{ragged2e}
+\usepackage{float}
+\usepackage{etoolbox}
+\usepackage{amsmath,amssymb}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds}
 \usepackage{rotating}
 
-\tcbuselibrary{skins,breakable}
-\onehalfspacing
-\setstretch{1.15}
-\setlength{\parskip}{5pt}
-
-% ============================================================
-% Report phase (change this one line if needed)
-% ============================================================
-\newcommand{\reportphase}{Final Report}
-
-% ============================================================
-% Colors (Navy-Gold-Teal Theme)
-% ============================================================
-\definecolor{KDark}{RGB}{14,47,92}
-\definecolor{KBlue}{RGB}{13,58,110}
-\definecolor{KGold}{RGB}{193,158,84}
-\definecolor{KGray}{RGB}{55,60,68}
-\definecolor{KLight}{RGB}{235,242,250}
-\definecolor{KRed}{RGB}{170,48,48}
-\definecolor{KGreen}{RGB}{0,128,116}
-\definecolor{KTeal}{RGB}{0,131,151}
-\definecolor{KPurple}{RGB}{86,103,188}
-\definecolor{KLightGold}{RGB}{250,245,232}
-\definecolor{KLightGreen}{RGB}{227,244,239}
-\definecolor{KLightRed}{RGB}{248,233,233}
-\definecolor{KLightTeal}{RGB}{226,242,246}
-\definecolor{KCritBg}{RGB}{246,223,223}
+% ---------------- Navy-teal palette ----------------
+\definecolor{PrimaryEmerald}{HTML}{169394}
+\definecolor{AccentBlue}{HTML}{0C0F2C}
+\definecolor{DeepGreen}{HTML}{087298}
+\definecolor{SageGreen}{HTML}{5BA6A7}
+\definecolor{PastelMint}{HTML}{E6F2F2}
+\definecolor{PastelPeach}{HTML}{EEF4F5}
+\definecolor{PastelLavender}{HTML}{E6EDF1}
+\definecolor{PastelButter}{HTML}{F5F8FA}
+\definecolor{PastelRose}{HTML}{EAF4F3}
+\definecolor{TableHeader}{HTML}{D7EAEA}
+\definecolor{SoftGrey}{HTML}{A4BBC3}
+\definecolor{DarkGrey}{HTML}{303943}
+% aliases used by the diagrams
+\colorlet{au_blue}{PrimaryEmerald}
+\colorlet{au_gold}{DeepGreen}
+\colorlet{dark_blue}{AccentBlue}
+\colorlet{dark_gray}{DarkGrey}
+\colorlet{light_blue_bg}{PastelMint}
+\colorlet{light_gray_bg}{PastelButter}
+\colorlet{light_gold_bg}{PastelLavender}
+\colorlet{kf_bg}{PastelLavender}
+\colorlet{kf_frame}{AccentBlue}
+\newcommand{\headingfont}{\fontfamily{qhv}\selectfont}
 
 \hypersetup{
-    colorlinks=true,
-    linkcolor=KBlue,
-    urlcolor=KBlue,
-    citecolor=KBlue,
-    pdftitle={KOOPA Final Report --- Cyber Threat Intelligence}
+  colorlinks=true, linkcolor=black, citecolor=AccentBlue, urlcolor=black,
+  hypertexnames=false,
+  pdftitle={KOOPA - Final Project Report},
+  pdfsubject={Cyber Threat Intelligence}
 }
 
-% ============================================================
-% Header / Footer
-% ============================================================
+\linespread{1.025}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlist[itemize]{leftmargin=1.55em,itemsep=1pt,topsep=2pt}
+\setlist[enumerate]{leftmargin=1.75em,itemsep=1pt,topsep=2pt}
+\renewcommand{\arraystretch}{1.16}
+\setlength{\tabcolsep}{6pt}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\AtBeginEnvironment{tabularx}{\small}
+
+\titleformat{\section}{\headingfont\LARGE\bfseries\color{AccentBlue}}{}{0pt}{}
+\titleformat{\subsection}
+  {\headingfont\normalsize\bfseries\color{AccentBlue}}
+  {\headingfont\bfseries\color{PrimaryEmerald}\thesubsection\hspace{0.38em}%
+   \raisebox{-0.12em}{\color{PrimaryEmerald!58}\rule{1.05pt}{1.08em}}}
+  {0.52em}{}
+\titlespacing*{\section}{0pt}{2pt}{1pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+
+\newcommand{\reportsection}[2]{%
+  \par\addvspace{2pt}%
+  \refstepcounter{section}%
+  \phantomsection%
+  \addcontentsline{toc}{section}{\protect\numberline{\thesection}#2}%
+  \begingroup
+  \noindent
+  \begin{minipage}[t]{2.45em}%
+    \vspace{0pt}%
+    \setlength{\fboxsep}{3.5pt}%
+    \colorbox{PrimaryEmerald}{%
+      \parbox[c][1.48em][c]{1.72em}{%
+        \centering\color{white}\headingfont\bfseries\thesection}}%
+  \end{minipage}%
+  \hspace{0.28em}%
+  \begin{minipage}[t]{\dimexpr\textwidth-2.73em\relax}%
+    \vspace{1.5pt}%
+    {\headingfont\large\bfseries\color{AccentBlue}\MakeUppercase{#2}\par}%
+  \end{minipage}%
+  \par\vspace{1pt}%
+  \noindent{\color{AccentBlue!48}\rule{\textwidth}{0.85pt}}%
+  \endgroup
+  \par\nobreak\vspace{4pt}%
+}
+\newcommand{\hlt}[1]{{\setlength{\fboxsep}{1pt}\colorbox{yellow}{\strut #1}}}
+\newcommand{\reportbreak}{\newpage\thispagestyle{fancy}}
+\setcounter{tocdepth}{2}
+\renewcommand{\cftsecfont}{\headingfont\bfseries\color{AccentBlue}}
+\renewcommand{\cftsecpagefont}{\headingfont\bfseries\color{AccentBlue}}
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+\renewcommand{\cftsubsecfont}{\color{DarkGrey}}
+\renewcommand{\cftsubsecpagefont}{\color{PrimaryEmerald}}
+\renewcommand{\cftdotsep}{1.5}
+\setlength{\cftbeforesecskip}{5pt}
+\setlength{\cftbeforesubsecskip}{1pt}
+\setlength{\cftsubsecindent}{2.2em}
+\setlength{\cftsubsecnumwidth}{2.4em}
+
 \pagestyle{fancy}
 \fancyhf{}
-\renewcommand{\headrulewidth}{0pt}
-\setlength{\headheight}{18pt}
-\fancyhead[L]{\colorbox{KDark}{\color{white}\small\bfseries\enspace AU | Cyber Threat Intelligence\enspace}}
-\fancyhead[R]{\colorbox{KBlue}{\color{white}\small\bfseries\enspace KOOPA --- \reportphase\enspace}}
-\fancyfoot[C]{\textcolor{KGold}{\rule{\textwidth}{0.8pt}}\\[-1pt]\small Dept. of Cyber Security | Air University Islamabad --- Page \thepage}
+\lhead{\headingfont\footnotesize\color{AccentBlue}\textbf{KOOPA} \textbar\ \color{DarkGrey}Cyber Threat Intelligence}
+\rhead{\headingfont\footnotesize\color{DarkGrey}Final Report}
+\newcommand{\reportfooter}{%
+  \begingroup\setlength{\fboxsep}{0pt}%
+  \colorbox{AccentBlue}{%
+    \parbox[c][0.42cm][c]{\textwidth}{%
+      \headingfont\scriptsize\color{white}%
+      \hspace{7pt}KOOPA \textbar\ EXTERNAL THREAT EXPOSURE \& CTI PLATFORM\hfill PAGE \thepage\ / \pageref*{LastPage}\hspace{7pt}}}%
+  \endgroup}
+\cfoot{\reportfooter}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{PrimaryEmerald!72}\leaders\hrule height 0.9pt\hfill}}
+\fancypagestyle{plain}{\fancyhf{}\cfoot{\reportfooter}\renewcommand{\headrulewidth}{0pt}}
 
-% ============================================================
-% Section Styling
-% ============================================================
-\newcommand{\mysection}[1]{%
-  \refstepcounter{section}%
-  \addcontentsline{toc}{section}{\thesection.\ #1}%
-  \vspace{8pt}
-  \noindent\colorbox{KDark}{%
-    \parbox[c]{\dimexpr\linewidth-2\fboxsep\relax}{%
-      \vspace{7pt}\hspace{8pt}\color{white}\bfseries\Large \thesection.\ #1\vspace{7pt}
-    }%
-  }\par
-  \noindent\textcolor{KGold}{\rule{\linewidth}{2pt}}
-  \vspace{6pt}
-}
+\captionsetup{font={footnotesize,sf},labelfont={bf,color=AccentBlue},skip=4pt}
 
-\titleformat{\subsection}
-  {\Large\bfseries\color{KBlue}}{}{0em}{}
-  [\vspace{-2pt}\textcolor{KGold}{\rule{\linewidth}{1pt}}]
+% ---------------- Boxes in the navy-teal style ----------------
+\tcbset{koopabox/.style={enhanced, breakable, sharp corners, boxrule=0.8pt,
+  fonttitle=\headingfont\small\bfseries, left=6pt, right=6pt, top=5pt, bottom=5pt}}
+\newtcolorbox{resultbox}[1]{koopabox, colback=PastelMint, colframe=PrimaryEmerald,
+  colbacktitle=PrimaryEmerald, coltitle=white, title={#1}}
+\newtcolorbox{keyfindingbox}[1][]{koopabox, colback=PastelLavender, colframe=AccentBlue,
+  colbacktitle=AccentBlue, coltitle=white, #1}
+\newtcolorbox{notebox}[1][]{koopabox, colback=PastelButter, colframe=SoftGrey,
+  colbacktitle=SoftGrey, coltitle=AccentBlue, title=Note, #1}
+\newtcolorbox{taskrefbox}[1][]{enhanced, breakable, sharp corners, colback=PastelRose,
+  colframe=PastelRose, boxrule=0pt, borderline west={2.5pt}{0pt}{DeepGreen},
+  left=8pt, right=6pt, top=4pt, bottom=4pt,
+  title={\headingfont\small\bfseries\color{DeepGreen}Diagram Explanation}, coltitle=DeepGreen,
+  colbacktitle=PastelRose, toptitle=2pt, bottomtitle=0pt, #1}
+\newtcolorbox{imagebox}[1][]{enhanced, sharp corners, colback=white, colframe=SoftGrey,
+  boxrule=0.6pt, center upper, #1}
+\newtcolorbox{commandbox}[1][]{enhanced, breakable, sharp corners, colback=AccentBlue,
+  colframe=AccentBlue, boxrule=0pt, borderline west={3pt}{0pt}{PrimaryEmerald},
+  coltext=white, left=8pt, top=5pt, bottom=5pt, #1}
 
-\titleformat{\subsubsection}
-  {\normalsize\bfseries\color{KGray}}{}{0em}{}
-
-% ============================================================
-% tcolorbox styles
-% ============================================================
-\newtcolorbox{taskbox}[1][]{
-  enhanced,breakable,colback=KLight,colframe=KBlue,
-  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KBlue},
-  arc=3pt,boxrule=1.2pt,title={#1}
-}
-\newtcolorbox{terminalbox}[1][]{
-  enhanced,breakable,colback=KDark,colframe=KPurple,
-  coltext=white,coltitle=white,fonttitle=\bfseries,
-  boxed title style={colback=KPurple},arc=3pt,boxrule=1.2pt,title={#1}
-}
-\newtcolorbox{infobox}[1][]{
-  enhanced,breakable,colback=KLightGold,colframe=KGold,
-  coltitle=KDark,fonttitle=\bfseries,arc=3pt,boxrule=1.2pt,title={#1}
-}
-\newtcolorbox{successbox}[1][]{
-  enhanced,breakable,colback=KLightGreen,colframe=KGreen,
-  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KGreen},
-  arc=3pt,boxrule=1.2pt,title={#1}
-}
-\newtcolorbox{warningbox}[1][]{
-  enhanced,breakable,colback=KLightRed,colframe=KRed,
-  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KRed},
-  arc=3pt,boxrule=1.2pt,title={#1}
-}
-\newtcolorbox{conceptbox}[1][]{
-  enhanced,breakable,colback=KLightTeal,colframe=KTeal,
-  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KTeal},
-  arc=3pt,boxrule=1.2pt,title={#1}
-}
-\newtcolorbox{critbox}[1][]{
-  enhanced,breakable,colback=KCritBg,colframe=KRed,
-  coltitle=white,fonttitle=\bfseries,boxed title style={colback=KRed},
-  arc=3pt,boxrule=1.4pt,title={#1}
-}
-
-% ============================================================
-% Helpers
-% ============================================================
-\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
-\newcommand{\shot}[3]{%
-  \begin{figure}[H]
-  \centering
-  \IfFileExists{#1}{%
-    \fcolorbox{KBlue!40}{white}{\includegraphics[width=0.92\linewidth]{#1}}%
-  }{%
-    \fbox{\parbox{0.92\linewidth}{\centering Screenshot file not found: \texttt{\detokenize{#1}}}}%
-  }
-  \caption{#2}
-  \label{#3}
-  \end{figure}
-}
-
-% TikZ styles for diagrams
+% ---------- TikZ styles used by the diagrams ----------
 \tikzset{
-  box/.style={draw=KBlue, fill=white, rounded corners=3pt, line width=0.7pt,
-              align=center, font=\scriptsize, minimum height=0.75cm, inner sep=3pt},
-  mod/.style={box, fill=KLightTeal, draw=KTeal},
-  core/.style={box, fill=KLight, draw=KBlue, font=\scriptsize\bfseries},
-  ext/.style={box, fill=KLightGold, draw=KGold},
-  data/.style={box, fill=gray!8, draw=KGray},
-  layer/.style={draw=#1, rounded corners=6pt, line width=0.8pt, fill=#1!6, inner sep=7pt},
-  layertitle/.style={font=\scriptsize\bfseries, text=#1, fill=white, inner sep=2pt, anchor=west},
-  flow/.style={-{Stealth[length=2.2mm]}, line width=0.8pt, KDark},
-  usecase/.style={ellipse, draw=KBlue, fill=KLight, line width=0.7pt, align=center,
-                  font=\scriptsize, minimum width=4.2cm, minimum height=0.85cm, inner sep=1pt},
+  stage/.style={draw=au_blue, fill=light_blue_bg, rounded corners=3pt, align=center,
+                minimum height=1.25cm, text width=2.7cm, font=\footnotesize, inner sep=3pt},
+  novel/.style={stage, draw=au_gold, fill=light_gold_bg, line width=1pt},
+  io/.style={stage, draw=dark_gray, fill=light_gray_bg},
+  decision/.style={draw=au_blue, fill=light_blue_bg, diamond, aspect=2.3, align=center,
+                   font=\footnotesize, inner sep=1pt, text width=2.0cm},
+  flow/.style={-{Stealth[length=2.2mm]}, thick, color=dark_blue},
+  tag/.style={font=\scriptsize\itshape, color=dark_gray},
+  layer/.style={draw=#1, dashed, rounded corners=4pt, inner sep=6pt},
+  layertitle/.style={font=\scriptsize\bfseries, color=#1, anchor=south west},
+  usecase/.style={ellipse, draw=au_blue, fill=light_blue_bg, align=center, font=\footnotesize,
+                  minimum width=4.4cm, minimum height=0.85cm, inner sep=1pt},
   actor/.pic={
-    \draw[KDark, line width=0.9pt] (0,0.62) circle (0.17);
-    \draw[KDark, line width=0.9pt] (0,0.45) -- (0,0.02);
-    \draw[KDark, line width=0.9pt] (-0.28,0.32) -- (0.28,0.32);
-    \draw[KDark, line width=0.9pt] (0,0.02) -- (-0.22,-0.32);
-    \draw[KDark, line width=0.9pt] (0,0.02) -- (0.22,-0.32);
-  }
+    \draw[dark_blue, thick] (0,0.62) circle (0.17);
+    \draw[dark_blue, thick] (0,0.45) -- (0,0) (-0.28,0.3) -- (0.28,0.3)
+      (0,0) -- (-0.22,-0.38) (0,0) -- (0.22,-0.38);
+  },
 }
+
+\newcommand{\diagramcaption}[3]{%
+  \caption{#1}\label{#2}
+  \begin{taskrefbox}\small #3\end{taskrefbox}}
+
+
+
+% ---------------- Report content macros (same structure, team theme) ----------------
+\newcommand{\mysection}[1]{\reportsection{}{#1}}
+\colorlet{KDark}{AccentBlue}
+\colorlet{KBlue}{DeepGreen}
+\colorlet{KTeal}{PrimaryEmerald}
+\colorlet{KGold}{DeepGreen}
+\colorlet{KGray}{DarkGrey}
+\colorlet{KGreen}{SageGreen}
+\colorlet{KRed}{AccentBlue}
+\colorlet{KLight}{PastelButter}
+\colorlet{KLightTeal}{PastelMint}
+\colorlet{KLightGold}{PastelLavender}
+\newtcolorbox{taskbox}[1][]{koopabox, colback=PastelMint, colframe=PrimaryEmerald,
+  colbacktitle=PrimaryEmerald, coltitle=white, title={#1}}
+\newtcolorbox{conceptbox}[1][]{koopabox, colback=PastelMint, colframe=PrimaryEmerald,
+  colbacktitle=PrimaryEmerald, coltitle=white, title={#1}}
+\newtcolorbox{successbox}[1][]{koopabox, colback=PastelMint, colframe=PrimaryEmerald,
+  colbacktitle=PrimaryEmerald, coltitle=white, title={#1}}
+\newtcolorbox{critbox}[1][]{koopabox, colback=PastelLavender, colframe=AccentBlue,
+  colbacktitle=AccentBlue, coltitle=white, title={#1}}
+\newtcolorbox{infobox}[1][]{koopabox, colback=PastelButter, colframe=SoftGrey,
+  colbacktitle=SoftGrey, coltitle=AccentBlue, title={#1}}
+
+% TikZ styles for the KOOPA diagrams
+\tikzset{
+  box/.style={draw=AccentBlue, fill=white, rounded corners=3pt, line width=0.7pt,
+              align=center, font=\scriptsize, minimum height=0.75cm, inner sep=3pt},
+  mod/.style={box, fill=PastelMint, draw=PrimaryEmerald},
+  core/.style={box, fill=PastelLavender, draw=AccentBlue, font=\scriptsize\bfseries},
+  ext/.style={box, fill=PastelButter, draw=SoftGrey},
+  data/.style={box, fill=PastelPeach, draw=DarkGrey},
+  layer/.style={draw=#1, rounded corners=6pt, line width=0.8pt, fill=#1!5, inner sep=7pt, solid},
+  layertitle/.style={font=\scriptsize\bfseries, text=#1, fill=white, inner sep=2pt, anchor=west},
+  flow/.style={-{Stealth[length=2.2mm]}, line width=0.8pt, AccentBlue},
+  usecase/.style={ellipse, draw=PrimaryEmerald, fill=PastelMint, line width=0.7pt, align=center,
+                  font=\scriptsize, minimum width=4.2cm, minimum height=0.85cm, inner sep=1pt},
+}
+
 
 \begin{document}
-\sloppy
 
-% ============================================================
-% Title Page
-% ============================================================
+% ---------------- COVER ----------------
 \begin{titlepage}
-\centering
-\noindent\colorbox{KDark}{%
-  \parbox[c][1.8cm][c]{\textwidth}{\centering
-  {\Large\bfseries\color{white} AIR UNIVERSITY, ISLAMABAD}\\[3pt]
-  {\normalsize\color{white} Department of Cyber Security}}}
-
-\vspace{0.2cm}
-\textcolor{KGold}{\rule{\textwidth}{2pt}}
-\vspace{0.7cm}
-{\fontsize{26}{32}\selectfont\bfseries\color{KBlue} CYBER THREAT INTELLIGENCE}\\[6pt]
-{\fontsize{18}{24}\selectfont\bfseries\color{KGray} FINAL PROJECT DOCUMENTATION}\\[8pt]
-{\fontsize{34}{40}\selectfont\bfseries\color{KGold} KOOPA}\\[4pt]
-{\Large\bfseries\color{KGray} AI-Powered External Threat Exposure \&\\ Cyber Threat Intelligence Platform}
-
-\vspace{0.7cm}
-\begin{tikzpicture}
-\node[
-draw=KBlue,
-line width=1.2pt,
-fill=KBlue!10,
-rounded corners=6pt,
-minimum width=0.92\textwidth,
-inner sep=10pt
-] (box) {
-\begin{minipage}{0.86\textwidth}
-\color{KGray}\large\bfseries
-Group Member Name: Muhammad Huzaifa (241110)\\
-Group Member Name: Eman Sajid (242353)\\
-Group Member Name: Hammad Farid (242355)\\
-Submitted To: Ms. Maila Zahra\\
-Course: Cyber Threat Intelligence\\
-Semester: Fall 2026\\
-Submission Date: December 2026\\
-Phase: \reportphase\ --- Project Documentation
-\end{minipage}
-};
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[AccentBlue]
+    ([xshift=-4.55cm]current page.north east) --
+    ([xshift=-1.55cm]current page.north east) --
+    ([xshift=-1.55cm,yshift=-3.85cm]current page.north east) --
+    ([xshift=-3.05cm,yshift=-5.35cm]current page.north east) --
+    ([xshift=-4.55cm,yshift=-3.85cm]current page.north east) -- cycle;
+  \fill[PrimaryEmerald]
+    ([xshift=-1.18cm,yshift=-2.15cm]current page.north east) --
+    ([xshift=-0.42cm,yshift=-2.88cm]current page.north east) --
+    ([xshift=-0.42cm,yshift=-7.20cm]current page.north east) --
+    ([xshift=-1.22cm,yshift=-8.03cm]current page.north east) --
+    ([xshift=-1.22cm,yshift=-4.12cm]current page.north east) --
+    ([xshift=-2.78cm,yshift=-5.67cm]current page.north east) --
+    ([xshift=-3.48cm,yshift=-4.97cm]current page.north east) -- cycle;
+  \fill[DeepGreen]
+    ([xshift=-4.73cm,yshift=-3.63cm]current page.north east) --
+    ([xshift=-3.92cm,yshift=-4.42cm]current page.north east) --
+    ([xshift=-3.92cm,yshift=-5.95cm]current page.north east) --
+    ([xshift=-0.52cm,yshift=-9.35cm]current page.north east) --
+    ([xshift=-1.38cm,yshift=-10.23cm]current page.north east) --
+    ([xshift=-4.73cm,yshift=-6.88cm]current page.north east) -- cycle;
+  \fill[AccentBlue]
+    ([xshift=-3.60cm,yshift=-5.25cm]current page.north east) --
+    ([xshift=-2.80cm,yshift=-6.04cm]current page.north east) --
+    ([xshift=-2.80cm,yshift=-7.28cm]current page.north east) --
+    ([xshift=-0.62cm,yshift=-9.47cm]current page.north east) --
+    ([xshift=-0.62cm,yshift=-15.72cm]current page.north east) --
+    ([xshift=-1.37cm,yshift=-16.48cm]current page.north east) --
+    ([xshift=-3.60cm,yshift=-13.50cm]current page.north east) --
+    ([xshift=-3.60cm,yshift=-7.50cm]current page.north east) -- cycle;
+  \fill[PastelMint]
+    (current page.south west) rectangle ([yshift=0.72cm]current page.south east);
+  \fill[PrimaryEmerald]
+    (current page.south west) rectangle ([xshift=4.2cm,yshift=0.12cm]current page.south west);
+  \fill[AccentBlue]
+    ([xshift=4.2cm]current page.south west) rectangle ([yshift=0.12cm]current page.south east);
 \end{tikzpicture}
 
+\raggedright
+\vspace*{0.20cm}
+% Air University logo (au_logo.png must be in the same folder as this .tex file)
+\vspace*{0.4cm}
+\IfFileExists{au_logo.png}{\includegraphics[width=0.30\textwidth,keepaspectratio]{au_logo.png}}{}\par
+\vspace{1.6cm}
+{\headingfont\fontsize{20}{23}\selectfont\bfseries\color{PrimaryEmerald}CYBER THREAT INTELLIGENCE\par}
+\vspace{0.1cm}
+{\headingfont\fontsize{44}{46}\selectfont\bfseries\color{AccentBlue}KOOPA\par}
+\vspace{0.1cm}
+\begin{minipage}{0.70\textwidth}
+{\raggedright\hyphenpenalty=10000\headingfont\fontsize{15}{18}\selectfont\bfseries\color{DarkGrey}AI-Powered External Threat Exposure \& Cyber Threat Intelligence Platform\par}
+\end{minipage}\par
+\vspace{0.36cm}
+{\color{PrimaryEmerald}\rule{0.58\textwidth}{2.2pt}\par}
+\vspace{0.34cm}
+
+\begin{minipage}{0.66\textwidth}
+{\headingfont\fontsize{16}{19}\selectfont\bfseries\color{AccentBlue}
+BS Cyber Security\par}
+\vspace{0.05cm}
+{\headingfont\large\color{DarkGrey}Final Project Report \textbar\ CTI\par}
+\end{minipage}
+
+\vspace{0.52cm}
+{\setlength{\fboxrule}{0.8pt}\setlength{\fboxsep}{7pt}%
+\fcolorbox{PrimaryEmerald}{PastelMint}{\parbox{0.68\textwidth}{
+\begin{tabularx}{\linewidth}{>{\headingfont\bfseries\leavevmode\color{AccentBlue}}L{0.30\linewidth}Y}
+Submitted to: & Ms. Maila Zahra \\
+Submitted by: & Eman Sajid (242353) \newline Muhammad Huzaifa (241110) \newline Hammad Farid (242355) \\
+Course & Cyber Threat Intelligence \\
+Topic & External threat exposure: brand abuse, attack surface, leaked identities, dark web and fraud on one CTI graph \\
+\end{tabularx}
+}}}
+
 \vfill
-\begin{warningbox}
-\centering\small\bfseries
-This project is designed for defensive security purposes only. KOOPA reads public sources and data supplied by the organisation itself. Active scanning runs only on domains the owner has authorised, and takedowns run in dry-run mode unless a human approves them.
-\end{warningbox}
+\begin{minipage}{0.66\textwidth}
+{\headingfont\bfseries\color{AccentBlue}Department of Cyber Security\par}
+{\color{DarkGrey}Air University, Islamabad\par}
+\vspace{0.13cm}
+{\headingfont\small\bfseries\color{PrimaryEmerald}DECEMBER 2026\par}
+\end{minipage}
+\vspace{0.35cm}
 \end{titlepage}
+
+\pagenumbering{arabic}
+\setcounter{page}{2}
+\thispagestyle{fancy}
 
 % ============================================================
 % Abstract
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Abstract}
 Many attacks on banks and fintechs start outside the network perimeter: lookalike phishing domains with valid certificates, fake mobile apps, social-media accounts that copy the brand, employee passwords stolen by infostealer malware, and company names posted on ransomware leak sites. The intelligence needed to see these threats exists, but it is spread across separate tools for brand protection, attack surface management, identity monitoring and dark-web monitoring. Analysts link the pieces by hand, and cyber and fraud teams work in silos.
 
@@ -240,14 +329,14 @@ The finished system runs as 41 containers in one Docker Compose deployment. On t
 % ============================================================
 % TOC
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Table of Contents}
-\begingroup\setstretch{1.0}\tableofcontents\endgroup
+\makeatletter\@starttoc{toc}\makeatother
 
 % ============================================================
 % Introduction
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Introduction}
 
 \subsection{Background}
@@ -280,7 +369,7 @@ KOOPA is designed as a layered, integrated architecture around one CTI core:
 % ============================================================
 % Literature Review
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Literature Review}
 Attackers register lookalike domains at scale. Agten et al.\ showed that typosquatting abuse is persistent over many months~\cite{ref1}, Kintis et al.\ found combosquatting (for example \textit{brand-login.com}) even more common~\cite{ref2}, and Quinkert et al.\ showed that defensive registrations cover only a few homograph variants~\cite{ref3}. Koide et al.\ used a language model to detect generated squatting domains that do not contain the brand name at all~\cite{ref4}.
 
@@ -288,16 +377,16 @@ Certificate Transparency (CT) logs give an early view of new domains. Fasllija e
 
 \subsection{Comparative Analysis of Prior Work}
 \rowcolors{2}{KLight}{white}
-{\small
+{\small\setlength{\tabcolsep}{4pt}
 \begin{longtable}{p{2.4cm}p{2.7cm}p{2.2cm}p{2.0cm}p{2.2cm}p{2.2cm}}
 \toprule
 \rowcolor{KBlue!15}
-\textbf{Author/Year} & \textbf{Method/Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
+\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
 \midrule
 \endfirsthead
 \toprule
 \rowcolor{KBlue!15}
-\textbf{Author/Year} & \textbf{Method/Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
+\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
 \midrule
 \endhead
 Agten et al. (2015)~\cite{ref1} & Longitudinal typosquatting measurement & Domain crawling, DNS & Typosquats of popular sites & Shows abuse is persistent & Typosquatting only \\
@@ -322,7 +411,7 @@ The reviewed work is strong in isolated areas, but each study covers one data so
 % ============================================================
 % Methodology
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Methodology}
 
 \subsection{KOOPA Component Design and Integration}
@@ -444,7 +533,7 @@ The reviewed work is strong in isolated areas, but each study covers one data so
 % ============================================================
 % Use Case Diagram
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Use Case Diagram + Description}
 
 \begin{figure}[H]
@@ -526,7 +615,7 @@ The reviewed work is strong in isolated areas, but each study covers one data so
 % ============================================================
 % Test Cases
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Test Cases}
 \rowcolors{2}{KLight}{white}
 {\small
@@ -559,7 +648,7 @@ TC-11 & Takedown safety & Takedown request on a finding & Request created in dry
 % ============================================================
 % Market Value
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Market Value}
 
 \subsection{Target Users}
@@ -590,7 +679,7 @@ KOOPA & Open Source & LLM analyst with citations & Free (self-hosted) & Yes --- 
 % ============================================================
 % Gantt Chart
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Gantt Chart}
 \begin{figure}[H]
 \centering
@@ -624,7 +713,7 @@ The CTI core was built first because every module depends on it. The modules wer
 % ============================================================
 % Results and Conclusion
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Results \& Conclusion}
 
 \subsection{Expected Outcomes}
@@ -647,7 +736,7 @@ The plan was then carried through to a working system: the core, all nine module
 % ============================================================
 % References
 % ============================================================
-\newpage
+\reportbreak
 \mysection{References}
 \begingroup
 \renewcommand{\section}[2]{}
@@ -672,13 +761,13 @@ The plan was then carried through to a working system: the core, all nine module
 % ============================================================
 % Appendix
 % ============================================================
-\newpage
+\reportbreak
 \mysection{Appendix}
 
 \subsection{Appendix A: Tool API Summary Table}
 \rowcolors{2}{KLight}{white}
 {\small
-\begin{longtable}{p{2.3cm}p{2.0cm}p{3.9cm}p{2.6cm}p{2.4cm}}
+\setlength{\tabcolsep}{4pt}\begin{longtable}{p{2.6cm}p{2.0cm}p{4.3cm}p{2.8cm}p{2.6cm}}
 \toprule
 \rowcolor{KBlue!15}
 \textbf{Tool} & \textbf{API Type} & \textbf{Endpoint} & \textbf{Authentication} & \textbf{Rate Limit} \\
@@ -694,7 +783,7 @@ TAXII 2.1 & REST/JSON & /taxii2/koopa/\allowbreak collections/\{id\}/\allowbreak
 certstream & WebSocket & certstream-server-go\allowbreak\ (local) & None (local) & Stream bound \\
 crt.sh & REST/JSON & /?q=\%.domain \allowbreak\&output=json & None & Public limits \\
 Hudson Rock & REST/JSON & Cavalier free OSINT API & None & Public limits \\
-HIBP & REST & /api/v3/breachedaccount & API key & Tier-based \\
+HIBP & REST & /api/v3/\allowbreak breachedaccount & API key & Tier-based \\
 GitHub & REST & /search/code & Token & 30 requests/min \\
 ransomware.live & REST/JSON & Recent victims API & None & Public limits \\
 VirusTotal & REST & /api/v3/domains, /urls, /ip\_addresses & API key & Public tier limits \\
