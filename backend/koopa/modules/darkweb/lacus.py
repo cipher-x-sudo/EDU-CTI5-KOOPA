@@ -48,10 +48,13 @@ class LacusClient:
         self.client = client
 
     async def capture(self, target: str) -> Capture:
-        if self.client is not None:
-            return await self._capture(self.client, target)
-        async with httpx.AsyncClient(timeout=30) as c:
-            return await self._capture(c, target)
+        try:
+            if self.client is not None:
+                return await self._capture(self.client, target)
+            async with httpx.AsyncClient(timeout=30) as c:
+                return await self._capture(c, target)
+        except httpx.TransportError as exc:  # Lacus down/slow, not the page
+            raise LacusBusy(f"Lacus not reachable: {type(exc).__name__}") from exc
 
     async def _wait_for_room(self, c: httpx.AsyncClient, deadline: float) -> None:
         # Lacus keeps running captures their caller gave up on; enqueueing on top of a

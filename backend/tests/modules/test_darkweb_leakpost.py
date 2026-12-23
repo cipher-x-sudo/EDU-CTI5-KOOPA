@@ -180,6 +180,19 @@ async def test_lacus_client_polls_until_done():
     assert (cap.png, cap.html, cap.final_url) == (PNG, "<p>hi</p>", "http://abc.onion/home")
 
 
+async def test_lacus_client_down_is_busy_not_unreachable():
+    from koopa.modules.darkweb.lacus import LacusBusy, LacusClient
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("")
+
+    c = LacusClient(
+        "http://lacus:7100", client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    )
+    with pytest.raises(LacusBusy):
+        await c.capture("http://abc.onion/")
+
+
 async def test_lacus_client_waits_while_queue_is_full():
     from koopa.modules.darkweb.lacus import LacusBusy, LacusClient
 
