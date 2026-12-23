@@ -67,7 +67,7 @@ database, create the superadmin, an organisation and an org-admin user, enable t
 you want (put their API keys in Cortex), then create an API key for that user and set
 `KOOPA_CORTEX_API_KEY`. KOOPA reaches it at `http://cortex:9001` (`KOOPA_CORTEX_URL`).
 URL, IP and hash triage run up to `KOOPA_CORTEX_MAX_ANALYZERS` (15) enabled analyzers for the
-data type, wait up to `KOOPA_CORTEX_WAIT` (120 s), and read each report's taxonomy levels;
+data type, wait up to `KOOPA_CORTEX_WAIT` (45 s; slower analyzers count as failed), and read each report's taxonomy levels;
 like IntelOwl, it scores only when two analyzers flag the value.
 
 ## Related collectors

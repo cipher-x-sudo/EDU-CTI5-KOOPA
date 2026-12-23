@@ -92,7 +92,7 @@ class TriageSettings(BaseSettings):
         default=None,
         validation_alias=AliasChoices("cortex_api_key", "KOOPA_CORTEX_API_KEY"),
     )
-    cortex_wait: float = 120.0  # seconds each analyzer job may take
+    cortex_wait: float = 45.0  # seconds each analyzer job may take (they run in parallel)
     cortex_max_analyzers: int = 15
     http_timeout: float = 15.0
     cache_dir: str = Field(default_factory=lambda: str(Path.home() / ".cache" / "koopa" / "triage"))
