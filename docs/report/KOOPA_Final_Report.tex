@@ -453,74 +453,73 @@ Response and interface & Alerts, cases, takedown requests (dry run by default), 
 \textbf{Step 10:} Detection rules are generated and intelligence is shared to MISP and OpenCTI.
 \end{taskbox}
 
-\begin{sidewaysfigure}
+\begin{figure}[H]
 \centering
 \resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[x=1cm,y=1cm]
-  % ---------- External sources (left)
-  \foreach \t [count=\i] in {CT logs \& new domains,Phishing feeds \& dorks,DNS / RDAP / TLS,Stealer logs \& HIBP,Ransomware leak sites,Onion sites (Tor),Telegram channels,App stores \& social} {
-    \node[ext, text width=2.9cm] (s\i) at (0,9.4-\i*1.0) {\t};
+  % ---------- External sources (left column)
+  \foreach \t [count=\i] in {CT logs \&\\new domains,Phishing feeds\\\& dorks,DNS / RDAP\\/ TLS,Stealer logs\\\& HIBP,Ransomware\\leak sites,Onion sites\\(Tor),Telegram\\channels,App stores\\\& social} {
+    \node[ext, text width=2.4cm, minimum height=0.95cm] (s\i) at (0,13.1-\i*1.38) {\t};
   }
-  \begin{scope}[on background layer]
-    \node[layer=KGold, fit=(s1)(s8)] (src) {};
-  \end{scope}
+  \begin{scope}[on background layer]\node[layer=KGold, fit=(s1)(s8)] (src) {};\end{scope}
   \node[layertitle=KGold] at ([yshift=1pt]src.north west) {External sources};
 
-  % ---------- Interface (top)
-  \node[box, text width=2.6cm] (i1) at (5.6,9.3) {Web dashboard\\/app on port 8010};
-  \node[box, text width=2.6cm] (i2) at (8.7,9.3) {REST API\\(RBAC roles)};
-  \node[box, text width=2.6cm] (i3) at (11.8,9.3) {CLI, alerts,\\takedowns};
+  % ---------- Interface
+  \foreach \t/\x [count=\i] in {{Web dashboard\\/app, port 8010}/5.3, {REST API\\(RBAC roles)}/8.3, {CLI, alerts,\\takedowns}/11.3} {
+    \node[box, text width=2.4cm, minimum height=0.95cm] (i\i) at (\x,12.4) {\t};
+  }
   \begin{scope}[on background layer]\node[layer=KBlue, fit=(i1)(i3)] (ifl) {};\end{scope}
   \node[layertitle=KBlue] at ([yshift=1pt]ifl.north west) {Interface};
 
-  % ---------- Modules
-  \foreach \t/\x/\y [count=\i] in {Exposure/4.7/7.2, Attack Surface/6.85/7.2, Identity/9.0/7.2, Dark Web/11.15/7.2, Fraud/13.3/7.2,
-                                   Triage/5.75/6.1, AI Analyst/7.95/6.1, Detection/10.15/6.1, AI Threats/12.35/6.1} {
-    \node[mod, text width=1.75cm] (m\i) at (\x,\y) {\t};
+  % ---------- Modules (3 x 3)
+  \foreach \t/\x/\y [count=\i] in {Exposure/5.3/10.2, Attack Surface/8.3/10.2, Identity/11.3/10.2,
+                                   Dark Web/5.3/9.2, Fraud/8.3/9.2, Triage/11.3/9.2,
+                                   AI Analyst/5.3/8.2, Detection/8.3/8.2, AI Threats/11.3/8.2} {
+    \node[mod, text width=2.4cm] (m\i) at (\x,\y) {\t};
   }
-  \begin{scope}[on background layer]\node[layer=KTeal, fit=(m1)(m5)(m6)(m9)] (mdl) {};\end{scope}
+  \begin{scope}[on background layer]\node[layer=KTeal, fit=(m1)(m9)] (mdl) {};\end{scope}
   \node[layertitle=KTeal] at ([yshift=1pt]mdl.north west) {Modules (9)};
 
-  % ---------- CTI core
-  \node[core, text width=2.3cm] (c1) at (5.0,3.9) {8-stage pipeline\\(2 workers)};
-  \node[core, text width=2.3cm] (c2) at (7.75,3.9) {Asset matcher\\+ risk engine};
-  \node[core, text width=2.3cm] (c3) at (10.5,3.9) {STIX 2.1\\entity graph};
-  \node[core, text width=2.3cm] (c4) at (13.25,3.9) {Findings, cases,\\campaigns};
+  % ---------- CTI core (2 x 2)
+  \node[core, text width=3.6cm, minimum height=0.95cm] (c1) at (6.3,6.0) {8-stage pipeline (2 workers)};
+  \node[core, text width=3.6cm, minimum height=0.95cm] (c2) at (10.3,6.0) {Asset matcher + risk engine};
+  \node[core, text width=3.6cm, minimum height=0.95cm] (c3) at (6.3,4.85) {STIX 2.1 entity graph};
+  \node[core, text width=3.6cm, minimum height=0.95cm] (c4) at (10.3,4.85) {Findings, cases, campaigns};
   \begin{scope}[on background layer]\node[layer=KBlue, fit=(c1)(c4)] (core) {};\end{scope}
   \node[layertitle=KBlue] at ([yshift=1pt]core.north west) {CTI core};
 
-  % ---------- Data
-  \node[data, text width=2.3cm] (d1) at (5.0,1.6) {PostgreSQL 16\\+ row-level security};
-  \node[data, text width=2.3cm] (d2) at (7.75,1.6) {Redis Streams\\(event bus)};
-  \node[data, text width=2.3cm] (d3) at (10.5,1.6) {MinIO\\(evidence)};
-  \node[data, text width=2.3cm] (d4) at (13.25,1.6) {OpenSearch\\(search)};
+  % ---------- Data layer (2 x 2)
+  \node[data, text width=3.6cm] (d1) at (6.3,2.75) {PostgreSQL 16 + RLS};
+  \node[data, text width=3.6cm] (d2) at (10.3,2.75) {Redis Streams (event bus)};
+  \node[data, text width=3.6cm] (d3) at (6.3,1.75) {MinIO (evidence)};
+  \node[data, text width=3.6cm] (d4) at (10.3,1.75) {OpenSearch (search)};
   \begin{scope}[on background layer]\node[layer=KGray, fit=(d1)(d4)] (data) {};\end{scope}
   \node[layertitle=KGray] at ([yshift=1pt]data.north west) {Data layer};
 
-  % ---------- Right side: integrations
-  \node[ext, text width=2.7cm] (e1) at (17.6,8.6) {Claude API /\\LiteLLM (LLM)};
-  \node[ext, text width=2.7cm] (e2) at (17.6,7.4) {IntelOwl, Cortex};
-  \node[ext, text width=2.7cm] (e3) at (17.6,6.2) {Obscura sandbox,\\Lacus, MobSF};
-  \node[ext, text width=2.7cm] (e4) at (17.6,5.0) {VirusTotal, URLScan,\\AbuseIPDB, Shodan};
+  % ---------- Right column: enrichment & AI, sharing
+  \node[ext, text width=2.5cm, minimum height=0.95cm] (e1) at (16.6,11.7) {Claude API /\\LiteLLM (LLM)};
+  \node[ext, text width=2.5cm, minimum height=0.95cm] (e2) at (16.6,10.3) {IntelOwl,\\Cortex};
+  \node[ext, text width=2.5cm, minimum height=0.95cm] (e3) at (16.6,8.9) {Obscura, Lacus,\\MobSF};
+  \node[ext, text width=2.5cm, minimum height=0.95cm] (e4) at (16.6,7.5) {VirusTotal, URLScan,\\AbuseIPDB, Shodan};
   \begin{scope}[on background layer]\node[layer=KGold, fit=(e1)(e4)] (enr) {};\end{scope}
   \node[layertitle=KGold] at ([yshift=1pt]enr.north west) {Enrichment \& AI};
 
-  \node[ext, text width=2.7cm] (x1) at (17.6,2.7) {MISP 2.5\\(KOOPA pushes)};
-  \node[ext, text width=2.7cm] (x2) at (17.6,1.5) {OpenCTI 7\\(pulls TAXII 2.1)};
+  \node[ext, text width=2.5cm, minimum height=0.95cm] (x1) at (16.6,4.0) {MISP 2.5\\(KOOPA pushes)};
+  \node[ext, text width=2.5cm, minimum height=0.95cm] (x2) at (16.6,2.6) {OpenCTI 7\\(pulls TAXII 2.1)};
   \begin{scope}[on background layer]\node[layer=KGreen, fit=(x1)(x2)] (shr) {};\end{scope}
   \node[layertitle=KGreen] at ([yshift=1pt]shr.north west) {Sharing};
 
   % ---------- Flows
-  \draw[flow] (src.east |- c1) -- node[above, font=\scriptsize]{collect} (core.west |- c1);
+  \draw[flow] (src.east |- core.west) -- node[above, font=\scriptsize]{collect} (core.west);
   \draw[flow, <->] (core.north) -- (mdl.south);
-  \draw[flow] (ifl.south |- mdl.north) -- (ifl.south);
+  \draw[flow] (mdl.north) -- (ifl.south);
   \draw[flow, <->] (core.south) -- (data.north);
   \draw[flow, <->] (mdl.east) -- (enr.west |- mdl.east);
-  \draw[flow] (core.east) -- ++(0.9,0) |- (shr.west);
+  \draw[flow] (core.east) -| ([xshift=-0.55cm]shr.west) -- (shr.west);
 \end{tikzpicture}}
 \caption{Architecture of KOOPA.}
 \label{fig:architecture}
-\end{sidewaysfigure}
+\end{figure}
 
 \begin{taskrefbox}\small
 Collectors bring external data into the CTI core, which matches it to each bank's assets, scores it and stores it in one graph (Figure~\ref{fig:architecture}). The nine modules build on the core, enrichment and AI services support triage and the AI analyst, and results are shared with MISP (push) and OpenCTI (TAXII pull). Analysts reach everything through the dashboard, REST API and CLI.
