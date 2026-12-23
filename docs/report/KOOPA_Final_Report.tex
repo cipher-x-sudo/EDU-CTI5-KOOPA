@@ -148,7 +148,7 @@
 \newtcolorbox{taskrefbox}[1][]{enhanced, breakable, sharp corners, colback=PastelRose,
   colframe=PastelRose, boxrule=0pt, borderline west={2.5pt}{0pt}{DeepGreen},
   left=8pt, right=6pt, top=4pt, bottom=4pt,
-  title={\headingfont\small\bfseries\color{DeepGreen}Diagram Explanation}, coltitle=DeepGreen,
+  title={\headingfont\small\bfseries\color{DeepGreen}Explanation}, coltitle=DeepGreen,
   colbacktitle=PastelRose, toptitle=2pt, bottomtitle=0pt, #1}
 \newtcolorbox{imagebox}[1][]{enhanced, sharp corners, colback=white, colframe=SoftGrey,
   boxrule=0.6pt, center upper, #1}
@@ -218,7 +218,7 @@
   layertitle/.style={font=\scriptsize\bfseries, text=#1, fill=white, inner sep=2pt, anchor=west},
   flow/.style={-{Stealth[length=2.2mm]}, line width=0.8pt, AccentBlue},
   usecase/.style={ellipse, draw=PrimaryEmerald, fill=PastelMint, line width=0.7pt, align=center,
-                  font=\scriptsize, minimum width=4.2cm, minimum height=0.85cm, inner sep=1pt},
+                  font=\footnotesize, minimum width=4.6cm, minimum height=0.9cm, inner sep=1pt},
 }
 
 
@@ -326,6 +326,10 @@ KOOPA is an open-source, AI-powered External Threat Exposure and Cyber Threat In
 
 The finished system runs as 41 containers in one Docker Compose deployment. On the demo database it tracks 9 bank workspaces and 318 monitored assets, and has produced 3,114 findings and 4,861 graph entities, including 26 critical and 138 high-severity findings. A case study on JazzCash, done with passive methods only, found live lookalike domains such as one that mentions the brand 98 times on a deposit and withdrawal page.
 
+\begin{keyfindingbox}[title={Scope and ethics}]
+KOOPA is built for defensive use only. It reads public sources and data supplied by the organisation itself. Active scanning runs only on domains the owner has authorised, takedowns run in dry-run mode unless a human approves them, and the JazzCash case study used passive methods only (RDAP records and one homepage request per domain).
+\end{keyfindingbox}
+
 % ============================================================
 % TOC
 % ============================================================
@@ -376,34 +380,29 @@ Attackers register lookalike domains at scale. Agten et al.\ showed that typosqu
 Certificate Transparency (CT) logs give an early view of new domains. Fasllija et al.\ classified CT certificates by phishing risk~\cite{ref5}, and Drichel et al.\ built an open pipeline for phishing classification on CT logs~\cite{ref6}. For threat reports, TTPDrill~\cite{ref7} and Extractor~\cite{ref8} extract attack behaviour with NLP, Legoy et al.~\cite{ref9} and LADDER~\cite{ref10} map reports to ATT\&CK techniques, and CTINexus builds CTI knowledge graphs with large language models~\cite{ref11}. MISP supports collaborative indicator sharing~\cite{ref12}, while STIX 2.1 and MITRE ATT\&CK provide the common vocabulary~\cite{ref13,ref14}.
 
 \subsection{Comparative Analysis of Prior Work}
-\rowcolors{2}{KLight}{white}
 {\small\setlength{\tabcolsep}{4pt}
-\begin{longtable}{p{2.4cm}p{2.7cm}p{2.2cm}p{2.0cm}p{2.2cm}p{2.2cm}}
-\toprule
-\rowcolor{KBlue!15}
-\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
-\midrule
+\begin{longtable}{|L{2.5cm}|L{2.9cm}|L{2.4cm}|L{2.4cm}|L{2.5cm}|L{2.5cm}|}
+\hline
+\rowcolor{TableHeader}
+\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\ \hline
 \endfirsthead
-\toprule
-\rowcolor{KBlue!15}
-\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\
-\midrule
+\hline
+\rowcolor{TableHeader}
+\textbf{Author/Year} & \textbf{Method / Approach} & \textbf{Tools Used} & \textbf{Dataset} & \textbf{Pros} & \textbf{Cons} \\ \hline
 \endhead
-Agten et al. (2015)~\cite{ref1} & Longitudinal typosquatting measurement & Domain crawling, DNS & Typosquats of popular sites & Shows abuse is persistent & Typosquatting only \\
-Kintis et al. (2017)~\cite{ref2} & Combosquatting measurement & Passive DNS analysis & Passive DNS and zone data & Covers brand + keyword domains & No live alerting \\
-Quinkert et al. (2019)~\cite{ref3} & Homograph domain measurement & Unicode confusables, DNS & Registered homograph domains & Covers IDN lookalikes & Homographs only \\
-Koide et al. (2023)~\cite{ref4} & Language model for generated squatting domains & Fine-tuned language model & CT logs, passive DNS & Finds domains without the brand name & Needs a trained model \\
-Fasllija et al. (2019)~\cite{ref5} & ML risk labels for CT certificates & Machine learning on CT data & CT log certificates & Near real time, low cost & Certificate features only \\
-Drichel et al. (2021)~\cite{ref6} & Phishing classification pipeline on CT logs & ML pipeline & Published CT data & Reproducible, code released & No brand context or correlation \\
-Husari et al. (2017)~\cite{ref7} & NLP extraction of threat actions & NLP, ontology & Public threat reports & Early automated TTP extraction & Rule-based, brittle \\
-Satvat et al. (2021)~\cite{ref8} & Attack behaviour graphs from reports & NLP pipeline & Public CTI reports & Produces behaviour graphs & Reports only \\
-Legoy et al. (2020)~\cite{ref9} & Report-to-ATT\&CK classification & Text classifiers & ATT\&CK-labelled reports & Simple and practical & Coarse, no IOCs \\
-Alam et al. (2023)~\cite{ref10} & Attack-pattern extraction (LADDER) & Transformer models & Annotated malware reports & Maps patterns to ATT\&CK & Needs labelled data \\
-Cheng et al. (2025)~\cite{ref11} & LLM-built CTI knowledge graphs (CTINexus) & Large language models & Threat reports & No large labelled set needed & No organisation or fraud context \\
-Wagner et al. (2016)~\cite{ref12} & Collaborative indicator sharing (MISP) & MISP platform & Shared IOC feeds & Open, widely adopted & No brand or exposure detection \\
-\bottomrule
+Agten et al. (2015)~\cite{ref1} & Longitudinal typosquatting measurement & Domain crawling, DNS & Typosquats of popular sites & Shows abuse is persistent & Typosquatting only \\ \hline
+Kintis et al. (2017)~\cite{ref2} & Combosquatting measurement & Passive DNS analysis & Passive DNS and zone data & Covers brand + keyword domains & No live alerting \\ \hline
+Quinkert et al. (2019)~\cite{ref3} & Homograph domain measurement & Unicode confusables, DNS & Registered homograph domains & Covers IDN lookalikes & Homographs only \\ \hline
+Koide et al. (2023)~\cite{ref4} & Language model for generated squatting domains & Fine-tuned language model & CT logs, passive DNS & Finds domains without the brand name & Needs a trained model \\ \hline
+Fasllija et al. (2019)~\cite{ref5} & ML risk labels for CT certificates & Machine learning on CT data & CT log certificates & Near real time, low cost & Certificate features only \\ \hline
+Drichel et al. (2021)~\cite{ref6} & Phishing classification pipeline on CT logs & ML pipeline & Published CT data & Reproducible, code released & No brand context or correlation \\ \hline
+Husari et al. (2017)~\cite{ref7} & NLP extraction of threat actions & NLP, ontology & Public threat reports & Early automated TTP extraction & Rule-based, brittle \\ \hline
+Satvat et al. (2021)~\cite{ref8} & Attack behaviour graphs from reports & NLP pipeline & Public CTI reports & Produces behaviour graphs & Reports only \\ \hline
+Legoy et al. (2020)~\cite{ref9} & Report-to-ATT\&CK classification & Text classifiers & ATT\&CK-labelled reports & Simple and practical & Coarse, no IOCs \\ \hline
+Alam et al. (2023)~\cite{ref10} & Attack-pattern extraction (LADDER) & Transformer models & Annotated malware reports & Maps patterns to ATT\&CK & Needs labelled data \\ \hline
+Cheng et al. (2025)~\cite{ref11} & LLM-built CTI knowledge graphs (CTINexus) & Large language models & Threat reports & No large labelled set needed & No organisation or fraud context \\ \hline
+Wagner et al. (2016)~\cite{ref12} & Collaborative indicator sharing (MISP) & MISP platform & Shared IOC feeds & Open, widely adopted & No brand or exposure detection \\ \hline
 \end{longtable}}
-\rowcolors{2}{}{}
 
 \subsection{Critical Gap Analysis}
 The reviewed work is strong in isolated areas, but each study covers one data source: squatting domains, CT logs, threat reports or indicator sharing. None links findings to an organisation's own assets, joins external exposure with leaked credentials and dark-web mentions, covers fraud indicators such as scam numbers and wallets, or supports Urdu and Roman-Urdu text. KOOPA fills this gap by putting all of these sources into one STIX-aligned graph, correlating them into campaigns, ranking them by risk, explaining them with an AI analyst that cites its evidence, and sharing them through open standards.
@@ -415,37 +414,30 @@ The reviewed work is strong in isolated areas, but each study covers one data so
 \mysection{Methodology}
 
 \subsection{KOOPA Component Design and Integration}
-\begin{conceptbox}
-\textbf{CTI core and tenancy:} STIX-aligned data model of assets, entities, relationships, findings and cases. Every tenant table uses PostgreSQL 16 row-level security, so one bank can never read another bank's data.
-
-\textbf{Event pipeline:} Redis Streams queue with two pipeline workers. Each event passes eight stages: collect, normalise, dedupe, enrich, match, correlate, score and act. Events that match no monitored asset are dropped before they reach the dashboard.
-
-\textbf{Risk engine:} Scores each finding as $100 \times \sqrt{\text{likelihood} \times \text{impact}} \times \sqrt{\text{confidence}}$ and maps the score to a severity level.
-
-\textbf{Graph engine:} Links entities that share infrastructure (favicon hash, phishing-kit hash, registrant, IP/ASN, Telegram bot token), finds paths and groups connected findings into campaigns and actor clusters.
-
-\textbf{Exposure:} CT log stream (certstream), newly registered domains, typosquats (dnstwist-style permutations), phishing feeds, Google dorks, news, fake-app finder, social-media impersonation and page checks.
-
-\textbf{Attack Surface:} Subdomain discovery, HTTP probing, TLS certificate checks, SPF/DKIM/DMARC checks, and nuclei scanning with CISA KEV and EPSS, only on authorised domains.
-
-\textbf{Identity:} Hudson Rock infostealer intelligence, stealer-log import, GitHub secret leaks and Have I Been Pwned lookups.
-
-\textbf{Dark Web:} Ransomware leak-site monitoring (ransomware.live, RansomLook), onion search, onion page capture with Lacus over Tor, keyword feeds and Telegram channels.
-
-\textbf{Fraud:} Phishing-as-a-service tracking, scam-report import and Telegram scam channels, with Urdu and Roman-Urdu support.
-
-\textbf{Triage:} Automatic and on-demand enrichment with IntelOwl, Cortex, VirusTotal, URLScan, AbuseIPDB, Shodan, Google Safe Browsing and abuse.ch; suspect sites open only in the Obscura sandbox browser.
-
-\textbf{AI Analyst:} An LLM (Claude, or a local model through LiteLLM) with tool calls over the tenant's graph. Answers cite finding IDs; threat reports are turned into IOCs, ATT\&CK techniques and STIX bundles; daily briefings are generated.
-
-\textbf{AI Threats:} Scanner for malicious ML models (pickle, PyTorch zip, safetensors), malicious AI packages and prompt-injection tooling.
-
-\textbf{Detection:} Sigma rules generated from IOCs and TTPs, converted to KQL, SPL and Elastic queries, YARA rules, and an ATT\&CK coverage map.
-
-\textbf{Sharing:} STIX 2.1 export, a TAXII 2.1 server (pulled by OpenCTI, one connector per bank) and automatic MISP push. TLP:RED data never leaves the platform.
-
-\textbf{Response and interface:} Alerts, cases, takedown requests (dry run by default), a web dashboard at \texttt{/app} on port 8010, a REST API with owner, admin, analyst and viewer roles, and a CLI.
-\end{conceptbox}
+{\small
+\begin{longtable}{|L{3.4cm}|L{13.0cm}|}
+\hline
+\rowcolor{TableHeader}\textbf{Component} & \textbf{Function} \\ \hline
+\endfirsthead
+\hline
+\rowcolor{TableHeader}\textbf{Component} & \textbf{Function} \\ \hline
+\endhead
+CTI core and tenancy & STIX-aligned data model of assets, entities, relationships, findings and cases. Every tenant table uses PostgreSQL 16 row-level security, so one bank can never read another bank's data. \\ \hline
+Event pipeline & Redis Streams queue with two pipeline workers. Each event passes eight stages: collect, normalise, dedupe, enrich, match, correlate, score and act. Events that match no monitored asset are dropped before they reach the dashboard. \\ \hline
+Risk engine & Scores each finding as $100 \times \sqrt{\text{likelihood} \times \text{impact}} \times \sqrt{\text{confidence}}$ and maps the score to a severity level. \\ \hline
+Graph engine & Links entities that share infrastructure (favicon hash, phishing-kit hash, registrant, IP/ASN, Telegram bot token), finds paths and groups connected findings into campaigns and actor clusters. \\ \hline
+Exposure & CT log stream (certstream), newly registered domains, typosquats (dnstwist-style permutations), phishing feeds, Google dorks, news, fake-app finder, social-media impersonation and page checks. \\ \hline
+Attack Surface & Subdomain discovery, HTTP probing, TLS certificate checks, SPF/DKIM/DMARC checks, and nuclei scanning with CISA KEV and EPSS, only on authorised domains. \\ \hline
+Identity & Hudson Rock infostealer intelligence, stealer-log import, GitHub secret leaks and Have I Been Pwned lookups. \\ \hline
+Dark Web & Ransomware leak-site monitoring (ransomware.live, RansomLook), onion search, onion page capture with Lacus over Tor, keyword feeds and Telegram channels. \\ \hline
+Fraud & Phishing-as-a-service tracking, scam-report import and Telegram scam channels, with Urdu and Roman-Urdu support. \\ \hline
+Triage & Automatic and on-demand enrichment with IntelOwl, Cortex, VirusTotal, URLScan, AbuseIPDB, Shodan, Google Safe Browsing and abuse.ch; suspect sites open only in the Obscura sandbox browser. \\ \hline
+AI Analyst & An LLM (Claude, or a local model through LiteLLM) with tool calls over the tenant's graph. Answers cite finding IDs; threat reports are turned into IOCs, ATT\&CK techniques and STIX bundles; daily briefings are generated. \\ \hline
+AI Threats & Scanner for malicious ML models (pickle, PyTorch zip, safetensors), malicious AI packages and prompt-injection tooling. \\ \hline
+Detection & Sigma rules generated from IOCs and TTPs, converted to KQL, SPL and Elastic queries, YARA rules, and an ATT\&CK coverage map. \\ \hline
+Sharing & STIX 2.1 export, a TAXII 2.1 server (pulled by OpenCTI, one connector per bank) and automatic MISP push. TLP:RED data never leaves the platform. \\ \hline
+Response and interface & Alerts, cases, takedown requests (dry run by default), a web dashboard at \texttt{/app} on port 8010, a REST API with owner, admin, analyst and viewer roles, and a CLI. \\ \hline
+\end{longtable}}
 
 \subsection{End-to-End Workflow}
 \begin{taskbox}
@@ -526,9 +518,13 @@ The reviewed work is strong in isolated areas, but each study covers one data so
   \draw[flow, <->] (mdl.east) -- (enr.west |- mdl.east);
   \draw[flow] (core.east) -- ++(0.9,0) |- (shr.west);
 \end{tikzpicture}}
-\caption{KOOPA --- System Architecture. Collectors bring external data into the CTI core, which matches it to each bank's assets, scores it and stores it in one graph. Nine modules build on the core, enrichment and AI services support triage and the AI analyst, and results are shared with MISP and OpenCTI.}
+\caption{Architecture of KOOPA.}
 \label{fig:architecture}
 \end{sidewaysfigure}
+
+\begin{taskrefbox}\small
+Collectors bring external data into the CTI core, which matches it to each bank's assets, scores it and stores it in one graph (Figure~\ref{fig:architecture}). The nine modules build on the core, enrichment and AI services support triage and the AI analyst, and results are shared with MISP (push) and OpenCTI (TAXII pull). Analysts reach everything through the dashboard, REST API and CLI.
+\end{taskrefbox}
 
 % ============================================================
 % Use Case Diagram
@@ -573,9 +569,13 @@ The reviewed work is strong in isolated areas, but each study covers one data so
   \foreach \u in {u3,u6}                \draw[KDark] (6.1,4.5) -- (\u.east);
   \foreach \u in {u8}                   \draw[KDark] (6.1,1.9) -- (\u.east);
 \end{tikzpicture}}
-\caption{KOOPA --- Use Case Diagram. Analysts on the left monitor, triage, investigate, respond and generate rules. On the right, the workspace admin manages assets and access, external sources feed the collectors, AI and enrichment services support triage and the AI analyst, and MISP and OpenCTI receive shared intelligence.}
+\caption{Use case diagram of KOOPA.}
 \label{fig:usecase}
 \end{figure}
+
+\begin{taskrefbox}\small
+Analysts on the left monitor, triage, investigate, respond and generate rules. On the right, the workspace admin manages assets and access, external sources feed the collectors, AI and enrichment services support triage and the AI analyst, and MISP and OpenCTI receive shared intelligence.
+\end{taskrefbox}
 
 \begin{taskbox}[Use Case 1: Detect a Lookalike Phishing Domain]
 \textbf{Actor:} SOC/CTI Analyst, External Sources (CT logs), KOOPA (system)\\
@@ -617,33 +617,28 @@ The reviewed work is strong in isolated areas, but each study covers one data so
 % ============================================================
 \reportbreak
 \mysection{Test Cases}
-\rowcolors{2}{KLight}{white}
 {\small
-\begin{longtable}{p{1.3cm}p{3.0cm}p{3.3cm}p{5.2cm}p{1.3cm}}
-\toprule
-\rowcolor{KBlue!15}
-\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\
-\midrule
+\begin{longtable}{|L{1.4cm}|L{3.0cm}|L{3.4cm}|L{5.6cm}|L{1.4cm}|}
+\hline
+\rowcolor{TableHeader}
+\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\ \hline
 \endfirsthead
-\toprule
-\rowcolor{KBlue!15}
-\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\
-\midrule
+\hline
+\rowcolor{TableHeader}
+\textbf{Test Case ID} & \textbf{Description} & \textbf{Input} & \textbf{Expected Output} & \textbf{Status} \\ \hline
 \endhead
-TC-01 & Phishing URL becomes a finding & Event with a combosquat login URL of a registered bank domain & Asset matched; critical finding created; URL, domain and asset linked in the graph & Passed \\
-TC-02 & Lookalike permutation scan & A registered bank domain & Typo, homoglyph, TLD-swap and combosquat variants generated; registered ones resolved and reported & Passed \\
-TC-03 & Tenant isolation & Workspace B requests workspace A's findings & Empty result; row-level security blocks the read & Passed \\
-TC-04 & Duplicate event handling & Same event submitted twice & One finding, updated rather than duplicated; ``last seen'' and counters change & Passed \\
-TC-05 & Leaked credentials & Hudson Rock result for the bank's email domain & Identity finding created; credentials masked & Passed \\
-TC-06 & Ransomware leak-site match & Leak-site victim name equal to a brand asset & Dark-web finding linked to the ransomware group; duplicates merged & Passed \\
-TC-07 & Report to STIX & Threat report with defanged IOCs (\textit{hxxp}, \textit{[.]}) & IOCs re-fanged; valid STIX 2.1 bundle that parses back & Passed \\
-TC-08 & AI analyst with citations & ``Which campaigns target us this week?'' & Answer cites only the workspace's finding IDs; clear error if no LLM is configured & Passed \\
-TC-09 & Sigma rule generation & Critical finding with domain and URL IOCs & Valid Sigma YAML with ATT\&CK tags, converted to KQL and SPL & Passed \\
-TC-10 & MISP sharing & Findings of mixed TLP levels & MISP event built from shareable findings; TLP:RED excluded & Passed \\
-TC-11 & Takedown safety & Takedown request on a finding & Request created in dry-run mode; nothing sent without human approval & Passed \\
-\bottomrule
+TC-01 & Phishing URL becomes a finding & Event with a combosquat login URL of a registered bank domain & Asset matched; critical finding created; URL, domain and asset linked in the graph & Passed \\ \hline
+TC-02 & Lookalike permutation scan & A registered bank domain & Typo, homoglyph, TLD-swap and combosquat variants generated; registered ones resolved and reported & Passed \\ \hline
+TC-03 & Tenant isolation & Workspace B requests workspace A's findings & Empty result; row-level security blocks the read & Passed \\ \hline
+TC-04 & Duplicate event handling & Same event submitted twice & One finding, updated rather than duplicated; ``last seen'' and counters change & Passed \\ \hline
+TC-05 & Leaked credentials & Hudson Rock result for the bank's email domain & Identity finding created; credentials masked & Passed \\ \hline
+TC-06 & Ransomware leak-site match & Leak-site victim name equal to a brand asset & Dark-web finding linked to the ransomware group; duplicates merged & Passed \\ \hline
+TC-07 & Report to STIX & Threat report with defanged IOCs (\textit{hxxp}, \textit{[.]}) & IOCs re-fanged; valid STIX 2.1 bundle that parses back & Passed \\ \hline
+TC-08 & AI analyst with citations & ``Which campaigns target us this week?'' & Answer cites only the workspace's finding IDs; clear error if no LLM is configured & Passed \\ \hline
+TC-09 & Sigma rule generation & Critical finding with domain and URL IOCs & Valid Sigma YAML with ATT\&CK tags, converted to KQL and SPL & Passed \\ \hline
+TC-10 & MISP sharing & Findings of mixed TLP levels & MISP event built from shareable findings; TLP:RED excluded & Passed \\ \hline
+TC-11 & Takedown safety & Takedown request on a finding & Request created in dry-run mode; nothing sent without human approval & Passed \\ \hline
 \end{longtable}}
-\rowcolors{2}{}{}
 
 % ============================================================
 % Market Value
@@ -661,20 +656,16 @@ Phishing and brand-impersonation fraud keep growing with digital banking and mob
 Commercial external-threat and digital-risk platforms are priced for large enterprises. KOOPA is planned as open source (AGPL-3.0) and is self-hosted with Docker Compose, so data stays with the bank and the main costs are hosting and optional API keys. Free data sources are used wherever possible, and paid sources are optional.
 
 \subsection{Competitor Comparison}
-\rowcolors{2}{KLight}{white}
-\begin{tabularx}{\textwidth}{Y Y Y Y Y}
-\toprule
-\rowcolor{KBlue!15}
-\textbf{Product} & \textbf{Type} & \textbf{AI Integration} & \textbf{Price} & \textbf{Unified Platform} \\
-\midrule
-Recorded Future & Commercial & Yes & Enterprise quote & Partial \\
-ZeroFox & Commercial (DRP) & Partial & Enterprise quote & Partial \\
-OpenCTI & Open Source & Limited & Free & No (CTI store) \\
-MISP & Open Source & No & Free & No (sharing) \\
-KOOPA & Open Source & LLM analyst with citations & Free (self-hosted) & Yes --- exposure, identity, dark web and fraud in one graph \\
-\bottomrule
+\begin{tabularx}{\textwidth}{|Y|Y|Y|Y|Y|}
+\hline
+\rowcolor{TableHeader}
+\textbf{Product} & \textbf{Type} & \textbf{AI Integration} & \textbf{Price} & \textbf{Unified Platform} \\ \hline
+Recorded Future & Commercial & Yes & Enterprise quote & Partial \\ \hline
+ZeroFox & Commercial (DRP) & Partial & Enterprise quote & Partial \\ \hline
+OpenCTI & Open Source & Limited & Free & No (CTI store) \\ \hline
+MISP & Open Source & No & Free & No (sharing) \\ \hline
+KOOPA & Open Source & LLM analyst with citations & Free (self-hosted) & Yes --- exposure, identity, dark web and fraud in one graph \\ \hline
 \end{tabularx}
-\rowcolors{2}{}{}
 
 % ============================================================
 % Gantt Chart
@@ -683,14 +674,15 @@ KOOPA & Open Source & LLM analyst with citations & Free (self-hosted) & Yes --- 
 \mysection{Gantt Chart}
 \begin{figure}[H]
 \centering
+\resizebox{\linewidth}{!}{%
 \begin{tikzpicture}[x=0.78cm, y=-0.62cm]
   \foreach \w in {1,...,12} {
-    \node[font=\scriptsize\bfseries, text=KDark] at (\w-0.5,0) {W\w};
+    \node[font=\footnotesize\bfseries, text=KDark] at (\w-0.5,0) {W\w};
     \draw[gray!35] (\w-1,0.5) -- (\w-1,12.4);
   }
   \draw[gray!35] (12,0.5) -- (12,12.4);
   \newcommand{\task}[5]{%
-    \node[anchor=east, font=\scriptsize, text width=5.4cm, align=right] at (-0.2,#1) {#2};
+    \node[anchor=east, font=\footnotesize, text width=7.6cm, align=right] at (-0.2,#1) {#2};
     \fill[#5, rounded corners=1.5pt] (#3-1+0.06,#1-0.22) rectangle (#4-0.06,#1+0.22);}
   \task{1}{Requirements, literature and market research}{1}{1}{KBlue}
   \task{2}{Architecture and data model design}{1}{2}{KBlue}
@@ -703,12 +695,14 @@ KOOPA & Open Source & LLM analyst with citations & Free (self-hosted) & Yes --- 
   \task{9}{Web dashboard and alerts}{8}{11}{KGold}
   \task{10}{Testing, evaluation and JazzCash case study}{10}{11}{KGold}
   \task{11}{Documentation, report and final demo}{11}{12}{KGold}
-\end{tikzpicture}
-\caption{KOOPA --- Project Timeline Gantt Chart (twelve weeks).}
+\end{tikzpicture}}
+\caption{Project timeline of KOOPA (twelve weeks).}
 \label{fig:gantt}
 \end{figure}
 
+\begin{taskrefbox}\small
 The CTI core was built first because every module depends on it. The modules were then developed in parallel, followed by triage, sharing and the dashboard. The last weeks covered testing, the JazzCash case study, documentation and the final demonstration.
+\end{taskrefbox}
 
 % ============================================================
 % Results and Conclusion
@@ -765,59 +759,50 @@ The plan was then carried through to a working system: the core, all nine module
 \mysection{Appendix}
 
 \subsection{Appendix A: Tool API Summary Table}
-\rowcolors{2}{KLight}{white}
 {\small
-\setlength{\tabcolsep}{4pt}\begin{longtable}{p{2.6cm}p{2.0cm}p{4.3cm}p{2.8cm}p{2.6cm}}
-\toprule
-\rowcolor{KBlue!15}
-\textbf{Tool} & \textbf{API Type} & \textbf{Endpoint} & \textbf{Authentication} & \textbf{Rate Limit} \\
-\midrule
+\setlength{\tabcolsep}{4pt}\begin{longtable}{|L{2.9cm}|L{2.0cm}|L{5.0cm}|L{2.8cm}|L{2.6cm}|}
+\hline
+\rowcolor{TableHeader}
+\textbf{Tool} & \textbf{API Type} & \textbf{Endpoint} & \textbf{Authentication} & \textbf{Rate Limit} \\ \hline
 \endfirsthead
-\toprule
-\rowcolor{KBlue!15}
-\textbf{Tool} & \textbf{API Type} & \textbf{Endpoint} & \textbf{Authentication} & \textbf{Rate Limit} \\
-\midrule
+\hline
+\rowcolor{TableHeader}
+\textbf{Tool} & \textbf{API Type} & \textbf{Endpoint} & \textbf{Authentication} & \textbf{Rate Limit} \\ \hline
 \endhead
-KOOPA API & REST/JSON & /v1/findings, /v1/assets, /v1/cases & API key / session (RBAC) & Deployment policy \\
-TAXII 2.1 & REST/JSON & /taxii2/koopa/\allowbreak collections/\{id\}/\allowbreak objects/ & API key & Deployment policy \\
-certstream & WebSocket & certstream-server-go\allowbreak\ (local) & None (local) & Stream bound \\
-crt.sh & REST/JSON & /?q=\%.domain \allowbreak\&output=json & None & Public limits \\
-Hudson Rock & REST/JSON & Cavalier free OSINT API & None & Public limits \\
-HIBP & REST & /api/v3/\allowbreak breachedaccount & API key & Tier-based \\
-GitHub & REST & /search/code & Token & 30 requests/min \\
-ransomware.live & REST/JSON & Recent victims API & None & Public limits \\
-VirusTotal & REST & /api/v3/domains, /urls, /ip\_addresses & API key & Public tier limits \\
-URLScan & REST & /api/v1/scan, /search & API key & Tier-based \\
-AbuseIPDB & REST & /api/v2/check & API key & Tier-based \\
-Shodan & REST & /shodan/host/\{ip\} & API key & Subscription tier \\
-IntelOwl & REST & /api/analyze\_observable & API token & Deployment policy \\
-Cortex & REST & /api/analyzer/\{id\}/run & API key & Deployment policy \\
-MISP & REST/JSON & /events/add, /events/edit & API key & Server policy \\
-Claude API & HTTPS REST & /v1/messages (or LiteLLM) & API key & Provider tier \\
-Telegram & MTProto & Telethon client & API ID + hash & Telegram limits \\
-\bottomrule
+KOOPA API & REST/JSON & /v1/findings, /v1/assets, /v1/cases & API key / session (RBAC) & Deployment policy \\ \hline
+TAXII 2.1 & REST/JSON & /taxii2/koopa/\allowbreak collections/\{id\}/\allowbreak objects/ & API key & Deployment policy \\ \hline
+certstream & WebSocket & certstream-server-go\allowbreak\ (local) & None (local) & Stream bound \\ \hline
+crt.sh & REST/JSON & /?q=\%.domain \allowbreak\&output=json & None & Public limits \\ \hline
+Hudson Rock & REST/JSON & Cavalier free OSINT API & None & Public limits \\ \hline
+HIBP & REST & /api/v3/\allowbreak breachedaccount & API key & Tier-based \\ \hline
+GitHub & REST & /search/code & Token & 30 requests/min \\ \hline
+ransomware.live & REST/JSON & Recent victims API & None & Public limits \\ \hline
+VirusTotal & REST & /api/v3/domains, /urls, /ip\_addresses & API key & Public tier limits \\ \hline
+URLScan & REST & /api/v1/scan, /search & API key & Tier-based \\ \hline
+AbuseIPDB & REST & /api/v2/check & API key & Tier-based \\ \hline
+Shodan & REST & /shodan/host/\{ip\} & API key & Subscription tier \\ \hline
+IntelOwl & REST & /api/analyze\_observable & API token & Deployment policy \\ \hline
+Cortex & REST & /api/analyzer/\{id\}/run & API key & Deployment policy \\ \hline
+MISP & REST/JSON & /events/add, /events/edit & API key & Server policy \\ \hline
+Claude API & HTTPS REST & /v1/messages (or LiteLLM) & API key & Provider tier \\ \hline
+Telegram & MTProto & Telethon client & API ID + hash & Telegram limits \\ \hline
 \end{longtable}}
-\rowcolors{2}{}{}
 
 \subsection{Appendix B: CLI Command Reference}
-\rowcolors{2}{KLight}{white}
-\begin{tabularx}{\textwidth}{p{3.4cm}Y Y}
-\toprule
-\rowcolor{KBlue!15}
-\textbf{Command} & \textbf{Description} & \textbf{Expected Output} \\
-\midrule
-koopa migrate & Applies all database migrations & Schema up to date, row-level security enabled \\
-koopa create-tenant & Creates a workspace (bank) & Tenant ID and slug \\
-koopa create-user & Creates a dashboard user with a role & User created \\
-koopa create-api-key & Creates an API key with a role & Key printed once; only its hash is stored \\
-koopa worker & Starts a pipeline worker & Events consumed from Redis Streams \\
-koopa scheduler & Starts the collector scheduler & Collectors run on their schedules \\
-koopa notifier & Starts the alert notifier & Alerts delivered to configured channels \\
-koopa collectors list & Lists registered collectors & Names such as exposure.ct-stream \\
-koopa run-collector & Runs one collector for a workspace & Number of events published \\
-\bottomrule
+\begin{tabularx}{\textwidth}{|L{3.4cm}|Y|Y|}
+\hline
+\rowcolor{TableHeader}
+\textbf{Command} & \textbf{Description} & \textbf{Expected Output} \\ \hline
+koopa migrate & Applies all database migrations & Schema up to date, row-level security enabled \\ \hline
+koopa create-tenant & Creates a workspace (bank) & Tenant ID and slug \\ \hline
+koopa create-user & Creates a dashboard user with a role & User created \\ \hline
+koopa create-api-key & Creates an API key with a role & Key printed once; only its hash is stored \\ \hline
+koopa worker & Starts a pipeline worker & Events consumed from Redis Streams \\ \hline
+koopa scheduler & Starts the collector scheduler & Collectors run on their schedules \\ \hline
+koopa notifier & Starts the alert notifier & Alerts delivered to configured channels \\ \hline
+koopa collectors list & Lists registered collectors & Names such as exposure.ct-stream \\ \hline
+koopa run-collector & Runs one collector for a workspace & Number of events published \\ \hline
 \end{tabularx}
-\rowcolors{2}{}{}
 
 \clearpage
 \subsection{Appendix C: System Requirements}
