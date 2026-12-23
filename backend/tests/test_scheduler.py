@@ -244,7 +244,7 @@ async def test_scheduler_run_survives_pubsub_failure(monkeypatch):
     stop = asyncio.Event()
     ticks: list[int] = []
 
-    async def fake_tick() -> None:
+    async def fake_tick(wait: bool = True) -> None:
         ticks.append(1)
         if len(ticks) >= 2:
             stop.set()
@@ -283,7 +283,7 @@ async def test_scheduler_run_survives_db_not_ready(monkeypatch):
 
     stop = asyncio.Event()
 
-    async def fake_tick() -> None:
+    async def fake_tick(wait: bool = True) -> None:
         stop.set()
 
     async def boom(*_a, **_k):

@@ -7,11 +7,15 @@ must not be able to spend them all. Limits live in ``tenants.settings["limits"]`
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import time
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
 from koopa.bus import get_redis
+from koopa.config import get_settings
 from koopa.core.models import Tenant
 from koopa.db import system_session
 
@@ -68,6 +72,44 @@ async def take(tenant_id: uuid.UUID, kind: str, n: int = 1) -> int:
     return n - over
 
 
+# Global AI slots: a Redis sorted set of slot tokens scored by expiry time.
+_SLOTS_KEY = "koopa:ai:slots"
+_ACQUIRE = """
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', ARGV[1])
+if redis.call('ZCARD', KEYS[1]) < tonumber(ARGV[3]) then
+  redis.call('ZADD', KEYS[1], ARGV[2], ARGV[4])
+  return 1
+end
+return 0
+"""
+
+
+@contextlib.asynccontextmanager
+async def ai_slot():
+    """Wait for one of ``KOOPA_AI_MAX_PARALLEL`` AI slots (shared by every process)."""
+    settings = get_settings()
+    redis = get_redis()
+    token = uuid.uuid4().hex
+    while True:
+        now = time.time()
+        got = await redis.eval(
+            _ACQUIRE,
+            1,
+            _SLOTS_KEY,
+            now,
+            now + settings.ai_slot_ttl,
+            max(1, settings.ai_max_parallel),
+            token,
+        )
+        if got:
+            break
+        await asyncio.sleep(0.5)  # a slot frees when another AI call finishes
+    try:
+        yield
+    finally:
+        await redis.zrem(_SLOTS_KEY, token)
+
+
 class MeteredProvider:
     """Wraps an LLM provider so each call counts against the workspace's daily budget."""
 
@@ -82,4 +124,5 @@ class MeteredProvider:
 
         if not await take(self.tenant_id, "llm_calls_per_day"):
             raise LLMError("daily LLM limit reached for this workspace")
-        return await self._p.complete(request)
+        async with ai_slot():
+            return await self._p.complete(request)

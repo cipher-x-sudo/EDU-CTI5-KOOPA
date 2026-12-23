@@ -306,6 +306,9 @@ async def execute_run(
             ).scalar_one()
         row.last_status = "running"
         row.last_error = None
+        # Consume the request now: one made while this run works (a new finding to review)
+        # stays set and starts the collector again right after.
+        row.run_requested = False
         cfg = config if config is not None else dict(row.config or {})
         cron_override = cron_override if cron_override is not None else row.cron
 
@@ -369,7 +372,6 @@ async def execute_run(
             row.last_status = sched_status
             row.last_error = error
             row.last_event_count = count
-            row.run_requested = False
             row.next_run_at = compute_next_run(collector_name, row.cron, finished)
         await _prune_runs(session, collector_name)
         await session.flush()

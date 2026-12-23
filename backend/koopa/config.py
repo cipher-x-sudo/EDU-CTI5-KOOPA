@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     scheduler_run_timeout: float = 300.0
     scheduler_concurrency: int = 8
 
+    # AI calls running at once across all KOOPA processes (KOOPA_AI_MAX_PARALLEL); the rest
+    # wait their turn. ai_slot_ttl frees a slot if a process dies mid-call.
+    ai_max_parallel: int = 7
+    ai_slot_ttl: float = 300.0
+
     # Alerts / response
     secret_key: str = "dev-only-change-me-koopa-secret-key"
     public_url: str = "http://localhost:8000"

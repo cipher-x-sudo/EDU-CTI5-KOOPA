@@ -578,3 +578,7 @@ tr.muted-row .mono, tr.row-muted .mono { color: var(--color-muted); }
 .fail button { margin-top: 8px; }
 .wide { grid-column: 1 / -1; }
 .offline { padding: 8px 28px; background: var(--color-bad-soft); color: var(--sev-critical-ink); border-bottom: 1px solid var(--color-rule); font-weight: 500; font-size: 12px; }
+
+/* False positives stay visible but read as closed. */
+tr.row-fp { opacity: .45; filter: grayscale(1); }
+tr.row-fp:hover, tr.row-fp:focus-visible { opacity: .8; }

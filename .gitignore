@@ -27,3 +27,4 @@ docs/report/*.synctex.gz
 
 # Generated per install by scripts/opencti_connectors.py
 deploy/opencti/connectors.yml
+.overnight/

@@ -18,16 +18,32 @@ from koopa.scheduler.service import (
 
 log = logging.getLogger("koopa.scheduler")
 
+# Jobs started by earlier ticks and still running (the loop does not wait for them).
+_inflight: dict[tuple[object, str], asyncio.Task] = {}
+_shared_sem: asyncio.Semaphore | None = None
 
-async def tick() -> None:
-    """Find due schedules and run each with bounded concurrency; failures stay isolated."""
+
+async def tick(wait: bool = True) -> None:
+    """Find due schedules and run each with bounded concurrency; failures stay isolated.
+
+    ``wait=False`` (the scheduler loop) starts the jobs and returns, so one slow collector
+    does not hold up the rest: a finding's AI review starts within a tick, not after the
+    slowest job of the batch. A job still running from an earlier tick is not started again.
+    """
+    global _shared_sem
     await abandon_stale_runs()
-    jobs = await find_due_jobs()
+    for key in [k for k, t in _inflight.items() if t.done()]:
+        del _inflight[key]
+    jobs = [j for j in await find_due_jobs() if (j.tenant_id, j.collector_name) not in _inflight]
     if not jobs:
         return
     settings = get_settings()
     limit = max(1, settings.scheduler_concurrency)
-    sem = asyncio.Semaphore(limit)
+    if wait:
+        sem = asyncio.Semaphore(limit)
+    else:
+        _shared_sem = _shared_sem or asyncio.Semaphore(limit)
+        sem = _shared_sem
     log.info("due jobs: %d (concurrency=%d)", len(jobs), limit)
 
     async def _one(job) -> None:
@@ -48,7 +64,13 @@ async def tick() -> None:
                     job.tenant_id,
                 )
 
-    await asyncio.gather(*(_one(job) for job in jobs))
+    tasks = []
+    for job in jobs:
+        task = asyncio.create_task(_one(job), name=f"collector:{job.collector_name}")
+        _inflight[(job.tenant_id, job.collector_name)] = task
+        tasks.append(task)
+    if wait:
+        await asyncio.gather(*tasks)
 
 
 async def _sleep_interval_or_stop(interval: float, stop: asyncio.Event | None) -> bool:
@@ -177,7 +199,7 @@ async def run(stop: asyncio.Event | None = None) -> None:
     try:
         while stop is None or not stop.is_set():
             try:
-                await tick()
+                await tick(wait=False)
             except Exception:
                 log.exception("scheduler tick failed")
             if await _wait_interval_or_wake(settings.scheduler_interval_seconds, stop):

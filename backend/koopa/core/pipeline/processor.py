@@ -12,12 +12,19 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import case, func, literal_column, select
+from sqlalchemy import case, func, literal_column, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from koopa.config import get_settings
-from koopa.core.models import Asset, Entity, Finding, FindingEntity, Relationship
+from koopa.core.models import (
+    Asset,
+    CollectorSchedule,
+    Entity,
+    Finding,
+    FindingEntity,
+    Relationship,
+)
 from koopa.core.models.enums import EntityType, FindingStatus, Module, Severity
 from koopa.core.pipeline.events import ProcessResult, RawEvent
 from koopa.core.pipeline.matcher import AssetMatcher, AssetRef, Match
@@ -224,6 +231,47 @@ async def _upsert_relationship(
     await session.execute(stmt)
 
 
+# AI reviewers to start as soon as a finding of this kind is created (they skip what they
+# already reviewed, so an extra run costs nothing).
+_DOMAIN_REVIEW = ["triage.auto", "triage.inspect"]
+REVIEWERS: dict[str, list[str]] = {
+    "news-mention": ["exposure.news-review"],
+    **{
+        c: _DOMAIN_REVIEW
+        for c in (
+            "lookalike-domain",
+            "phishing-url",
+            "phishing-site",
+            "parked-domain",
+            "fake-scheme",
+            "dork-hit",
+        )
+    },
+}
+_DARKWEB_REVIEW = ["darkweb.inspect", "darkweb.capture"]
+
+
+def reviewers_for(event: RawEvent) -> list[str]:
+    if event.module == Module.DARKWEB and (event.evidence or {}).get("mention_id"):
+        return _DARKWEB_REVIEW
+    return REVIEWERS.get(event.category, [])
+
+
+async def request_review(session: AsyncSession, tenant_id: uuid.UUID, event: RawEvent) -> None:
+    """Ask the scheduler to run this finding's AI reviewers now (enabled ones only)."""
+    names = reviewers_for(event)
+    if names:
+        await session.execute(
+            update(CollectorSchedule)
+            .where(
+                CollectorSchedule.tenant_id == tenant_id,
+                CollectorSchedule.collector_name.in_(names),
+                CollectorSchedule.enabled,
+            )
+            .values(run_requested=True, next_run_at=func.now())
+        )
+
+
 async def process_event(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -354,6 +402,7 @@ async def process_event(
     change_kind: str | None = None
     if created:
         change_kind = "created"
+        await request_review(session, tenant_id, event)
     elif previous is not None:
         if prev_status == FindingStatus.RESOLVED.value:
             change_kind = "reopened"

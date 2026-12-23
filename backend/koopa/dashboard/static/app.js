@@ -897,7 +897,7 @@ function radar(findings) {
 function findingsTable(items, compact = false) {
   if (!items.length) return `<div class="empty">No findings</div>`;
   return `<div class="tbl-wrap"><table><thead><tr><th>Severity</th><th>Finding</th><th>Risk</th>${compact ? "" : "<th>Module</th><th>Status</th>"}<th>Last seen</th></tr></thead><tbody>
-    ${items.map((f) => `<tr class="click${isFresh(f) ? " fresh keep-motion" : ""}" tabindex="0" data-sev="${esc(f.severity)}" data-finding="${esc(f.id)}"><td>${sevPill(f.severity)}</td>
+    ${items.map((f) => `<tr class="click${isFresh(f) ? " fresh keep-motion" : ""}${f.status === "false_positive" ? " row-fp" : ""}" tabindex="0" data-sev="${esc(f.severity)}" data-finding="${esc(f.id)}"${f.status === "false_positive" ? ' title="False positive"' : ""}><td>${sevPill(f.severity)}</td>
       <td><div class="trunc">${esc(f.title)}</div><div class="muted small">${label(f.category)}${f.occurrences > 1 ? `, seen ${f.occurrences} times` : ""}</div></td>
       <td style="white-space:nowrap">${riskBar(f.risk_score)}</td>${compact ? "" : `<td>${label(f.module)}</td><td>${stPill(f.status)}</td>`}
       <td class="muted small">${ago(f.last_seen)}</td></tr>`).join("")}</tbody></table></div>`;
@@ -981,8 +981,8 @@ function inspectionHtml(ins) {
         ${news ? `<dt>About you</dt><dd>${ai.about_brand ? "Yes" : "No, unrelated"}</dd>` : ""}
         ${post || onion ? `<dt>Names you</dt><dd>${ai.names_victim ? "Yes" : "No"}${ai.data_published ? " · data already published" : ""}</dd>` : ""}
         ${(ai.data_types || []).length ? `<dt>Data claimed</dt><dd>${ai.data_types.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}${ai.data_volume ? ` <span class="muted">${esc(ai.data_volume)}</span>` : ""}</dd>` : ""}
-        <dt>Summary</dt><dd>${esc(ai.summary)}</dd>
-        ${(ai.reasons || []).length ? `<dt>Reasons</dt><dd><ul style="margin:0;padding-left:18px">${ai.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></dd>` : ""}` : ""}
+        <dt>AI remarks</dt><dd>${esc(ai.summary)}</dd>
+        ${(ai.reasons || []).length ? `<dt>Why</dt><dd><ul style="margin:0;padding-left:18px">${ai.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></dd>` : ""}` : ""}
       ${(ins.data_requested || []).length ? `<dt>Asks for</dt><dd>${ins.data_requested.map((d) => `<span class="tag">${esc(d)}</span>`).join("")}</dd>` : ""}
       ${(ins.exfil_hosts || []).length ? `<dt>Sends data to</dt><dd class="mono">${ins.exfil_hosts.map(esc).join(", ")}</dd>` : ""}
       ${ins.error || ins.ai_error ? `<dt>Error</dt><dd class="muted small">${esc(ins.error || ins.ai_error)}</dd>` : ""}</dl>

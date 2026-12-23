@@ -114,3 +114,23 @@ async def test_review_falls_back_to_headline_when_page_fails(client):
         ins = (await s.get(Finding, fid)).evidence["inspection"]
     assert ins["status"] == "unreachable" and ins["ai"]["risk"] == "high"
     assert "screenshot" not in ins
+
+
+async def test_new_news_finding_requests_review_at_once(client):
+    from sqlalchemy import select
+
+    from koopa.core.models import CollectorSchedule
+    from koopa.scheduler.service import ensure_schedules
+
+    assert (await client.post("/v1/assets", json=BRAND)).status_code == 201
+    async with tenant_session(client.tenant_id) as s:
+        await ensure_schedules(s, client.tenant_id)
+        await s.commit()
+    await _news(client, "BoA warns of texts", "https://news.example/9")
+    async with tenant_session(client.tenant_id) as s:
+        rows = {
+            r.collector_name: r.run_requested
+            for r in (await s.execute(select(CollectorSchedule))).scalars()
+        }
+    assert rows["exposure.news-review"] is True
+    assert rows["triage.inspect"] is False  # only this finding's reviewer
