@@ -1,4 +1,3 @@
-
 """darkweb.inspect: tracker screenshot of the leak post -> AI rating -> finding score."""
 
 import base64
@@ -179,6 +178,34 @@ async def test_lacus_client_polls_until_done():
     )
     cap = await c.capture("http://abc.onion/")
     assert (cap.png, cap.html, cap.final_url) == (PNG, "<p>hi</p>", "http://abc.onion/home")
+
+
+async def test_lacus_client_waits_while_queue_is_full():
+    from koopa.modules.darkweb.lacus import LacusBusy, LacusClient
+
+    queued = iter([9, 9, 1])
+    enqueued = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/lacus_status":
+            return httpx.Response(
+                200, json={"max_concurrent_captures": 3, "enqueued_captures": next(queued)}
+            )
+        if req.url.path == "/enqueue":
+            enqueued.append(1)
+            return httpx.Response(200, json="u-1")
+        if req.url.path == "/capture_status/u-1":
+            return httpx.Response(200, json=-1)
+        return httpx.Response(404)
+
+    c = LacusClient(
+        "http://lacus:7100",
+        poll=0,
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    with pytest.raises(LacusBusy, match="lost"):  # a lost capture is retried, not "unreachable"
+        await c.capture("http://abc.onion/")
+    assert enqueued == [1]  # only enqueued once the queue had room
 
 
 class FakeLacus:

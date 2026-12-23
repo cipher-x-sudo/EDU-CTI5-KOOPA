@@ -53,7 +53,23 @@ class LacusClient:
         async with httpx.AsyncClient(timeout=30) as c:
             return await self._capture(c, target)
 
+    async def _wait_for_room(self, c: httpx.AsyncClient, deadline: float) -> None:
+        # Lacus keeps running captures their caller gave up on; enqueueing on top of a
+        # full queue only grows it, so wait until it has room.
+        while True:
+            r = await c.get(f"{self.url}/lacus_status")
+            if r.status_code != 200:
+                return
+            st = r.json()
+            if st.get("enqueued_captures", 0) < 2 * st.get("max_concurrent_captures", 1):
+                return
+            if time.monotonic() > deadline:
+                raise LacusBusy("Lacus queue full")
+            await asyncio.sleep(self.poll)
+
     async def _capture(self, c: httpx.AsyncClient, target: str) -> Capture:
+        deadline = time.monotonic() + self.timeout
+        await self._wait_for_room(c, deadline)
         r = await c.post(
             f"{self.url}/enqueue",
             json={"url": target, "with_screenshot": True, "general_timeout_in_sec": 120},
@@ -62,13 +78,12 @@ class LacusClient:
         uuid = r.json()
         if not isinstance(uuid, str):
             raise LacusError(f"unexpected enqueue reply: {str(uuid)[:100]}")
-        deadline = time.monotonic() + self.timeout
         while True:
             status = (await c.get(f"{self.url}/capture_status/{uuid}")).json()
             if status == DONE:
                 break
             if status == UNKNOWN:
-                raise LacusError("capture lost by Lacus")
+                raise LacusBusy("capture lost by Lacus")
             if time.monotonic() > deadline:
                 raise LacusBusy(f"capture not done after {self.timeout:.0f}s")
             await asyncio.sleep(self.poll)
