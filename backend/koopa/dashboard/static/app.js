@@ -116,7 +116,14 @@ class ApiError extends Error {
 async function api(path, { method = "GET", body, raw = false, ws } = {}) {
   const headers = authHeaders(ws);
   if (body !== undefined) headers["content-type"] = "application/json";
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  // A stuck GET (dropped connection) fails after 60 s instead of leaving the page on its skeleton forever.
+  const signal = method === "GET" ? AbortSignal.timeout(60000) : undefined;
+  let res;
+  try {
+    res = await fetch(path, { method, headers, signal, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) {
+    throw new ApiError(0, e.name === "TimeoutError" ? "The API did not answer in 60 s. Reload the page." : `Network error: ${e.message}`);
+  }
   if (res.status === 401) { logout(); throw new ApiError(401, "Signed out: the key or session is no longer valid"); }
   if (!res.ok) {
     let detail = res.statusText;
